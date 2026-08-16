@@ -18,6 +18,7 @@ class ChambreModel {
   final String? immeubleCity;
   final String? immeubleRegion;
   final String? immeubleDepartment;
+  final String? immeubleCodePostal;
   final bool immeubleBailLocation;
   final bool immeubleBailIndividuel;
   final bool? immeubleLocationMeuble;
@@ -45,6 +46,7 @@ class ChambreModel {
     this.immeubleCity,
     this.immeubleRegion,
     this.immeubleDepartment,
+    this.immeubleCodePostal,
     this.immeubleBailLocation = false,
     this.immeubleBailIndividuel = false,
     this.immeubleLocationMeuble,
@@ -85,6 +87,8 @@ class ChambreModel {
       immeubleRegion: immeuble is Map ? immeuble['region'] as String? : null,
       immeubleDepartment:
           immeuble is Map ? immeuble['department'] as String? : null,
+      immeubleCodePostal:
+          immeuble is Map ? immeuble['code_postal'] as String? : null,
       immeubleBailLocation: immeuble is Map
           ? (immeuble['bail_location'] as bool?) ?? false
           : false,

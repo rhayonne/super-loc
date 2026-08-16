@@ -104,6 +104,33 @@ class AppColors {
   /// Teinte des ombres (jamais du noir pur : ça « salit » un fond coloré).
   static Color get shadowTint => _p.shadowTint;
 
+  // ═══════════════════════════════════════════════════════════════════════════
+  // BASCULE JOUR / NUIT (ThemeModeToggle)
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Ces couleurs sont **fixes**, et c'est voulu — même exception que les
+  // étiquettes DPE ou le fond blanc des signatures. Le soleil et la lune ne
+  // sont pas des éléments de marque : ce sont des repères universels. Une
+  // piste qui prendrait la couleur d'accent du thème dirait « action
+  // principale » (c'est faux) et changerait de sens à chaque palette —
+  // l'interrupteur ne se reconnaîtrait plus d'un thème à l'autre. Elles vivent
+  // quand même ICI, dans la couche thème, et jamais en dur dans un écran.
+
+  /// Piste du sélecteur quand le thème **clair** est actif (côté soleil).
+  static Color get dayTrack => const Color(0xFFEF6C00);
+
+  /// Icône posée sur [dayTrack].
+  static Color get onDayTrack => const Color(0xFFFFFFFF);
+
+  /// Piste du sélecteur quand le thème **sombre** est actif (côté lune).
+  static Color get nightTrack => const Color(0xFF16161F);
+
+  /// Icône posée sur [nightTrack].
+  static Color get onNightTrack => const Color(0xFFF4F4F8);
+
+  /// La pastille qui glisse — claire dans les deux états, comme la manette
+  /// blanche d'un interrupteur physique.
+  static Color get toggleKnob => const Color(0xFFFFFFFF);
+
   // ── Interactions / survol ─────────────────────────────────────────────────
   /// Survol d'une **cellule cliquable** — utilisé par la grille de l'agenda
   /// (créneaux de 30 min). Teinte primaire semi-opaque posée *par-dessus* le

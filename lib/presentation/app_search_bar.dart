@@ -91,6 +91,22 @@ class _AppSearchBarState extends State<AppSearchBar> {
               ? targetWidth.clamp(0.0, maxAvailable)
               : targetWidth;
 
+          // Ce que l'on peut chercher est écrit **dans le champ**, pas dans
+          // une infobulle ni un panneau : c'est le seul endroit que l'on
+          // regarde forcément. Le texte s'ajuste à la place disponible — un
+          // libellé coupé au milieu n'apprend rien à personne.
+          // Les seuils suivent les largeurs réelles du champ : 560 px (large,
+          // au focus) → la liste complète ; 400 (mobile au focus) ; 320
+          // (large au repos) ; 220 (mobile au repos) → on retombe sur le
+          // simple « Rechercher… », qui vaut mieux qu'une liste tronquée.
+          final invite = width >= 500
+              ? 'Rechercher : location, ville, région, immeuble, chambre…'
+              : width >= 380
+              ? 'Rechercher : ville, région, immeuble…'
+              : width >= 280
+              ? 'Rechercher : ville, immeuble…'
+              : 'Rechercher…';
+
           return AnimatedContainer(
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOut,
@@ -118,7 +134,10 @@ class _AppSearchBarState extends State<AppSearchBar> {
                 widget.onSearch(value);
               },
               decoration: InputDecoration(
-                hintText: 'Rechercher...',
+                hintText: invite,
+                // Le champ est étroit sur mobile : une invite sur deux lignes
+                // déformerait la pilule. Une seule ligne, coupée proprement.
+                hintMaxLines: 1,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,

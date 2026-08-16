@@ -158,10 +158,8 @@ class AppSidebar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (footerBuilder != null) footerBuilder!(context, extended),
-          // Bascule clair/sombre : rendue ICI (et dans `AppNavSidebar`) pour
-          // qu'elle existe dans toutes les coquilles — y compris l'accueil
-          // public — sans que chaque page ait à y penser.
-          ThemeModeToggle(extended: extended),
+          // La bascule clair/sombre n'est plus ici : elle vit dans l'en-tête
+          // partagé ([_SidebarHeader]), juste sous le logo.
           if (showToggleButton) ...[
             const Divider(height: 1, indent: 12, endIndent: 12),
             const SizedBox(height: 4),
@@ -291,6 +289,26 @@ class _SidebarHeader extends StatelessWidget {
                 : const Center(child: _AppLogoIcon()),
           ),
         ),
+        // Bascule clair/sombre — **juste sous le logo**, et non plus en pied
+        // de menu. C'est un réglage que l'on cherche dès l'arrivée (surtout le
+        // soir) ; en bas, il fallait dépasser toute la navigation, et sur un
+        // écran court il tombait hors de vue.
+        //
+        // Rendue ICI, dans l'en-tête partagé, elle existe dans **toutes** les
+        // coquilles (`AppSidebar` et `AppNavSidebar`) et pour **tout le
+        // monde** : l'accueil public la rend aussi, connecté ou non. Le choix
+        // clair/sombre n'a jamais demandé de compte — il est retenu sur
+        // l'appareil (`SharedPreferences`) et repris sur le compte à la
+        // connexion.
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            extended ? AppSpacing.sm : 4,
+            AppSpacing.xs,
+            extended ? AppSpacing.sm : 4,
+            0,
+          ),
+          child: ThemeModeToggle(extended: extended),
+        ),
         // Info do utilizador (apenas expandido)
         if (email != null && extended)
           Padding(
@@ -376,7 +394,7 @@ class _SidebarHeader extends StatelessWidget {
                       builder: (_, _) => TextField(
                         controller: searchCtrl,
                         decoration: InputDecoration(
-                          hintText: 'Rechercher…',
+                          hintText: 'Immeuble, chambre…',
                           prefixIcon: const Icon(Icons.search, size: 18),
                           suffixIcon: searchCtrl!.text.isNotEmpty
                               ? IconButton(

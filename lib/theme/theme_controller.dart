@@ -87,6 +87,22 @@ class ThemeController extends ValueNotifier<AppPalette> {
     value = theme.palette; // notifie → MyApp reconstruit tout
   }
 
+  /// Publie la liste des thèmes chargés depuis la base.
+  ///
+  /// `notifyListeners()` est appelé **explicitement**, et c'est indispensable :
+  /// `value = …` ne prévient personne quand la palette ne change pas — ce qui
+  /// est justement le cas d'un visiteur non connecté, à qui l'on applique le
+  /// thème principal… déjà en place comme palette de secours. Les widgets qui
+  /// dépendent de la *liste* (le bouton clair/sombre, qui se cache tant qu'il
+  /// n'y a pas de thème sombre proposé) ne se reconstruisaient alors jamais et
+  /// restaient invisibles. Symptôme signalé : « la bascule n'apparaît qu'après
+  /// s'être connecté une fois » — parce que la connexion, elle, changeait bien
+  /// la palette.
+  void _setAvailable(List<ThemeRef> themes) {
+    _available = themes;
+    notifyListeners();
+  }
+
   // ── Choix local (appareil) ─────────────────────────────────────────────────
 
   /// Lit le choix enregistré sur cet appareil. Best-effort : le stockage local
@@ -121,7 +137,7 @@ class ThemeController extends ValueNotifier<AppPalette> {
   /// thèmes par le super admin.
   Future<void> loadDefault({bool refresh = false}) async {
     try {
-      _available = await ThemesDatasource.listActive(refresh: refresh);
+      _setAvailable(await ThemesDatasource.listActive(refresh: refresh));
       final local = _find(await _readLocalChoice());
       if (local != null) {
         _apply(local);
@@ -139,7 +155,7 @@ class ThemeController extends ValueNotifier<AppPalette> {
   /// Un thème désactivé ou supprimé entre-temps est ignoré → thème principal.
   Future<void> applyUserPreference(String? preferredCode) async {
     try {
-      _available = await ThemesDatasource.listActive();
+      _setAvailable(await ThemesDatasource.listActive());
       final match = _find(preferredCode);
       if (match != null) {
         _apply(match);

@@ -90,6 +90,17 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
     );
   }
 
+  /// Vrai si [query] est vide, ou si elle apparaît dans l'un des [champs].
+  /// Comparaison insensible à la casse ; les champs nuls sont ignorés.
+  bool _matchesText(String query, List<String?> champs) {
+    final text = query.trim().toLowerCase();
+    if (text.isEmpty) return true;
+    for (final c in champs) {
+      if (c != null && c.toLowerCase().contains(text)) return true;
+    }
+    return false;
+  }
+
   bool _matchesChambre(
     ChambreModel c,
     List<ChambreChargeModel> charges,
@@ -105,12 +116,20 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
       }
     }
 
-    final text = widget.searchQuery.toLowerCase();
-    if (text.isNotEmpty) {
-      final inName = c.roomName.toLowerCase().contains(text);
-      final inImm = c.immeubleName?.toLowerCase().contains(text) ?? false;
-      final inAddr = c.immeubleAddress?.toLowerCase().contains(text) ?? false;
-      if (!inName && !inImm && !inAddr) return false;
+    // Le champ accepte ce que le panneau d'aide annonce
+    // (`SearchHints.annonces`) : nom de chambre, nom d'immeuble, adresse,
+    // ville, code postal, département, région. Les deux listes doivent rester
+    // d'accord — une aide qui promet plus que le filtre est un piège.
+    if (!_matchesText(widget.searchQuery, [
+      c.roomName,
+      c.immeubleName,
+      c.immeubleAddress,
+      c.immeubleCity,
+      c.immeubleCodePostal,
+      c.immeubleDepartment,
+      c.immeubleRegion,
+    ])) {
+      return false;
     }
 
     if (f.equipements.isNotEmpty &&
@@ -167,11 +186,16 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
   bool _matchesImmeuble(ImmeublesModel imm, Set<String> equip) {
     final f = widget.filter;
 
-    final text = widget.searchQuery.toLowerCase();
-    if (text.isNotEmpty) {
-      final inName = imm.name.toLowerCase().contains(text);
-      final inAddr = imm.address?.toLowerCase().contains(text) ?? false;
-      if (!inName && !inAddr) return false;
+    // Même périmètre que pour les chambres (voir `_matchesChambre`).
+    if (!_matchesText(widget.searchQuery, [
+      imm.name,
+      imm.address,
+      imm.city,
+      imm.codePostal,
+      imm.department,
+      imm.region,
+    ])) {
+      return false;
     }
 
     if (f.city.isNotEmpty) {
