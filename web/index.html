@@ -41,6 +41,32 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <!--
+    pdf.js LOCAL (RGPD) : le paquet `printing` charge sinon pdf.js depuis
+    https://unpkg.com (IP du visiteur transmise à un tiers à l'ouverture du
+    premier PDF). `dartPdfJsBaseUrl` (lu par printing_web.dart) le fait pointer
+    vers web/pdfjs/. Voir web/pdfjs/README.txt et
+    docs/infra/WEB_RESSOURCES_LOCALES.md.
+    Garde-fou : la variable n'est posée que si pdf.min.mjs est réellement
+    servi par l'origine — sinon on garde le comportement par défaut (CDN) pour
+    ne pas casser l'aperçu PDF ; un avertissement console le signale.
+  -->
+  <script>
+    (function () {
+      try {
+        var base = new URL('pdfjs/', document.baseURI).href;
+        fetch(base + 'pdf.min.mjs', { method: 'HEAD', cache: 'no-store' })
+          .then(function (r) {
+            if (r.ok) {
+              window.dartPdfJsBaseUrl = base;
+            } else {
+              console.warn('[HabitaFrance] web/pdfjs/ incomplet : pdf.js sera chargé depuis le CDN (voir web/pdfjs/README.txt).');
+            }
+          })
+          .catch(function () {});
+      } catch (e) { /* comportement par défaut du paquet */ }
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

@@ -4,5 +4,9 @@
   // des libs (ex. realtime_client toInt → FormatException sur colonne int8
   // nulle d'un payload Realtime — comportement interne normal, sans impact).
   "dart.debugSdkLibraries": false,
-  "dart.debugExternalPackageLibraries": false
+  "dart.debugExternalPackageLibraries": false,
+  // SDK Flutter épinglé par FVM (voir .fvmrc / docs/infra/FLUTTER_UPGRADE.md).
+  // `.fvm/flutter_sdk` est un lien symbolique géré par `fvm use` : il suit la
+  // version épinglée sans devoir modifier ce fichier à chaque montée de version.
+  "dart.flutterSdkPath": ".fvm/flutter_sdk"
 }

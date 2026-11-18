@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.13.1+28
 
 environment:
-  sdk: ^3.11.5
+  sdk: ^3.13.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -37,13 +37,21 @@ dependencies:
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
+  # ^1.0.9 (et non ^2) : exigé par dropdown_search 7 (via
+  # form_builder_extra_fields 13). Aucun `CupertinoIcons` dans le code.
+  cupertino_icons: ^1.0.9
+  # Bibliothèque Material découplée du framework (Fase 2 —
+  # docs/infra/FLUTTER_UPGRADE.md). Tous les imports d'UI passent par
+  # `package:material_ui/material_ui.dart`. Version ÉPINGLÉE (pas de ^) :
+  # pubspec.lock n'est pas versionné et le paquet publie chaque semaine ;
+  # 1.8.0 = dernière version publiée depuis ≥ 14 jours au 10/11/2026.
+  material_ui: 1.8.0
   supabase_flutter: ^2.12.4
   flutter_dotenv: ^6.0.1
   responsive_framework: ^1.5.1
-  google_fonts: ^6.2.1
+  google_fonts: ^9.0.0
   carousel_slider: ^5.0.0
-  cached_network_image: ^3.4.1
+  cached_network_image: ^4.0.6
   image_picker: ^1.1.2
   # Édition de signature (Dart pur / Flutter pur, aucune config native) :
   # `image` = rotation des bytes PNG ; `crop_your_image` = recadrage.
@@ -52,12 +60,15 @@ dependencies:
   sidebarx: ^0.17.2
   http: ^1.2.2
   intl: ^0.20.0
-  intl_phone_field: ^3.2.0
-  flutter_form_builder: ^10.3.0+2
+  flutter_form_builder: ^11.0.0
   form_builder_validators: ^11.0.0
-  form_builder_phone_field: ^3.1.1
-  form_builder_extra_fields: ^12.2.0
-  flutter_localization: ^0.4.0
+  form_builder_extra_fields: ^13.0.0
+  # Parse/validation des numéros (Dart pur, métadonnées libphonenumber) pour
+  # `lib/utils/phone_field.dart`. Remplace `form_builder_phone_field` (qui
+  # bloquait flutter_form_builder sur ^10) et `intl_phone_field` (inutilisé,
+  # abandonné depuis 2023) — voir docs/infra/FLUTTER_UPGRADE.md, Fase 1.
+  phone_numbers_parser: ^9.0.29
+  flutter_localization: ^1.0.0
   pdf: ^3.11.3
   printing: ^5.13.1
   crypto: ^3.0.6
@@ -66,6 +77,10 @@ dependencies:
   flutter_markdown: ^0.7.4+1
   web: ^1.1.0
   shared_preferences: ^2.5.5
+  flutter_map: ^8.3.1
+  flutter_map_marker_cluster: ^8.2.2
+  latlong2: ^0.9.1
+  geolocator: ^14.0.3
 
 
 dev_dependencies:
@@ -96,6 +111,10 @@ flutter:
   assets:
     - .env.dev
     - .env.prod
+    # Polices embarquées (google_fonts les trouve ici avant tout réseau).
+    - assets/google_fonts/
+    # Noto Sans des PDF (RGPD : aucune police téléchargée à la génération).
+    - assets/fonts/
   #   - images/a_dot_ham.jpeg
 
   # An image asset can refer to one or more resolution-specific "variants", see

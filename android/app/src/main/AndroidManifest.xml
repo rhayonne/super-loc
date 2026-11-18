@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 <uses-permission android:name="android.permission.INTERNET" />
+<!-- « Itinéraire » depuis la position de l'utilisateur (fiche d'annonce sur
+     la carte) — position approximative suffisante, pas besoin de FINE. -->
+<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <application
         android:label="HabitaFrance"
         android:name="${applicationName}"

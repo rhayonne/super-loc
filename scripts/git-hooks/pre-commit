@@ -7,7 +7,8 @@
 #
 # Two gates, both non-interactive (no `read`, no tty assumed — this must work
 # whether you commit from a terminal, an IDE, or Claude Code's Bash tool):
-#   1. `flutter analyze` — fast, deterministic. Blocks on any ERROR.
+#   1. `fvm flutter analyze lib test` (SDK fixado em .fvmrc; cai para `flutter`
+#      se o fvm não existir) — fast, deterministic. Blocks on any ERROR.
 #   2. Headless Claude review of the staged diff — blocks only on
 #      correctness/security bugs it is confident about (not style nits).
 #
@@ -22,19 +23,26 @@ if [ -z "$STAGED_DART" ]; then
   exit 0
 fi
 
-echo "🔍 pre-commit: flutter analyze..."
-if ! flutter analyze --no-fatal-infos 2>&1 | tee /tmp/pre-commit-analyze.log; then
+# Mesmo SDK do resto do projeto (docs/PATTERNS.md §1): fvm se disponível.
+if command -v fvm >/dev/null 2>&1; then
+  FLUTTER=(fvm flutter)
+else
+  FLUTTER=(flutter)
+fi
+
+echo "🔍 pre-commit: ${FLUTTER[*]} analyze lib test..."
+if ! "${FLUTTER[@]}" analyze --no-fatal-infos lib test 2>&1 | tee /tmp/pre-commit-analyze.log; then
   echo ""
-  echo "❌ flutter analyze encontrou erros — commit bloqueado."
+  echo "❌ analyze encontrou erros — commit bloqueado."
   echo "   Corrija os erros acima, ou use 'git commit --no-verify' para pular (não recomendado)."
   exit 1
 fi
 if grep -qE '^\s*error •' /tmp/pre-commit-analyze.log; then
   echo ""
-  echo "❌ flutter analyze reportou 'error' — commit bloqueado."
+  echo "❌ analyze reportou 'error' — commit bloqueado."
   exit 1
 fi
-echo "✅ flutter analyze OK"
+echo "✅ analyze OK"
 
 if ! command -v claude >/dev/null 2>&1; then
   echo "⚠️  claude CLI não encontrado — pulando review de IA (só flutter analyze rodou)."

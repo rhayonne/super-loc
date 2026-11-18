@@ -33,11 +33,13 @@ jobs:
           ref: ${{ github.event.inputs.ref || github.sha }}
           fetch-depth: 0   # nécessaire pour créer les tags Git
 
-      # 2. Flutter 3.41.7 stable (version utilisée en développement)
+      # 2. Flutter — version lue dans .fvmrc (même SDK qu'en développement via
+      #    FVM ; voir docs/infra/FLUTTER_UPGRADE.md). Pour changer de version :
+      #    `fvm use <version>` en local, puis commit du .fvmrc.
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.41.7'
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
 
@@ -50,6 +52,8 @@ jobs:
           SUP_ANNON_KEY: ${{ secrets.SUP_ANNON_KEY }}
         run: |
           {
+            # Base ciblée (voir lib/config/env_config.dart). 'cloud' lit SUPA_URL/SUP_ANNON_KEY.
+            printf "DB_TARGET='cloud'\n"
             printf "SUPA_URL='%s'\n" "$SUPA_URL"
             printf "SUP_ANNON_KEY='%s'\n" "$SUP_ANNON_KEY"
             printf "URL_EMAIL_CONFIRMATION='https://rhayonne.github.io/super-loc/'\n"
@@ -74,6 +78,7 @@ jobs:
         run: |
           flutter build web \
             --dart-define=ENV=prod \
+            --no-web-resources-cdn \
             --base-href /super-loc/ \
             --release
 
