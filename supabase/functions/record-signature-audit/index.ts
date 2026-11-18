@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -62,7 +62,7 @@ Deno.serve(async (req: Request) => {
     const { data: edl } = await userClient
       .from('etat_de_lieux')
       .select(
-        'id, type_edl, partie, type_bail, proprietaire_id, locataire_id, ' +
+        'id, type_edl, partie, type_bail, proprietaire_id, locataire_id, entreprise_id, ' +
         'date_etat_lieux, montant, proprietaire_signature_url, ' +
         'locataire_signature_url, proprietaire_signed_at, locataire_signed_at',
       )
@@ -70,6 +70,45 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (!edl) {
       return json({ error: "Accès refusé à cet état des lieux." }, 403);
+    }
+
+    // 🔒 Le rôle n'est PAS une déclaration du client : on le déduit de la
+    // relation réelle de l'appelant avec l'EDL. Sans ça, un locataire pouvait
+    // inscrire au journal de preuve une signature « proprietaire ».
+    const uid = caller.user.id;
+    let roleReel: 'proprietaire' | 'locataire' | null = null;
+    if (edl.proprietaire_id === uid) {
+      roleReel = 'proprietaire';
+    } else if (edl.locataire_id === uid) {
+      roleReel = 'locataire';
+    } else {
+      const { data: preneur } = await service
+        .from('etat_de_lieux_preneurs')
+        .select('id')
+        .eq('etat_de_lieux_id', edl.id)
+        .eq('locataire_id', uid)
+        .limit(1)
+        .maybeSingle();
+      if (preneur) {
+        roleReel = 'locataire';
+      } else if (edl.entreprise_id != null) {
+        // Membre de l'entreprise bailleresse (gestion déléguée) : il signe
+        // côté bailleur.
+        const { data: membre } = await service
+          .from('Users_Client')
+          .select('entreprise_id')
+          .eq('id', uid)
+          .maybeSingle();
+        if (membre?.entreprise_id === edl.entreprise_id) roleReel = 'proprietaire';
+      }
+    }
+    if (roleReel === null) {
+      // Ex. membre d'entreprise / super admin : peut voir l'EDL, mais n'en est
+      // pas signataire.
+      return json({ error: "Vous n'êtes pas signataire de cet état des lieux." }, 403);
+    }
+    if (roleReel !== role) {
+      return json({ error: 'Rôle incohérent avec cet état des lieux.' }, 403);
     }
 
     // Empreinte d'intégrité : hash des données canoniques de l'EDL au moment
@@ -91,14 +130,26 @@ Deno.serve(async (req: Request) => {
     ].map((v) => (v === null || v === undefined ? '' : String(v))).join('|');
     const documentHash = await sha256Hex(canonical);
 
-    const ip = (req.headers.get('x-forwarded-for') ?? '')
-      .split(',')[0].trim() || null;
+    // IP : uniquement des en-têtes posés par l'infrastructure.
+    // - `cf-connecting-ip` n'est fiable QUE derrière Cloudflare (Supabase
+    //   hébergé) ; sur un self-hosted (Coolify) le client peut l'envoyer
+    //   lui-même → lu seulement si TRUST_CF_CONNECTING_IP=true (défaut : true
+    //   sur le cloud, où SUPABASE_URL finit par .supabase.co).
+    // - `x-forwarded-for` : l'entrée la plus à DROITE est celle ajoutée par
+    //   notre proxy ; la gauche est fournie par le client (falsifiable).
+    const trustCf = (Deno.env.get('TRUST_CF_CONNECTING_IP') ??
+      String((Deno.env.get('SUPABASE_URL') ?? '').includes('.supabase.co'))) === 'true';
+    const xff = (req.headers.get('x-forwarded-for') ?? '')
+      .split(',').map((p) => p.trim()).filter(Boolean);
+    const ip = (trustCf ? req.headers.get('cf-connecting-ip') : null) ??
+      req.headers.get('x-real-ip') ??
+      (xff.length ? xff[xff.length - 1] : null);
     const userAgent = req.headers.get('user-agent') ?? null;
 
     const { error: insErr } = await service.from('signature_audit').insert({
       etat_de_lieux_id: edl.id,
       document_type: documentType,
-      role,
+      role: roleReel,
       signer_id: caller.user.id,
       signer_email: caller.user.email ?? null,
       document_hash: documentHash,
@@ -106,14 +157,13 @@ Deno.serve(async (req: Request) => {
       user_agent: userAgent,
     });
     if (insErr) {
-      return json({ error: insErr.message }, 500);
+      console.error('signature_audit insert:', insErr.message);
+      return json({ error: "Enregistrement de l'audit impossible." }, 500);
     }
 
     return json({ ok: true, documentHash });
   } catch (err) {
-    return json(
-      { error: err instanceof Error ? err.message : String(err) },
-      500,
-    );
+    console.error('record-signature-audit error:', err);
+    return json({ error: 'Erreur interne.' }, 500);
   }
 });

@@ -1,0 +1,1 @@
+ALTER TABLE "Immeubles" ADD COLUMN IF NOT EXISTS prix_loyer NUMERIC(10,2);

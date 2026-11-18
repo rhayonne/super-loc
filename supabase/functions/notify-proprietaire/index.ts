@@ -28,8 +28,8 @@
 // Destinataire : `FORM_NEW_PROPRIETAIRE` si le secret est défini, sinon
 // l'e-mail du **super admin** lu en base — de sorte que la notification
 // fonctionne sans configuration supplémentaire.
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import nodemailer from 'npm:nodemailer@6';
+import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
+import nodemailer from 'npm:nodemailer@10.2.1';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -118,6 +118,8 @@ Deno.serve(async (req: Request) => {
       full_name: string | null;
       phone: string | null;
       created_at: string;
+      active: boolean | null;
+      User_Types_Reference: { code?: string } | null;
     };
     let compte: Compte | null = null;
 
@@ -125,7 +127,7 @@ Deno.serve(async (req: Request) => {
       if (essai > 0) await new Promise((r) => setTimeout(r, 600));
       const { data, error } = await admin
         .from('Users_Client')
-        .select('email, full_name, phone, created_at')
+        .select('email, full_name, phone, created_at, active, User_Types_Reference!type_user_id(code)')
         .ilike('email', email)
         .maybeSingle();
       if (error) {
@@ -143,6 +145,15 @@ Deno.serve(async (req: Request) => {
 
     const creeIlYaMs = Date.now() - new Date(compte.created_at).getTime();
     if (creeIlYaMs > FENETRE_MINUTES * 60_000) {
+      return json({ sent: false, reason: 'no_recent_signup' });
+    }
+
+    // 🔒 On n'annonce QUE ce que le message prétend : un compte propriétaire
+    // en attente d'activation. Sans ce filtre, n'importe qui pouvait, pendant
+    // 15 min, faire envoyer au super admin des « nouvelle demande de compte
+    // propriétaire » (avec une note libre) au nom d'un compte locataire.
+    // Même réponse que « pas d'inscription » : on ne révèle rien du compte.
+    if (compte.User_Types_Reference?.code !== 'proprietaire' || compte.active) {
       return json({ sent: false, reason: 'no_recent_signup' });
     }
 
