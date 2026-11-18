@@ -1,20 +1,19 @@
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:habitafrance/utils/pdf_fonts.dart';
 import 'package:habitafrance/presentation/users/proprietaires/resiliation_pdf_data.dart';
 import 'package:habitafrance/utils/currency.dart';
+import 'package:habitafrance/theme/app_theme_legacy.dart';
 
 /// Génère le PDF court « Acte de résiliation et sortie de bail » : récapitule
 /// le congé/préavis, l'état des lieux de sortie et l'acompte final de la
 /// caution (déductions vétusté/litige, ou remboursement intégral).
 Future<Uint8List> buildResiliationPdf(ResiliationPdfData data) async {
-  final theme = pw.ThemeData.withFont(
-    base: await PdfGoogleFonts.notoSansRegular(),
-    bold: await PdfGoogleFonts.notoSansBold(),
-  );
+  final theme = (await loadPdfFonts()).theme;
   final primary = PdfColor.fromHex('006685');
   final border =
       pw.TableBorder.all(color: PdfColor.fromHex('D1D5DB'), width: 0.4);
@@ -243,11 +242,15 @@ class ResiliationPdfPreviewPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Acte de résiliation')),
-      body: PdfPreview(
-        build: (_) => buildResiliationPdf(data),
-        canChangePageFormat: false,
-        canChangeOrientation: false,
-        canDebug: false,
+      // printing (PdfPreview) lit `flutter/material` : barre d'actions,
+      // fond et ombre des pages suivent le thème legacy de l'app.
+      body: LegacyMaterialScope(
+        child: PdfPreview(
+          build: (_) => buildResiliationPdf(data),
+          canChangePageFormat: false,
+          canChangeOrientation: false,
+          canDebug: false,
+        ),
       ),
     );
   }

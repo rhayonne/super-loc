@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_extra_fields/form_builder_extra_fields.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
@@ -12,6 +12,7 @@ import 'package:habitafrance/data/models/facture.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/theme/app_theme_legacy.dart';
 import 'package:habitafrance/presentation/widgets/form_page_header.dart';
 import 'package:habitafrance/utils/responsive_form_wrapper.dart';
 
@@ -187,15 +188,6 @@ class _NouvelleFacturePageState extends State<NouvelleFacturePage> {
     }
   }
 
-  static const _searchBoxDecoration = InputDecoration(
-    hintText: 'Rechercher…',
-    isDense: true,
-    contentPadding: EdgeInsets.symmetric(
-      vertical: AppSpacing.sm,
-      horizontal: AppSpacing.sm,
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final f = widget.facture;
@@ -251,78 +243,92 @@ class _NouvelleFacturePageState extends State<NouvelleFacturePage> {
                 ),
               )
             else
-              FormBuilderSearchableDropdown<ImmeublesModel>(
-                name: 'immeuble',
-                initialValue: _selectedImmeuble,
-                items: _immeubles,
-                itemAsString: (i) => i.name,
-                filterFn: (i, q) =>
-                    i.name.toLowerCase().contains(q.toLowerCase()) ||
-                    (i.city?.toLowerCase().contains(q.toLowerCase()) ?? false),
-                compareFn: (a, b) => a.id == b.id,
-                enabled: !_readOnly,
-                decoration: const InputDecoration(labelText: 'Immeuble'),
-                popupProps: PopupProps.menu(
-                  showSearchBox: true,
-                  searchFieldProps: const TextFieldProps(
-                    decoration: _searchBoxDecoration,
+              // dropdown_search 7 (champ + popup) est en `flutter/material` :
+              // thème, localisations et `Material` legacy via LegacyMaterialScope.
+              LegacyMaterialScope(
+                child: FormBuilderSearchableDropdown<ImmeublesModel>(
+                  name: 'immeuble',
+                  initialValue: _selectedImmeuble,
+                  items: _immeubles,
+                  itemAsString: (i) => i.name,
+                  // dropdown_search 7 n'affiche RIEN quand aucune valeur n'est
+                  // choisie (la 6 posait un `Text('')`) → champ vide plus bas
+                  // de 8 px que ses voisins. Un `Text` toujours présent garde
+                  // la hauteur des autres champs du formulaire.
+                  dropdownBuilder: (context, i) => Text(i?.name ?? ''),
+                  filterFn: (i, q) =>
+                      i.name.toLowerCase().contains(q.toLowerCase()) ||
+                      (i.city?.toLowerCase().contains(q.toLowerCase()) ?? false),
+                  compareFn: (a, b) => a.id == b.id,
+                  enabled: !_readOnly,
+                  decoration: const InputDecoration(labelText: 'Immeuble'),
+                  popupProps: PopupProps.menu(
+                    showSearchBox: true,
+                    searchFieldProps: TextFieldProps(
+                      decoration: AppLegacyTheme.dropdownSearchBoxDecoration(),
+                    ),
                   ),
+                  onChanged: (imm) {
+                    if (imm != null) {
+                      _loadChambresPourImmeuble(imm.id);
+                    } else {
+                      setState(() {
+                        _chambresForImmeuble = [];
+                        _selectedChambre = null;
+                      });
+                      _formKey.currentState?.fields['chambre']?.didChange(null);
+                    }
+                  },
                 ),
-                onChanged: (imm) {
-                  if (imm != null) {
-                    _loadChambresPourImmeuble(imm.id);
-                  } else {
-                    setState(() {
-                      _chambresForImmeuble = [];
-                      _selectedChambre = null;
-                    });
-                    _formKey.currentState?.fields['chambre']?.didChange(null);
-                  }
-                },
               ),
             const SizedBox(height: AppSpacing.md),
 
             // ── Chambre (optionnel) ───────────────────────────────────
-            FormBuilderSearchableDropdown<ChambreModel>(
-              key: ValueKey(_chambresForImmeuble.length),
-              name: 'chambre',
-              initialValue: _selectedChambre,
-              items: _chambresForImmeuble,
-              itemAsString: (c) => c.roomName,
-              filterFn: (c, q) =>
-                  c.roomName.toLowerCase().contains(q.toLowerCase()),
-              compareFn: (a, b) => a.id == b.id,
-              enabled: !_readOnly &&
-                  !_loadingChambres &&
-                  _chambresForImmeuble.isNotEmpty,
-              decoration: InputDecoration(
-                labelText: 'Chambre (optionnel)',
-                suffixIcon: _loadingChambres
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: Padding(
-                          padding: EdgeInsets.all(12),
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      )
-                    : null,
-                hintText: _loadingChambres
-                    ? 'Chargement…'
-                    : (widget.prefilledImmeubleId == null &&
-                            _selectedImmeuble == null &&
-                            _chambresForImmeuble.isEmpty)
-                        ? 'Sélectionnez d\'abord un immeuble'
-                        : null,
-              ),
-              popupProps: PopupProps.menu(
-                showSearchBox: true,
-                searchFieldProps: const TextFieldProps(
-                  decoration: _searchBoxDecoration,
+            // dropdown_search 7 : voir le champ « Immeuble » ci-dessus.
+            LegacyMaterialScope(
+              child: FormBuilderSearchableDropdown<ChambreModel>(
+                key: ValueKey(_chambresForImmeuble.length),
+                name: 'chambre',
+                initialValue: _selectedChambre,
+                items: _chambresForImmeuble,
+                itemAsString: (c) => c.roomName,
+                // Hauteur constante, champ vide compris (voir « Immeuble »).
+                dropdownBuilder: (context, c) => Text(c?.roomName ?? ''),
+                filterFn: (c, q) =>
+                    c.roomName.toLowerCase().contains(q.toLowerCase()),
+                compareFn: (a, b) => a.id == b.id,
+                enabled: !_readOnly &&
+                    !_loadingChambres &&
+                    _chambresForImmeuble.isNotEmpty,
+                decoration: InputDecoration(
+                  labelText: 'Chambre (optionnel)',
+                  suffixIcon: _loadingChambres
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: Padding(
+                            padding: EdgeInsets.all(12),
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      : null,
+                  hintText: _loadingChambres
+                      ? 'Chargement…'
+                      : (widget.prefilledImmeubleId == null &&
+                              _selectedImmeuble == null &&
+                              _chambresForImmeuble.isEmpty)
+                          ? 'Sélectionnez d\'abord un immeuble'
+                          : null,
                 ),
-                emptyBuilder: (_, _) => const Padding(
-                  padding: EdgeInsets.all(AppSpacing.md),
-                  child: Text('Aucune chambre disponible'),
+                popupProps: PopupProps.menu(
+                  showSearchBox: true,
+                  searchFieldProps: TextFieldProps(
+                    decoration: AppLegacyTheme.dropdownSearchBoxDecoration(),
+                  ),
+                  emptyBuilder: (_, _) => const Padding(
+                    padding: EdgeInsets.all(AppSpacing.md),
+                    child: Text('Aucune chambre disponible'),
+                  ),
                 ),
               ),
             ),

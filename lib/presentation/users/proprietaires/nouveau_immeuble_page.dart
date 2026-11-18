@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
 import 'package:habitafrance/data/datasources/address_search.dart';
@@ -10,11 +11,11 @@ import 'package:habitafrance/data/datasources/immeuble_lots.dart';
 import 'package:habitafrance/data/datasources/immeubles.dart';
 import 'package:habitafrance/data/datasources/inventaire.dart';
 import 'package:habitafrance/data/datasources/reference.dart';
-import 'package:habitafrance/data/pieces_communes_seed.dart';
 import 'package:habitafrance/data/models/address_suggestion.dart';
 import 'package:habitafrance/data/models/charge_reference.dart';
 import 'package:habitafrance/data/models/immeuble_charge.dart';
 import 'package:habitafrance/data/models/immeuble_draft.dart';
+import 'package:habitafrance/presentation/widgets/pieces_communes_selector.dart';
 import 'package:habitafrance/data/models/immeuble_lot.dart';
 import 'package:habitafrance/data/models/immeuble_type.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
@@ -28,9 +29,9 @@ import 'package:habitafrance/presentation/widgets/lot_search_field.dart';
 import 'package:habitafrance/presentation/widgets/form_page_header.dart';
 import 'package:habitafrance/presentation/widgets/number_stepper_field.dart';
 import 'package:habitafrance/presentation/widgets/photo_picker_field.dart';
-import 'package:habitafrance/presentation/widgets/quantity_stepper.dart';
 import 'package:habitafrance/presentation/widgets/unsaved_changes_dialog.dart';
 import 'package:habitafrance/theme/card_delete_button.dart';
+import 'package:habitafrance/utils/address_number.dart';
 import 'package:habitafrance/utils/currency.dart';
 import 'package:habitafrance/presentation/tour/guided_tours.dart';
 import 'package:habitafrance/theme/app_accordion.dart';
@@ -39,6 +40,75 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/responsive_form_wrapper.dart';
+
+// ── Règles du formulaire (pures, testées sans widget) ─────────────────────────
+
+/// Plafond légal du dépôt de garantie, en mois : 2 en meublé, 1 en non meublé.
+@visibleForTesting
+int depotMaxMois(bool meuble) => meuble ? 2 : 1;
+
+/// Dépôt de garantie proposé par défaut : **1 mois** (le minimum courant), pas
+/// le plafond — un maximum pré-rempli se lit comme une recommandation.
+@visibleForTesting
+const String kDepotMoisParDefaut = '1';
+
+/// Écrit un nombre de mois sans « .0 » parasite (`1.0` → `1`, `1.5` → `1.5`).
+@visibleForTesting
+String formatMois(double v) =>
+    v == v.roundToDouble() ? v.round().toString() : v.toString();
+
+/// Message d'erreur du dépôt de garantie, ou `null` s'il est acceptable.
+/// Vide = pas d'erreur (champ facultatif) ; [meuble] `null` = non choisi (le
+/// champ est alors verrouillé, rien à valider).
+@visibleForTesting
+String? depotMoisError(String? raw, {required bool? meuble}) {
+  if (meuble == null) return null;
+  final text = (raw ?? '').trim().replaceAll(',', '.');
+  if (text.isEmpty) return null;
+  final v = double.tryParse(text);
+  if (v == null || v < 0) return 'Dépôt de garantie invalide';
+  final max = depotMaxMois(meuble);
+  if (v > max) {
+    // Texte COURT : le champ est étroit et l'erreur tient sur une ligne —
+    // l'ancienne phrase était coupée (« …(location … »).
+    return 'Maximum légal : $max mois (${meuble ? 'meublée' : 'non meublée'})';
+  }
+  return null;
+}
+
+/// Durée légale minimale du bail, en mois : 12 en meublé, 36 en nu.
+/// Tant que « Location meublée ? » n'est pas choisi, on propose 36 (le cas nu).
+@visibleForTesting
+int defaultDureeBailMois(bool? meuble) => meuble == true ? 12 : 36;
+
+/// Texte de la durée après un changement de « Location meublée ? ».
+///
+/// La durée suit le minimum légal **tant que la personne ne l'a pas modifiée
+/// à la main** : champ vide, ou égal au défaut de l'ancien choix → on prend le
+/// défaut du nouveau (12 ↔ 36). Une valeur saisie (ex. 24) est conservée.
+@visibleForTesting
+String dureeAfterMeubleChange({
+  required String? current,
+  required bool? previousMeuble,
+  required bool? newMeuble,
+}) {
+  final cur = (current ?? '').trim();
+  if (cur.isEmpty || cur == '${defaultDureeBailMois(previousMeuble)}') {
+    return '${defaultDureeBailMois(newMeuble)}';
+  }
+  return cur;
+}
+
+/// Code postal : facultatif, mais s'il est saisi il faut 5 chiffres (France).
+@visibleForTesting
+String? codePostalError(String? raw) {
+  final v = (raw ?? '').trim();
+  if (v.isEmpty) return null;
+  if (!RegExp(r'^\d{5}$').hasMatch(v)) {
+    return 'Code postal invalide (5 chiffres)';
+  }
+  return null;
+}
 
 class NouveauImmeublePage extends StatefulWidget {
   final ImmeublesModel? immeuble;
@@ -69,7 +139,28 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
 
   ImmeubleTypeModel? _selectedType;
   String _address = '';
-  String? _codePostal;
+
+  /// Texte du champ adresse au dernier changement, et celui d'**avant** : au
+  /// choix d'une suggestion le champ est déjà passé au libellé BAN —
+  /// `_addressPrevious` est alors ce que la personne avait tapé (numéro inclus).
+  String _addressCurrent = '';
+  String _addressPrevious = '';
+
+  /// Valeur initiale + clé du champ adresse : recréé quand on complète le
+  /// libellé BAN avec le numéro tapé (sinon il afficherait le libellé nu).
+  String _addressInitial = '';
+  Key _addressFieldKey = UniqueKey();
+
+  /// Texte pour lequel [_latitude]/[_longitude] ont été obtenus (libellé BAN
+  /// choisi, ou adresse enregistrée). Si le texte affiché s'en écarte (numéro
+  /// ajouté à la main), les coordonnées sont périmées → re-géocodage au save.
+  String? _geocodedAddress;
+
+  /// Coordonnées géocodées de l'adresse — c'est ce qui place l'immeuble sur la
+  /// carte de recherche. Renseignées au choix d'une suggestion, et sinon
+  /// rattrapées à l'enregistrement par [_ensureLocationData].
+  double? _latitude;
+  double? _longitude;
   List<String> _photos = [];
   String? _mainPhoto;
   bool _isSubmitting = false;
@@ -86,10 +177,19 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
 
   // Valeurs « live » de champs qui pilotent l'UI (réactivité).
   bool? _meuble; // location meublée ? (déverrouille le dépôt de garantie)
+
+  /// Texte initial + clé du champ « Durée du bail » : re-clé quand « Location
+  /// meublée ? » change et que la durée suit le défaut légal (12 ↔ 36).
+  String _dureeInitial = '36';
+  int _dureeEpoch = 0;
   String? _dpe; // classe DPE sélectionnée (pour afficher la croix « effacer »)
 
   // Brouillon en mémoire (pièces communes + électroménager), persisté au save.
-  final ImmeubleDraft _draft = ImmeubleDraft();
+  // En création, les pièces que tout logement possède sont déjà cochées
+  // (W4-10) ; en édition le brouillon de pièces n'est pas utilisé.
+  late final ImmeubleDraft _draft = widget.immeuble == null
+      ? ImmeubleDraft.avecPiecesParDefaut()
+      : ImmeubleDraft();
 
   // Parties communes
   ImmeublesModel? _createdImmeuble;
@@ -114,12 +214,20 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
     final imm = widget.immeuble;
     if (imm != null) {
       _address = imm.address ?? '';
-      _codePostal = imm.codePostal;
+      _addressInitial = _address;
+      _addressCurrent = _address;
+      _latitude = imm.latitude;
+      _longitude = imm.longitude;
+      if (imm.latitude != null && imm.longitude != null && _address.isNotEmpty) {
+        _geocodedAddress = _address;
+      }
       _photos = List.from(imm.commonPhotos);
       _mainPhoto = imm.mainPhoto;
       _isBailLocation = imm.bailLocation;
       _meuble = imm.locationMeuble;
       _dpe = imm.dpeClasse;
+      _dureeInitial =
+          imm.dureeBailMois?.toString() ?? '${defaultDureeBailMois(_meuble)}';
       _typesFuture.then((types) {
         if (!mounted) return;
         final match = types.where((t) => t.id == imm.typeId).firstOrNull;
@@ -296,14 +404,39 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
     return _Bundle(chargesRef: chargesRef);
   }
 
+  void _onAddressChanged(String text) {
+    _address = text;
+    if (text == _addressCurrent) return; // l'Autocomplete notifie parfois 2 fois
+    _addressPrevious = _addressCurrent;
+    _addressCurrent = text;
+  }
+
   void _onAddressSuggested(AddressSuggestion s) {
+    // La BAN n'a pas toujours le numéro (« Rue Saint-Pierre 14000 Caen ») :
+    // on rend à l'adresse le numéro que la personne avait tapé.
+    final merged = keepTypedHouseNumber(_addressPrevious, s.label);
     setState(() {
-      _address = s.label;
-      if (s.postcode.isNotEmpty) _codePostal = s.postcode;
+      _address = merged;
+      _addressCurrent = merged;
+      // Les coordonnées correspondent au libellé BAN ; si on y a ajouté un
+      // numéro, elles sont au niveau de la rue → périmées → re-géocodage.
+      _geocodedAddress = s.label;
+      if (merged != s.label) {
+        _addressInitial = merged;
+        _addressFieldKey = UniqueKey();
+      }
+      // La BAN renvoie déjà le point : pas de second appel pour la carte.
+      if (s.hasCoordinates) {
+        _latitude = s.latitude;
+        _longitude = s.longitude;
+      }
     });
     _formKey.currentState?.fields['city']?.didChange(s.city);
     _formKey.currentState?.fields['department']?.didChange(s.department);
     _formKey.currentState?.fields['region']?.didChange(s.region);
+    if (s.postcode.isNotEmpty) {
+      _formKey.currentState?.fields['code_postal']?.didChange(s.postcode);
+    }
   }
 
   Future<void> _ensureLocationData() async {
@@ -311,10 +444,27 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
     if (state == null) return;
     final dept = (state.fields['department']?.value as String?)?.trim() ?? '';
     final region = (state.fields['region']?.value as String?)?.trim() ?? '';
-    final cp = _codePostal?.trim() ?? '';
+    final cp = (state.fields['code_postal']?.value as String?)?.trim() ?? '';
     final address = _address.trim();
     if (address.isEmpty) return;
-    if (dept.isNotEmpty && region.isNotEmpty && cp.isNotEmpty) return;
+    // Les coordonnées comptent autant que le reste : sans elles l'immeuble
+    // n'apparaît pas sur la carte de recherche. On relance donc le géocodage
+    // tant qu'elles manquent, même si département/région/CP sont déjà remplis
+    // (cas d'un immeuble saisi avant l'existence de la carte, que l'on rouvre)
+    // — et aussi quand le numéro de voie a été ajouté/modifié à la main après
+    // le choix de la suggestion (le point serait au niveau de la rue).
+    final geoOk = _latitude != null && _longitude != null;
+    final stale = addressCoordinatesStale(
+      geocodedAddress: _geocodedAddress,
+      currentAddress: address,
+    );
+    if (dept.isNotEmpty &&
+        region.isNotEmpty &&
+        cp.isNotEmpty &&
+        geoOk &&
+        !stale) {
+      return;
+    }
     final results = await AddressSearchService.search(address);
     if (results.isEmpty || !mounted) return;
     final s = results.first;
@@ -328,7 +478,14 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
         s.city.isNotEmpty) {
       state.fields['city']?.didChange(s.city);
     }
-    if (cp.isEmpty && s.postcode.isNotEmpty) _codePostal = s.postcode;
+    if (cp.isEmpty && s.postcode.isNotEmpty) {
+      state.fields['code_postal']?.didChange(s.postcode);
+    }
+    if ((!geoOk || stale) && s.hasCoordinates) {
+      _latitude = s.latitude;
+      _longitude = s.longitude;
+      _geocodedAddress = address;
+    }
   }
 
   Future<void> _handleBack() async {
@@ -365,7 +522,9 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
       city: trimOrNull(values['city'] as String?),
       region: trimOrNull(values['region'] as String?),
       department: trimOrNull(values['department'] as String?),
-      codePostal: trimOrNull(_codePostal),
+      codePostal: trimOrNull(values['code_postal'] as String?),
+      latitude: _latitude,
+      longitude: _longitude,
       totalM2: double.tryParse(
         ((values['total_m2'] as String?) ?? '').replaceAll(',', '.'),
       ),
@@ -413,6 +572,7 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
       await CommonsSeeder.seedSelection(
         immeubleId,
         meuble: _meuble ?? false,
+        minimal: _draft.inventaireAllege,
         selection: [
           for (final p in _draft.pieces) (nom: p.nom, quantite: p.quantite),
         ],
@@ -428,7 +588,54 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
     }
   }
 
+  /// « Location meublée ? » change : le dépôt repart de son défaut (1) et la
+  /// durée suit le minimum légal (12 meublé / 36 nu) **si elle n'a pas été
+  /// modifiée à la main**. Les deux steppers sont re-clés pour afficher la
+  /// nouvelle valeur ; `FormBuilder` garde pourtant l'ancienne valeur d'un champ
+  /// de même nom ré-enregistré → on la réaligne à la frame suivante.
+  void _onMeubleChanged(bool? v) {
+    final previous = _meuble;
+    final dureeField = _formKey.currentState?.fields['duree_bail_mois'];
+    final nextDuree = dureeAfterMeubleChange(
+      current: dureeField?.value as String?,
+      previousMeuble: previous,
+      newMeuble: v,
+    );
+    final saved = widget.immeuble?.depotGarantieMois;
+    final depotText = (saved != null && v == widget.immeuble?.locationMeuble)
+        ? formatMois(saved)
+        : kDepotMoisParDefaut;
+    setState(() {
+      _meuble = v;
+      if (nextDuree != (dureeField?.value as String? ?? '')) {
+        _dureeInitial = nextDuree;
+        _dureeEpoch++;
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final fields = _formKey.currentState?.fields;
+      fields?['duree_bail_mois']?.didChange(nextDuree);
+      if (v != null) fields?['depot_garantie_mois']?.didChange(depotText);
+    });
+  }
+
+  /// Signale (en rouge, sous le champ) un dépôt de garantie au-dessus du
+  /// plafond légal. `NumberStepperField` n'expose pas de `validator` : l'erreur
+  /// passe par `invalidate()`, que `didChange` efface dès la frappe suivante et
+  /// qui bloque `saveAndValidate` tant qu'elle est là.
+  bool _flagDepotError({bool focus = true}) {
+    final field = _formKey.currentState?.fields['depot_garantie_mois'];
+    if (field == null) return false;
+    final err = depotMoisError(field.value as String?, meuble: _meuble);
+    if (err == null) return false;
+    field.invalidate(err, shouldFocus: focus);
+    return true;
+  }
+
   Future<void> _submit() async {
+    // Dépôt au-dessus du plafond légal : erreur visible, pas d'enregistrement.
+    if (_flagDepotError()) return;
     if (!(_formKey.currentState?.saveAndValidate() ?? false)) return;
     final values = _formKey.currentState!.value;
     final type = values['type'] as ImmeubleTypeModel?;
@@ -441,6 +648,10 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
     setState(() => _isSubmitting = true);
     try {
       await _ensureLocationData();
+      // `value` est l'instantané pris par `saveAndValidate` AVANT le géocodage :
+      // on re-sauvegarde pour que ville/département/région/CP complétés par la
+      // BAN arrivent bien dans le modèle.
+      _formKey.currentState!.save();
       final model = _buildModel(_formKey.currentState!.value, type);
       ImmeublesModel saved;
       if (_isEditing) {
@@ -488,40 +699,6 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
 
   // ── Parties communes (sélection en brouillon) ─────────────────────────────
 
-  /// Sélection courante d'une pièce du modèle (null = non cochée).
-  PieceDraft? _pieceDraftPour(String nom) =>
-      _draft.pieces.where((p) => p.nom == nom).firstOrNull;
-
-  void _togglePiece(String nom, bool selected) {
-    setState(() {
-      _draft.pieces.removeWhere((p) => p.nom == nom);
-      if (selected) _draft.pieces.add(PieceDraft(nom: nom, quantite: 1));
-      _draft.inventaireGenere = false; // la sélection a changé
-    });
-  }
-
-  void _setQuantitePiece(String nom, int q) {
-    setState(() {
-      _pieceDraftPour(nom)?.quantite = q;
-      _draft.inventaireGenere = false;
-    });
-  }
-
-  /// Nombre total de pièces (somme des quantités) et d'articles d'inventaire
-  /// qui seront créés à l'enregistrement, d'après la sélection courante.
-  ({int pieces, int articles}) _recapCommunes() {
-    var pieces = 0;
-    var articles = 0;
-    for (final p in _draft.pieces) {
-      pieces += p.quantite;
-      if (_meuble == true) {
-        articles +=
-            p.quantite * (CommonsSeeder.equipementsParNom[p.nom]?.length ?? 0);
-      }
-    }
-    return (pieces: pieces, articles: articles);
-  }
-
   /// « Génère » la sélection dans le brouillon (aucune écriture en base — la
   /// création réelle a lieu au clic « Enregistrer »).
   void _genererCommunesDraft() {
@@ -534,12 +711,7 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
       return;
     }
     setState(() => _draft.inventaireGenere = true);
-    final r = _recapCommunes();
-    _snack(
-      _meuble == true
-          ? '${r.pieces} pièce(s) et ${r.articles} article(s) seront créés à l\'enregistrement.'
-          : '${r.pieces} pièce(s) seront créées à l\'enregistrement.',
-    );
+    _snack(PiecesCommunesSelector.recapLabel(_draft, _meuble));
   }
 
   // En création, les électroménagers vivent dans le brouillon (créés au save) ;
@@ -564,21 +736,32 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
       );
 
   Future<void> _ajouterElectromenager() async {
-    final article = await showElectromenagerDialog(context);
+    final article = await showElectromenagerDialog(
+      context,
+      // « Ajouter et continuer » : l'article est pris en compte tout de suite,
+      // le pop-up reste ouvert (il affiche lui-même « Article ajouté »). Une
+      // erreur remonte au pop-up, qui ne vide alors pas le formulaire.
+      onAjouterEtContinuer: (a) => _enregistrerElectromenager(a),
+    );
     if (article == null || !mounted) return;
+    try {
+      await _enregistrerElectromenager(article);
+      if (mounted && _persistedImmeuble != null) {
+        _snack('Électroménager ajouté à l\'inventaire.');
+      }
+    } catch (e) {
+      if (mounted) _snack('Erreur : $e');
+    }
+  }
+
+  /// Prend en compte un électroménager : en édition, écrit tout de suite dans
+  /// l'inventaire de l'immeuble ; en création, l'ajoute au brouillon.
+  Future<void> _enregistrerElectromenager(ArticleDraft article) async {
     final imm = _persistedImmeuble;
     if (imm != null) {
-      // Édition : persiste immédiatement dans l'inventaire de l'immeuble.
-      try {
-        await InventaireDatasource.createMany([
-          _articleToModel(article, imm.id),
-        ]);
-        if (!mounted) return;
-        setState(() => _electroAddedInEdit.add(article));
-        _snack('Électroménager ajouté à l\'inventaire.');
-      } catch (e) {
-        if (mounted) _snack('Erreur : $e');
-      }
+      await InventaireDatasource.createMany([_articleToModel(article, imm.id)]);
+      if (!mounted) return;
+      setState(() => _electroAddedInEdit.add(article));
     } else {
       setState(() => _draft.electromenager.add(article));
     }
@@ -671,43 +854,23 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
         'Les pièces communes se gèrent dans la fiche de l\'immeuble.',
       );
     }
-    final r = _recapCommunes();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Sélectionnez les pièces communes à créer automatiquement '
-          '(avec leur inventaire si la location est meublée). '
+          'Les pièces courantes sont déjà cochées : décochez celles que le '
+          'logement n\'a pas, cochez les autres '
+          '(leur inventaire est créé si la location est meublée). '
           'Indiquez une quantité pour en créer plusieurs (ex. 2 WC).',
           style: AppTypography.bodyMd.copyWith(
             color: AppColors.onSurfaceVariant,
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        // Disposition en colonnes pour limiter la hauteur ; le sélecteur de
-        // quantité n'apparaît qu'une fois la pièce cochée, à côté de la case.
-        LayoutBuilder(
-          builder: (context, c) {
-            final cols = c.maxWidth >= 900 ? 3 : (c.maxWidth >= 560 ? 2 : 1);
-            const gap = AppSpacing.md;
-            final itemW = (c.maxWidth - gap * (cols - 1)) / cols;
-            return Wrap(
-              spacing: gap,
-              runSpacing: AppSpacing.xs,
-              children: [
-                for (final seed in kPiecesCommunesSeed)
-                  SizedBox(
-                    width: cols == 1 ? c.maxWidth : itemW,
-                    child: _PieceSelectRow(
-                      nom: seed.nom,
-                      draft: _pieceDraftPour(seed.nom),
-                      onToggle: (v) => _togglePiece(seed.nom, v),
-                      onQuantite: (q) => _setQuantitePiece(seed.nom, q),
-                    ),
-                  ),
-              ],
-            );
-          },
+        PiecesCommunesSelector(
+          draft: _draft,
+          meuble: _meuble,
+          onChanged: () => setState(() {}),
         ),
         const SizedBox(height: AppSpacing.sm),
         Align(
@@ -716,34 +879,13 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
             key: _kCommunes,
             child: AppButton.primary(
               icon: Icons.meeting_room_outlined,
-              label: 'Ajouter les pièces communes et inventaire',
+              label: _meuble == true
+                  ? 'Ajouter les pièces communes et inventaire'
+                  : 'Ajouter les pièces communes',
               onPressed: _genererCommunesDraft,
             ),
           ),
         ),
-        if (_draft.inventaireGenere) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Row(
-            children: [
-              Icon(
-                Icons.check_circle_outline,
-                size: 16,
-                color: AppColors.tertiary,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  _meuble == true
-                      ? '${r.pieces} pièce(s) et ${r.articles} article(s) seront créés à l\'enregistrement.'
-                      : '${r.pieces} pièce(s) seront créées à l\'enregistrement.',
-                  style: AppTypography.labelSm.copyWith(
-                    color: AppColors.tertiary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
       ],
     );
   }
@@ -1020,31 +1162,6 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
     );
   }
 
-  Widget _threeColumns(Widget a, Widget b, Widget c, {bool wide = true}) {
-    if (!wide) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          a,
-          const SizedBox(height: AppSpacing.md),
-          b,
-          const SizedBox(height: AppSpacing.md),
-          c,
-        ],
-      );
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: a),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(child: b),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(child: c),
-      ],
-    );
-  }
-
   Widget _sectionLabel(String text) => Padding(
     padding: const EdgeInsets.only(bottom: AppSpacing.sm),
     child: Text(text, style: AppTypography.labelMd),
@@ -1064,16 +1181,19 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
       );
     }
     // Plafond légal selon le type de location (meublé = 2, non meublé = 1).
-    final maxMois = _meuble == true ? 2 : 1;
+    final maxMois = depotMaxMois(_meuble == true);
+    // Valeur enregistrée conservée seulement tant que le choix meublé/non
+    // meublé est celui de l'enregistrement (sinon 2 mois « hérités » d'un
+    // meublé deviendraient aussitôt invalides en non meublé).
+    final saved = widget.immeuble?.depotGarantieMois;
+    final keepSaved = saved != null && _meuble == widget.immeuble?.locationMeuble;
     return NumberStepperField(
       // La clé force la reconstruction (et donc la valeur initiale) au passage
       // verrouillé → déverrouillé et au changement meublé/non-meublé.
       key: ValueKey('depot_$_meuble'),
       name: 'depot_garantie_mois',
-      // Par défaut, on pré-remplit le maximum légal (1 ou 2 mois) ; en édition,
-      // on conserve la valeur enregistrée si elle existe.
-      initialValue:
-          widget.immeuble?.depotGarantieMois?.toString() ?? '$maxMois',
+      // Par défaut 1 mois (pas le plafond).
+      initialValue: keepSaved ? formatMois(saved) : kDepotMoisParDefaut,
       labelText: 'Dépôt de garantie (mois)',
       helperText: _meuble == true
           ? 'Max légal : 2 mois (meublé)'
@@ -1081,6 +1201,9 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
       prefixIcon: Icons.lock_open_outlined,
       min: 0,
       max: maxMois.toDouble(),
+      // Saisie directe au-dessus du plafond : message rouge immédiat. (Le
+      // `didChange` du stepper efface l'erreur précédente avant ce rappel.)
+      onValue: (_) => _flagDepotError(focus: false),
     );
   }
 
@@ -1226,81 +1349,57 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
                               KeyedSubtree(
                                 key: _kAddress,
                                 child: AddressAutocompleteField(
-                                  initialValue: _address,
-                                  onChanged: (v) => _address = v,
+                                  key: _addressFieldKey,
+                                  initialValue: _addressInitial,
+                                  onChanged: _onAddressChanged,
                                   onSuggestionSelected: _onAddressSuggested,
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.md),
-                              wide
-                                  ? _threeColumns(
-                                      wide: true,
-                                      FormBuilderTextField(
-                                        name: 'city',
-                                        initialValue: widget.immeuble?.city,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Ville',
-                                        ),
-                                      ),
-                                      FormBuilderTextField(
-                                        name: 'department',
-                                        initialValue:
-                                            widget.immeuble?.department,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Département',
-                                        ),
-                                      ),
-                                      FormBuilderTextField(
-                                        name: 'region',
-                                        initialValue: widget.immeuble?.region,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Région',
-                                        ),
-                                      ),
-                                    )
-                                  : Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: FormBuilderTextField(
-                                                name: 'city',
-                                                initialValue:
-                                                    widget.immeuble?.city,
-                                                decoration:
-                                                    const InputDecoration(
-                                                      labelText: 'Ville',
-                                                    ),
-                                              ),
-                                            ),
-                                            const SizedBox(
-                                              width: AppSpacing.md,
-                                            ),
-                                            Expanded(
-                                              child: FormBuilderTextField(
-                                                name: 'department',
-                                                initialValue:
-                                                    widget.immeuble?.department,
-                                                decoration:
-                                                    const InputDecoration(
-                                                      labelText: 'Département',
-                                                    ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: AppSpacing.md),
-                                        FormBuilderTextField(
-                                          name: 'region',
-                                          initialValue: widget.immeuble?.region,
-                                          decoration: const InputDecoration(
-                                            labelText: 'Région',
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                              _twoColumns(
+                                wide: wide,
+                                FormBuilderTextField(
+                                  name: 'code_postal',
+                                  initialValue: widget.immeuble?.codePostal,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(5),
+                                  ],
+                                  autovalidateMode:
+                                      AutovalidateMode.onUserInteraction,
+                                  validator: codePostalError,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Code postal',
+                                    helperText: 'Rempli par l\'adresse (modifiable)',
+                                  ),
+                                ),
+                                FormBuilderTextField(
+                                  name: 'city',
+                                  initialValue: widget.immeuble?.city,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Ville',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              _twoColumns(
+                                wide: wide,
+                                FormBuilderTextField(
+                                  name: 'department',
+                                  initialValue: widget.immeuble?.department,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Département',
+                                  ),
+                                ),
+                                FormBuilderTextField(
+                                  name: 'region',
+                                  initialValue: widget.immeuble?.region,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Région',
+                                  ),
+                                ),
+                              ),
                               const SizedBox(height: AppSpacing.lg),
                               const Divider(),
                               const SizedBox(height: AppSpacing.md),
@@ -1508,7 +1607,7 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
                                       child: Text('Non'),
                                     ),
                                   ],
-                                  onChanged: (v) => setState(() => _meuble = v),
+                                  onChanged: _onMeubleChanged,
                                 ),
                                 const SizedBox.shrink(),
                               ),
@@ -1517,11 +1616,9 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
                                 wide: wide,
                                 _depotField(),
                                 NumberStepperField(
+                                  key: ValueKey('duree_$_dureeEpoch'),
                                   name: 'duree_bail_mois',
-                                  initialValue:
-                                      widget.immeuble?.dureeBailMois
-                                          ?.toString() ??
-                                      (_meuble == true ? '12' : '36'),
+                                  initialValue: _dureeInitial,
                                   labelText: 'Durée du bail (mois)',
                                   helperText:
                                       'Minimum légal : 12 mois (meublé) · 36 mois (non meublé)',
@@ -1616,48 +1713,6 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
 class _Bundle {
   final List<ChargeReferenceModel> chargesRef;
   _Bundle({required this.chargesRef});
-}
-
-/// Ligne de sélection d'une pièce commune : case à cocher + nom, et — une fois
-/// cochée — le sélecteur de quantité juste à côté.
-class _PieceSelectRow extends StatelessWidget {
-  final String nom;
-  final PieceDraft? draft;
-  final ValueChanged<bool> onToggle;
-  final ValueChanged<int> onQuantite;
-
-  const _PieceSelectRow({
-    required this.nom,
-    required this.draft,
-    required this.onToggle,
-    required this.onQuantite,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final selected = draft != null;
-    return Row(
-      children: [
-        Checkbox(
-          value: selected,
-          visualDensity: VisualDensity.compact,
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          onChanged: (v) => onToggle(v ?? false),
-        ),
-        Expanded(
-          child: Text(
-            nom,
-            style: AppTypography.bodyMd,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if (selected) ...[
-          const SizedBox(width: AppSpacing.xs),
-          QuantityStepper(value: draft!.quantite, onChanged: onQuantite),
-        ],
-      ],
-    );
-  }
 }
 
 /// Chip coloré selon la classe DPE (A=vert foncé → G=rouge foncé).

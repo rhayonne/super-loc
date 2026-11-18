@@ -1,10 +1,11 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/models/users_client.dart';
+import 'package:habitafrance/presentation/widgets/forgot_password_form.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
@@ -16,8 +17,23 @@ import 'package:habitafrance/utils/email_field.dart';
 /// que lorsqu'une session expire / après déconnexion.
 ///
 /// Le formulaire lui-même est le widget réutilisable [LoginCard].
-Future<void> showConnexionDialog(BuildContext context) {
-  return showGeneralDialog<void>(
+///
+/// - [message] : bandeau d'explication affiché sous le titre (ex. « Connectez-
+///   vous ou créez un compte pour contacter le propriétaire »).
+/// - [stayOnPage] : après une connexion réussie, **ne pas** rediriger vers
+///   `/profile` — le pop-up se ferme et la page appelante reste telle quelle
+///   (fiche d'annonce), pour qu'elle enchaîne sur l'action interrompue.
+///
+/// Retourne `true` uniquement si [stayOnPage] est actif ET que la connexion a
+/// réussi ; fermer le pop-up (clic dehors) ou suivre le chemin d'inscription
+/// retourne `false`.
+Future<bool> showConnexionDialog(
+  BuildContext context, {
+  String? message,
+  bool stayOnPage = false,
+  bool startWithForgotPassword = false,
+}) async {
+  final result = await showGeneralDialog<bool>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Connexion',
@@ -30,14 +46,28 @@ Future<void> showConnexionDialog(BuildContext context) {
         filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
         child: FadeTransition(
           opacity: anim,
-          child: _ConnexionDialogContent(),
+          child: _ConnexionDialogContent(
+            message: message,
+            stayOnPage: stayOnPage,
+            startWithForgotPassword: startWithForgotPassword,
+          ),
         ),
       );
     },
   );
+  return result ?? false;
 }
 
 class _ConnexionDialogContent extends StatelessWidget {
+  final String? message;
+  final bool stayOnPage;
+  final bool startWithForgotPassword;
+  const _ConnexionDialogContent({
+    this.message,
+    this.stayOnPage = false,
+    this.startWithForgotPassword = false,
+  });
+
   @override
   Widget build(BuildContext context) {
     final rootNav = Navigator.of(context, rootNavigator: true);
@@ -49,7 +79,13 @@ class _ConnexionDialogContent extends StatelessWidget {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(AppSpacing.lg),
             child: LoginCard(
+              message: message,
+              startWithForgotPassword: startWithForgotPassword,
               onSuccess: () {
+                if (stayOnPage) {
+                  rootNav.pop(true); // fermer le pop-up, rester sur la page
+                  return;
+                }
                 rootNav.pop(); // fermer le pop-up
                 rootNav.pushReplacementNamed('/profile');
               },
@@ -84,11 +120,22 @@ class LoginCard extends StatefulWidget {
   /// Par défaut, navigue vers `/`.
   final VoidCallback? onGoHome;
 
+  /// Message d'explication optionnel (pourquoi on demande de se connecter),
+  /// affiché sous le titre — sur le formulaire de connexion comme sur le
+  /// sélecteur d'inscription.
+  final String? message;
+
+  /// Ouvre directement sur « Mot de passe oublié » (ex. depuis la page
+  /// « Lien expiré ou déjà utilisé »).
+  final bool startWithForgotPassword;
+
   const LoginCard({
     super.key,
     this.onSuccess,
     this.onNavigate,
     this.onGoHome,
+    this.message,
+    this.startWithForgotPassword = false,
   });
 
   @override
@@ -100,6 +147,8 @@ class _LoginCardState extends State<LoginCard> {
 
   bool _isLoading = false;
   bool _isSignUp = false;
+  late bool _isForgot = widget.startWithForgotPassword;
+  String _lastEmail = ''; // e-mail saisi, conservé entre les vues de la carte
   String? _error; // message d'erreur affiché en ligne dans la carte
 
   // Converte identificador curto (ex: "super") em email completo
@@ -107,6 +156,18 @@ class _LoginCardState extends State<LoginCard> {
     final trimmed = input.trim();
     if (!trimmed.contains('@')) return '$trimmed@admin.local';
     return trimmed;
+  }
+
+  /// Mémorise l'e-mail déjà tapé (seulement s'il ressemble à un e-mail : un
+  /// identifiant court du type « super » ne convient pas à l'envoi d'un lien).
+  void _openForgotPassword() {
+    final typed =
+        (_formKey.currentState?.instantValue['email'] as String?)?.trim() ?? '';
+    setState(() {
+      if (typed.contains('@')) _lastEmail = typed;
+      _isForgot = true;
+      _error = null;
+    });
   }
 
   void _navigate(String route) {
@@ -194,7 +255,6 @@ class _LoginCardState extends State<LoginCard> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          behavior: SnackBarBehavior.floating,
           backgroundColor: AppColors.error,
           content: Row(
             children: [
@@ -229,7 +289,14 @@ class _LoginCardState extends State<LoginCard> {
         ],
         border: Border.all(color: AppColors.outlineVariant),
       ),
-      child: _isSignUp ? _buildSignUpPicker() : _buildLoginForm(),
+      child: _isForgot
+          ? ForgotPasswordForm(
+              initialEmail: _lastEmail.isEmpty ? null : _lastEmail,
+              onBack: () => setState(() => _isForgot = false),
+            )
+          : _isSignUp
+              ? _buildSignUpPicker()
+              : _buildLoginForm(),
     );
   }
 
@@ -251,6 +318,10 @@ class _LoginCardState extends State<LoginCard> {
             color: AppColors.onSurfaceVariant,
           ),
         ),
+        if (widget.message != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          _InfoBanner(message: widget.message!),
+        ],
         const SizedBox(height: AppSpacing.xl),
         _RoleSelector(
           onTap: (type) {
@@ -291,6 +362,10 @@ class _LoginCardState extends State<LoginCard> {
               color: AppColors.onSurfaceVariant,
             ),
           ),
+          if (widget.message != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            _InfoBanner(message: widget.message!),
+          ],
           const SizedBox(height: AppSpacing.xl),
           AutofillGroup(
             child: Column(
@@ -307,8 +382,15 @@ class _LoginCardState extends State<LoginCard> {
                   labelText: null,
                   required: true,
                   hintText: 'nom@exemple.fr',
-                  autofillHints: const [AutofillHints.email],
+                  // `username` d'abord : c'est lui qui relie ce champ au mot
+                  // de passe pour le gestionnaire du navigateur. Avec `email`
+                  // seul, il remplissait le mot de passe sans l'e-mail.
+                  autofillHints: const [
+                    AutofillHints.username,
+                    AutofillHints.email,
+                  ],
                   textInputAction: TextInputAction.next,
+                  initialValue: _lastEmail.isEmpty ? null : _lastEmail,
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _label('MOT DE PASSE'),
@@ -331,6 +413,13 @@ class _LoginCardState extends State<LoginCard> {
                       errorText: '6 caractères minimum',
                     ),
                   ]),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: _isLoading ? null : _openForgotPassword,
+                    child: const Text('Mot de passe oublié ?'),
+                  ),
                 ),
               ],
             ),
@@ -392,6 +481,34 @@ class _LoginCardState extends State<LoginCard> {
           ),
         ),
       );
+}
+
+/// Bandeau d'information (neutre) : explique pourquoi la connexion est
+/// demandée. Neutre + trait de marge coloré — il informe, il n'alerte pas.
+class _InfoBanner extends StatelessWidget {
+  final String message;
+  const _InfoBanner({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLow,
+        borderRadius: AppRadius.borderMd,
+        border: Border(
+          left: BorderSide(color: AppColors.primary, width: 3),
+        ),
+      ),
+      child: Text(
+        message,
+        style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
+      ),
+    );
+  }
 }
 
 /// Bandeau d'erreur affiché en ligne dans la carte de connexion.

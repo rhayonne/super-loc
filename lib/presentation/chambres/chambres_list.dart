@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/chambre_charges.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/inventaire.dart';
@@ -189,7 +189,7 @@ class _ChambresListState extends State<ChambresList> {
             maxCrossAxisExtent: 420,
             crossAxisSpacing: AppSpacing.md,
             mainAxisSpacing: AppSpacing.md,
-            mainAxisExtent: 420,
+            mainAxisExtent: 470,
           ),
           itemCount: filtered.length,
           itemBuilder: (context, index) {

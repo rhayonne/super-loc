@@ -1,6 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_extra_fields/form_builder_extra_fields.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
@@ -145,8 +145,14 @@ class _CreerPiecePageState extends State<CreerPiecePage> {
                             validator: FormBuilderValidators.required(
                               errorText: 'Champ obligatoire',
                             ),
-                            itemBuilder: (context, suggestion) =>
-                                ListTile(dense: true, title: Text(suggestion)),
+                            // Boîte de suggestions = `Material` legacy
+                            // (flutter_typeahead) : notre `ListTile`
+                            // (material_ui) a besoin du sien.
+                            itemBuilder: (context, suggestion) => Material(
+                              type: MaterialType.transparency,
+                              child: ListTile(
+                                  dense: true, title: Text(suggestion)),
+                            ),
                             suggestionsCallback: (pattern) {
                               if (pattern.isEmpty) return _nomsSuggeres;
                               final q = pattern.toLowerCase();

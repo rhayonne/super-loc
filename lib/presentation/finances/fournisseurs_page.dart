@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_extra_fields/form_builder_extra_fields.dart';
@@ -583,9 +583,14 @@ class _FournisseurFormPageState extends State<FournisseurFormPage> {
                         c.toLowerCase().contains(query.toLowerCase()))
                     .toList();
               },
-              itemBuilder: (context, item) => ListTile(
-                dense: true,
-                title: Text(item, style: AppTypography.bodyMd),
+              // La boîte de suggestions de flutter_typeahead est un `Material`
+              // legacy : notre `ListTile` (material_ui) a besoin du sien.
+              itemBuilder: (context, item) => Material(
+                type: MaterialType.transparency,
+                child: ListTile(
+                  dense: true,
+                  title: Text(item, style: AppTypography.bodyMd),
+                ),
               ),
               selectionToTextTransformer: (item) => item,
             ),
@@ -593,7 +598,7 @@ class _FournisseurFormPageState extends State<FournisseurFormPage> {
 
             LayoutBuilder(
               builder: (context, constraints) {
-                final narrow = constraints.maxWidth < 600;
+                final narrow = constraints.maxWidth < AppBreakpoints.compact;
                 final phoneField = PhoneField(
                   name: 'telephone',
                   initialValue: f?.telephone,

@@ -1,6 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
@@ -317,7 +317,8 @@ class _DateRangePopupState extends State<_DateRangePopup> {
     final isToday = _same(day, DateTime.now());
     final hasRange = _start != null && _end != null && !_same(_start!, _end!);
 
-    const bandColor = Color(0x1A006685); // primary @ ~10 %
+    // Bande de la plage = accent du thème à ~10 % (suit chaque palette).
+    final bandColor = AppColors.primary.withValues(alpha: 0.10);
 
     Widget? band;
     if (inRange) {

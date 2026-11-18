@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:habitafrance/data/cache/realtime_refresh_mixin.dart';
@@ -17,6 +17,7 @@ import 'package:habitafrance/presentation/widgets/permission_gate.dart';
 import 'package:habitafrance/presentation/widgets/user_profile_card.dart';
 import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/theme/app_colors.dart';
+import 'package:habitafrance/presentation/messagerie/shared_dossier_block.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
@@ -234,6 +235,9 @@ class _MessagerieViewState extends State<MessagerieView>
       handler(id);
       return;
     }
+    // Repli pour un contexte SANS quadro (aucun appelant actuel : les deux
+    // profils passent [onVoirAnnonce] et ouvrent la fiche dans le cadre) —
+    // une route est le seul moyen d'y afficher la fiche.
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => ChambreDetailPage(chambreId: id)),
     );
@@ -461,6 +465,13 @@ class _MessagerieViewState extends State<MessagerieView>
       // Fermer la fiche : elle est un volet, pas une page — on doit pouvoir
       // la refermer et revenir à la seule liste.
       onClose: () => setState(() => _selectedId = null),
+      // Dossier partagé à la candidature (F2) : lecture seule pour le
+      // propriétaire, « Retirer l'accès » pour le locataire. Clé par demande.
+      extra: SharedDossierBlock(
+        key: ValueKey('dossier-${d.id}-${d.statut.code}'),
+        demandeId: d.id,
+        canRevoke: !_config.isProprietaire,
+      ),
       links: [
         if (d.chambreId != null)
           ProfileCardLink(

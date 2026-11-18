@@ -1,25 +1,60 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/demandes_contact.dart';
 import 'package:habitafrance/data/models/demande_contact.dart';
 import 'package:habitafrance/data/models/profile_card_data.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
 import 'package:habitafrance/presentation/widgets/conversation_view.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 
-/// Fil de discussion **en page autonome**, pour les contextes qui n'ont pas de
-/// cadre où l'afficher : accueil public, route `/chambre`.
+/// Fil de discussion **en page autonome** — simple coquille (`Scaffold`) autour
+/// de [DiscussionView], pour les seuls contextes qui n'ont **aucun cadre** où
+/// l'afficher (route `/chambre` ouverte directement).
 ///
-/// Dans les espaces locataire/propriétaire, le fil s'ouvre au contraire dans le
-/// cadre (cf. `MessagerieView`) — conformément à la règle du projet : une fiche
-/// ne remplace pas la navigation latérale. Cette page n'est donc que le repli.
-class DiscussionPage extends StatefulWidget {
+/// Partout où un cadre existe (accueil, espace locataire, espace propriétaire),
+/// le fil s'ouvre DANS le cadre : `MessagerieView.initialDemandeId` dans les
+/// espaces connectés, [DiscussionView] sur l'accueil — règle du projet : une
+/// fiche ne remplace jamais la navigation latérale.
+///
+/// Pas d'`AppBar` Material : la barre de titre est l'[AppTopBar] de la vue, et
+/// **l'unique flèche de retour** est celle de l'en-tête du fil (une `AppBar`
+/// en ajoutait une seconde, juste au-dessus).
+class DiscussionPage extends StatelessWidget {
   final int demandeId;
   const DiscussionPage({super.key, required this.demandeId});
 
   @override
-  State<DiscussionPage> createState() => _DiscussionPageState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: DiscussionView(
+          demandeId: demandeId,
+          onClose: () => Navigator.of(context).maybePop(),
+        ),
+      ),
+    );
+  }
+}
+
+/// Le fil d'UNE demande, en **vue intégrable** (ni `Scaffold` ni `AppBar`) :
+/// barre de titre standard + [ConversationView]. Se pose dans n'importe quel
+/// cadre ; [onClose] est la seule flèche de retour (celle de l'en-tête du fil).
+class DiscussionView extends StatefulWidget {
+  final int demandeId;
+
+  /// Retour à l'écran d'où l'on vient (fiche d'annonce, page précédente…).
+  final VoidCallback onClose;
+
+  const DiscussionView({
+    super.key,
+    required this.demandeId,
+    required this.onClose,
+  });
+
+  @override
+  State<DiscussionView> createState() => _DiscussionViewState();
 }
 
 /// Ce que la page a besoin de charger : la demande **et** la fiche de son
@@ -27,7 +62,7 @@ class DiscussionPage extends StatefulWidget {
 /// RPC filtrante et non plus par un embed).
 typedef _Fil = ({DemandeContactModel? demande, ProfileCardData? interlocuteur});
 
-class _DiscussionPageState extends State<DiscussionPage> {
+class _DiscussionViewState extends State<DiscussionView> {
   late Future<_Fil> _future;
 
   @override
@@ -54,48 +89,68 @@ class _DiscussionPageState extends State<DiscussionPage> {
   }
 
   @override
+  void didUpdateWidget(DiscussionView old) {
+    super.didUpdateWidget(old);
+    if (old.demandeId != widget.demandeId) _reload();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Discussion')),
-      body: FutureBuilder<_Fil>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snap.hasError || snap.data?.demande == null) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      snap.hasError
-                          ? 'Erreur : ${snap.error}'
-                          : 'Cette discussion est introuvable.',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.bodyMd
-                          .copyWith(color: AppColors.onSurfaceVariant),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const AppTopBar(title: 'Discussion'),
+        Expanded(
+          child: FutureBuilder<_Fil>(
+            future: _future,
+            builder: (context, snap) {
+              if (snap.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snap.hasError || snap.data?.demande == null) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          snap.hasError
+                              ? 'Erreur : ${snap.error}'
+                              : 'Cette discussion est introuvable.',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.bodyMd.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        AppButton.primary(
+                          icon: Icons.refresh,
+                          label: 'Réessayer',
+                          onPressed: _reload,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        // Sans fil affiché, l'en-tête (et sa flèche) n'existe
+                        // pas : il faut une autre sortie.
+                        AppButton.cancel(
+                          icon: Icons.arrow_back,
+                          label: 'Retour',
+                          onPressed: widget.onClose,
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: AppSpacing.md),
-                    AppButton.primary(
-                      icon: Icons.refresh,
-                      label: 'Réessayer',
-                      onPressed: _reload,
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-          return ConversationView(
-            demande: snap.data!.demande!,
-            interlocuteur: snap.data!.interlocuteur,
-            onClose: () => Navigator.of(context).maybePop(),
-          );
-        },
-      ),
+                  ),
+                );
+              }
+              return ConversationView(
+                demande: snap.data!.demande!,
+                interlocuteur: snap.data!.interlocuteur,
+                onClose: widget.onClose,
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

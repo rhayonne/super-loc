@@ -1,6 +1,6 @@
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/public_photo.dart';
+import 'package:habitafrance/presentation/chambres/chambre_conditions.dart';
 import 'package:habitafrance/data/models/chambre.dart';
 import 'package:habitafrance/data/models/chambre_charge.dart';
 import 'package:habitafrance/data/models/chambre_disponibilite.dart';
@@ -61,15 +61,20 @@ class _ChambreCardState extends State<ChambreCard> {
     final charges = widget.charges;
     final disponibilite = widget.disponibilite;
 
-    final cover = chambre.roomPhotos.isNotEmpty ? chambre.roomPhotos.first : null;
+    final cover = chambre.roomPhotos.isNotEmpty
+        ? chambre.roomPhotos.first
+        : null;
 
+    // Conditions connues (Meublée / Dépôt / Bail) : en tête des puces, avant
+    // les équipements — c'est ce que le visiteur compare d'abord.
+    final conditions = chambreConditionChips(chambre);
     final shown = equipementLabels.take(_maxOptionChips).toList();
     final extra = equipementLabels.length - shown.length;
 
     // Résumé des charges (inclus + variable + fixe avec montant)
-    final inclus    = charges.where((c) => c.type == 'inclus').toList();
-    final hasVar    = charges.any((c) => c.type == 'variable');
-    final fixe      = charges.where((c) => c.type == 'fixe').toList();
+    final inclus = charges.where((c) => c.type == 'inclus').toList();
+    final hasVar = charges.any((c) => c.type == 'variable');
+    final fixe = charges.where((c) => c.type == 'fixe').toList();
     final totalFixe = fixe.fold<double>(0, (s, c) => s + (c.montant ?? 0));
 
     // Survol : la carte se soulève légèrement + ombre portée (feedback subtil).
@@ -96,169 +101,226 @@ class _ChambreCardState extends State<ChambreCard> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Photo ─────────────────────────────────────────────────────────
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  cover != null
-                      ? CachedNetworkImage(
-                          imageUrl: cover,
-                          fit: BoxFit.cover,
-                          placeholder: (_, _) =>
-                              Container(color: AppColors.surfaceContainerLow),
-                          errorWidget: (_, _, _) => _placeholder(),
-                        )
-                      : _placeholder(),
-                  if (widget.showTypeBadge ||
-                      (disponibilite != null && !disponibilite.disponible))
-                    Positioned(
-                      top: AppSpacing.sm,
-                      left: AppSpacing.sm,
-                      right: AppSpacing.sm,
-                      child: Wrap(
-                        spacing: AppSpacing.xs,
-                        runSpacing: AppSpacing.xs,
-                        children: [
-                          if (widget.showTypeBadge)
-                            const ListingTypeBadge(type: ListingType.colocation),
-                          if (disponibilite != null && !disponibilite.disponible)
-                            _DisponibiliteBadge(disponibilite: disponibilite),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-            // ── Contenu ───────────────────────────────────────────────────────
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.xs),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            child: LayoutBuilder(
+              builder: (context, cell) {
+                final photo = Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Text(
-                      chambre.roomName,
-                      style: AppTypography.titleLg,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (chambre.immeubleName != null) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        chambre.immeubleAddress != null
-                            ? '${chambre.immeubleName} • ${chambre.immeubleAddress}'
-                            : chambre.immeubleName!,
-                        style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-
-                    // ── Badge charges ─────────────────────────────────────────
-                    if (charges.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      _ChargesBadge(
-                        inclus: inclus.length,
-                        hasVariable: hasVar,
-                        totalFixe: totalFixe,
-                      ),
-                    ],
-
-                    const SizedBox(height: AppSpacing.sm),
-                    Flexible(
-                      child: ClipRect(
-                        child: Align(
-                          alignment: Alignment.bottomLeft,
-                          child: Wrap(
-                            spacing: AppSpacing.xs,
-                            runSpacing: AppSpacing.xs,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              if (chambre.m2 != null)
-                                _Pill(label: '${chambre.m2!.toStringAsFixed(0)} m²'),
-                              ...shown.map((l) => _Pill(label: l)),
-                              if (extra > 0) _Pill(label: '+$extra', highlighted: true),
-                            ],
-                          ),
+                    cover != null
+                        ? PublicPhoto(
+                            url: cover,
+                            placeholder: (_) =>
+                                Container(color: AppColors.surfaceContainerLow),
+                            errorWidget: (_) => _placeholder(),
+                          )
+                        : _placeholder(),
+                    if (widget.showTypeBadge || disponibilite != null)
+                      Positioned(
+                        top: AppSpacing.sm,
+                        left: AppSpacing.sm,
+                        right: AppSpacing.sm,
+                        child: Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: AppSpacing.xs,
+                          children: [
+                            if (widget.showTypeBadge)
+                              const ListingTypeBadge(
+                                type: ListingType.colocation,
+                              ),
+                            if (disponibilite != null)
+                              DisponibiliteBadge.of(disponibilite, chambre),
+                          ],
                         ),
                       ),
-                    ),
                   ],
-                ),
-              ),
-            ),
+                );
 
-            // ── Bouton ────────────────────────────────────────────────────────
-            // Padding vertical réduit + densité compacte (44pt) : évitait le
-            // débordement de 16px en bas de la carte (hauteur de cellule fixe).
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.md),
-              child: AppButton.primary(
-                size: AppButtonSize.compact,
-                fullWidth: true,
-                icon: Icons.remove_red_eye,
-                label: 'Voir détails',
-                onPressed: onTap,
-              ),
+                // Padding vertical réduit + densité compacte (44pt) : évitait
+                // le débordement de 16px en bas de la carte.
+                final bouton = Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    _boutonPadTop,
+                    AppSpacing.md,
+                    _boutonPadBottom,
+                  ),
+                  child: AppButton.primary(
+                    size: AppButtonSize.compact,
+                    fullWidth: true,
+                    icon: Icons.remove_red_eye,
+                    label: 'Voir détails',
+                    onPressed: onTap,
+                  ),
+                );
+
+                // Hauteur de cellule inconnue (hors grille) : photo 16:9 puis
+                // contenu à sa hauteur naturelle.
+                if (!cell.hasBoundedHeight) {
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AspectRatio(aspectRatio: 16 / 9, child: photo),
+                      _contenu(
+                        tight: false,
+                        chambre: chambre,
+                        charges: charges,
+                        conditions: conditions,
+                        shown: shown,
+                        extra: extra,
+                        inclus: inclus.length,
+                        hasVar: hasVar,
+                        totalFixe: totalFixe,
+                      ),
+                      bouton,
+                    ],
+                  );
+                }
+
+                // Cellule de grille à hauteur FIXE : le contenu prend sa
+                // hauteur naturelle, plafonnée à ce qui reste sous une photo
+                // 16:9, et c'est la **photo** qui absorbe le surplus. Avant,
+                // la photo était figée en 16:9 et le surplus (≈ 50 px sur une
+                // carte étroite ou sans charges) restait en trou entre
+                // l'adresse et les puces.
+                final photoMin = cell.maxWidth * 9 / 16;
+                final contenuMax =
+                    (cell.maxHeight - photoMin - _boutonHauteur).clamp(
+                      0.0,
+                      double.infinity,
+                    );
+                // Cellule basse (téléphone, 2 colonnes) : nom + loyer
+                // d'abord ; adresse et charges (répétées sur la fiche)
+                // cèdent la place plutôt que de déborder.
+                final tight = contenuMax - _contenuPadV < 100;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: photo),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: contenuMax),
+                      child: _contenu(
+                        tight: tight,
+                        chambre: chambre,
+                        charges: charges,
+                        conditions: conditions,
+                        shown: shown,
+                        extra: extra,
+                        inclus: inclus.length,
+                        hasVar: hasVar,
+                        totalFixe: totalFixe,
+                      ),
+                    ),
+                    bouton,
+                  ],
+                );
+              },
             ),
-          ],
-        ),
-      ),
           ),
         ),
+      ),
     );
   }
 
-  Widget _placeholder() => Container(
-        color: AppColors.surfaceContainerLow,
-        child: Icon(Icons.bed_outlined, size: 48, color: AppColors.outline),
-      );
-}
+  static const double _boutonPadTop = AppSpacing.sm;
+  static const double _boutonPadBottom = AppSpacing.md;
 
-// ─────────────────────────────────────────────────────────────────────────────
+  /// Hauteur du bloc bouton (bouton compact + ses marges) — sert à calculer
+  /// ce qui reste au contenu sous une photo 16:9.
+  static double get _boutonHauteur =>
+      AppButtonSizes.compact.height + _boutonPadTop + _boutonPadBottom;
 
-/// Badge « Louée » superposé à la photo, avec la date de libération connue.
-class _DisponibiliteBadge extends StatelessWidget {
-  final ChambreDisponibiliteModel disponibilite;
-  const _DisponibiliteBadge({required this.disponibilite});
+  static const double _contenuPadTop = AppSpacing.sm;
+  static const double _contenuPadBottom = AppSpacing.xs;
+  static const double _contenuPadV = _contenuPadTop + _contenuPadBottom;
 
-  @override
-  Widget build(BuildContext context) {
-    final date = disponibilite.dateDisponible;
-    final label = date != null
-        ? 'Libre le ${DateFormat('dd/MM/yyyy').format(date)}'
-        : 'Actuellement louée';
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 4,
+  /// Nom, loyer, adresse, charges et puces — à sa hauteur naturelle
+  /// (`mainAxisSize.min`). Les puces sont le seul élément compressible
+  /// (`Flexible` + `ClipRect`) : si la place manque, elles sont rognées
+  /// plutôt que de faire déborder la carte.
+  Widget _contenu({
+    required bool tight,
+    required ChambreModel chambre,
+    required List<ChambreChargeModel> charges,
+    required List<String> conditions,
+    required List<String> shown,
+    required int extra,
+    required int inclus,
+    required bool hasVar,
+    required double totalFixe,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        _contenuPadTop,
+        AppSpacing.md,
+        _contenuPadBottom,
       ),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.65),
-        borderRadius: AppRadius.borderFull,
-      ),
-      child: Row(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.lock_clock, size: 13, color: Colors.white),
-          const SizedBox(width: 4),
           Text(
-            label,
-            style: AppTypography.labelSm.copyWith(color: Colors.white),
+            chambre.roomName,
+            style: AppTypography.titleLg,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          // Loyer en évidence (rien si inconnu — jamais « null € »).
+          if (hasLoyer(chambre.prixLoyer)) LoyerText(prix: chambre.prixLoyer),
+          if (chambre.immeubleName != null && !tight) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              chambre.immeubleAddress != null
+                  ? '${chambre.immeubleName} • ${chambre.immeubleAddress}'
+                  : chambre.immeubleName!,
+              style: AppTypography.bodyMd.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+
+          // ── Badge charges ───────────────────────────────────────────────
+          if (charges.isNotEmpty && !tight) ...[
+            const SizedBox(height: AppSpacing.xs),
+            _ChargesBadge(
+              inclus: inclus,
+              hasVariable: hasVar,
+              totalFixe: totalFixe,
+            ),
+          ],
+
+          const SizedBox(height: AppSpacing.sm),
+          Flexible(
+            child: ClipRect(
+              child: Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (chambre.m2 != null)
+                    _Pill(label: '${chambre.m2!.toStringAsFixed(0)} m²'),
+                  ...conditions.map((l) => _Pill(label: l)),
+                  ...shown.map((l) => _Pill(label: l)),
+                  if (extra > 0) _Pill(label: '+$extra', highlighted: true),
+                ],
+              ),
+            ),
           ),
         ],
       ),
     );
   }
+
+  Widget _placeholder() => Container(
+    color: AppColors.surfaceContainerLow,
+    child: Icon(Icons.bed_outlined, size: 48, color: AppColors.outline),
+  );
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 /// Badge synthétique indiquant si des charges sont incluses ou leur montant total.
 class _ChargesBadge extends StatelessWidget {
@@ -305,11 +367,11 @@ class _ChargesBadge extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: AppRadius.borderFull,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: 2,
       ),
+      decoration: BoxDecoration(color: bg, borderRadius: AppRadius.borderFull),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -340,7 +402,10 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
         color: highlighted ? AppColors.primary : AppColors.primaryFixed,
         borderRadius: AppRadius.borderFull,
@@ -348,7 +413,9 @@ class _Pill extends StatelessWidget {
       child: Text(
         label,
         style: AppTypography.labelSm.copyWith(
-          color: highlighted ? AppColors.onPrimary : AppColors.onPrimaryFixedVariant,
+          color: highlighted
+              ? AppColors.onPrimary
+              : AppColors.onPrimaryFixedVariant,
         ),
       ),
     );

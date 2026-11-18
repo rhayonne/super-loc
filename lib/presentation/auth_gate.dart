@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/utils/session_guard.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -15,8 +15,34 @@ import 'package:habitafrance/theme/app_typography.dart';
 /// Decide para onde mandar o usuário após o login.
 /// Contas inativas (active = false) veem a tela de espera e são desconectadas.
 /// Reage ao stream de auth para tratar refresh token inválido/expirado.
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  /// Identité de la session affichée (`id|needs_completion`).
+  String? _sessionKey;
+  Future<UsersClient?>? _profileFuture;
+
+  /// Le profil n'est rechargé que quand la **personne** (ou son état
+  /// `needs_completion`) change — pas à chaque événement d'auth.
+  ///
+  /// Avant, chaque événement (`signedIn` de la reconnexion, `userUpdated`
+  /// d'un changement de mot de passe, `tokenRefreshed` toutes les heures…)
+  /// recréait le `Future` du `FutureBuilder` : l'écran repassait par le
+  /// spinner et toute la page (Mon Profil, saisie en cours, messages de
+  /// succès) était détruite puis reconstruite.
+  Future<UsersClient?> _futureFor(User user) {
+    final key = '${user.id}|${user.userMetadata?['needs_completion'] == true}';
+    if (key != _sessionKey || _profileFuture == null) {
+      _sessionKey = key;
+      _profileFuture = AuthService.loadCurrentProfile();
+    }
+    return _profileFuture!;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +50,10 @@ class AuthGate extends StatelessWidget {
       stream: AuthService.onAuthStateChange,
       builder: (context, _) {
         final user = AuthService.currentUser;
+        if (user == null) {
+          _sessionKey = null;
+          _profileFuture = null;
+        }
 
         // Pas de session : on affiche l'accueil public. La connexion se fait
         // via le pop-up « Se connecter » (showConnexionDialog).
@@ -35,7 +65,7 @@ class AuthGate extends StatelessWidget {
         }
 
         return FutureBuilder<UsersClient?>(
-          future: AuthService.loadCurrentProfile(),
+          future: _futureFor(user),
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
               return const Scaffold(

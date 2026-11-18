@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/demandes_contact.dart';
@@ -9,13 +9,39 @@ import 'package:habitafrance/data/models/chambre_disponibilite.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/presentation/chambres/chambre_card.dart';
+import 'package:habitafrance/presentation/chambres/chambre_conditions.dart';
+import 'package:habitafrance/presentation/login_dialog.dart';
 import 'package:habitafrance/presentation/messagerie/discussion_page.dart';
 import 'package:habitafrance/presentation/widgets/contact_dialog.dart';
+import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/presentation/widgets/photo_carousel.dart';
+import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+
+/// Adresse d'affichage d'un immeuble : « adresse, ville, région », sans
+/// répéter ce que l'adresse contient déjà. L'adresse issue de la BAN porte
+/// souvent le code postal et la ville (« 12 rue X 14000 Caen ») : y accoler
+/// encore la ville donnait « … 14000 Caen, Caen, Normandie ».
+String immeubleAdresseComplete({String? address, String? city, String? region}) {
+  final parts = <String>[];
+  for (final raw in [address, city, region]) {
+    final part = raw?.trim() ?? '';
+    if (part.isEmpty) continue;
+    // Comparaison par mot entier, insensible à la casse : « Caen » est déjà
+    // dans « 14000 Caen », mais « Eu » n'est pas « dans » « Rue Neuve ».
+    final dejaLa = RegExp(
+      '(^|[^\\p{L}])${RegExp.escape(part)}(\$|[^\\p{L}])',
+      caseSensitive: false,
+      unicode: true,
+    );
+    if (parts.any(dejaLa.hasMatch)) continue;
+    parts.add(part);
+  }
+  return parts.join(', ');
+}
 
 /// Fiche publique d'un immeuble : informations + chambres disponibles.
 /// **Vue intégrable** (pas de Scaffold) : s'affiche dans le cadre principal, à
@@ -30,11 +56,22 @@ class ImmeublePublicDetailView extends StatefulWidget {
   /// le fil s'ouvre dans une page dédiée.
   final ValueChanged<int>? onOuvrirDiscussion;
 
+  /// « Voir sur la carte » : si fourni, un bouton à côté de « Retour » ramène
+  /// à la recherche par carte, centrée sur cet immeuble avec sa fiche ouverte.
+  /// Null (ou immeuble sans coordonnées) → bouton absent, pas un bouton mort.
+  final VoidCallback? onVoirSurCarte;
+
+  /// Ouvre la fiche d'une chambre de l'immeuble **dans le cadre de l'hôte**.
+  /// Si null, repli historique : route `/chambre` (page autonome, hors cadre).
+  final ValueChanged<int>? onVoirChambre;
+
   const ImmeublePublicDetailView({
     super.key,
     required this.immeubleId,
     this.onBack,
     this.onOuvrirDiscussion,
+    this.onVoirSurCarte,
+    this.onVoirChambre,
   });
 
   @override
@@ -99,18 +136,53 @@ class _ImmeublePublicDetailViewState extends State<ImmeublePublicDetailView> {
   }
 
   void _contact(ImmeublesModel imm) {
-    // Doit être connecté : sinon, direction la page de connexion.
-    if (_profile?.resolvedType != UserType.locataire) {
-      Navigator.of(context).pushNamed('/login');
+    // Visiteur sans compte : pop-up de connexion (avec « S'inscrire »), puis
+    // retour sur la fiche et ouverture du contact.
+    if (!AuthService.isLoggedIn) {
+      _connecterPuisContacter(imm);
+      return;
+    }
+    _ouvrirContact(imm);
+  }
+
+  void _ouvrirContact(ImmeublesModel imm) {
+    // Connecté mais pas locataire (propriétaire, admin…) : le contact leur est
+    // fermé — on le dit au lieu de ne rien faire.
+    final profile = _profile;
+    if (profile?.resolvedType != UserType.locataire) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+        content: Text('Seuls les comptes locataire peuvent contacter un '
+            'propriétaire.'),
+      ));
       return;
     }
     showContactDialog(
       context,
-      profile: _profile!,
+      profile: profile!,
       immeubleId: imm.id,
       immeubleName: imm.name,
       onSent: _refreshPending,
     );
+  }
+
+  /// Limite : le chemin « S'inscrire » passe par une page séparée (puis
+  /// confirmation par e-mail) — le retour à l'annonce n'y est pas mémorisé.
+  Future<void> _connecterPuisContacter(ImmeublesModel imm) async {
+    final ok = await showConnexionDialog(
+      context,
+      stayOnPage: true,
+      message:
+          'Connectez-vous ou créez un compte pour contacter le propriétaire.',
+    );
+    if (!ok || !mounted) return;
+    // Recharge profil + fil existant (reconstruit aussi le bouton).
+    await _loadProfile();
+    if (!mounted) return;
+    if (_demandeId != null) {
+      _ouvrirDiscussion(_demandeId!);
+      return;
+    }
+    _ouvrirContact(imm);
   }
 
   @override
@@ -186,10 +258,24 @@ class _ImmeublePublicDetailViewState extends State<ImmeublePublicDetailView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                OutlinedButton.icon(
-                  onPressed: widget.onBack ?? () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.arrow_back, size: 18),
-                  label: const Text('Retour'),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed:
+                          widget.onBack ?? () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.arrow_back, size: 18),
+                      label: const Text('Retour'),
+                    ),
+                    if (widget.onVoirSurCarte != null && imm.hasCoordinates)
+                      AppButton.edit(
+                        size: AppButtonSize.compact,
+                        icon: Icons.map_outlined,
+                        label: 'Voir sur la carte',
+                        onPressed: widget.onVoirSurCarte,
+                      ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
 
@@ -211,15 +297,30 @@ class _ImmeublePublicDetailViewState extends State<ImmeublePublicDetailView> {
                       const SizedBox(width: AppSpacing.xs),
                       Expanded(
                         child: Text(
-                          [imm.address, imm.city, imm.region]
-                              .where((s) => s != null && s.isNotEmpty)
-                              .join(', '),
+                          immeubleAdresseComplete(
+                            address: imm.address,
+                            city: imm.city,
+                            region: imm.region,
+                          ),
                           style: AppTypography.bodyMd
                               .copyWith(color: AppColors.onSurfaceVariant),
                         ),
                       ),
                     ],
                   ),
+                // « à partir de X € / mois » : plus petit loyer des chambres
+                // proposées ; à défaut, le loyer de l'immeuble (bail location).
+                if (b.aPartirDe != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    loyerAPartirDeLabel(b.aPartirDe)!,
+                    style: AppTypography.dataMd.copyWith(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 18,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.sm),
                 Wrap(
                   spacing: AppSpacing.sm,
@@ -261,11 +362,23 @@ class _ImmeublePublicDetailViewState extends State<ImmeublePublicDetailView> {
                 ],
 
                 const SizedBox(height: AppSpacing.xl),
-                Text('Chambres disponibles (${b.chambres.length})',
-                    style: AppTypography.titleLg),
+                // Les chambres louées restent listées (avec leur date de
+                // libération) : le titre compte donc TOUTES les chambres et
+                // précise combien sont libres.
+                Text(
+                  chambresSectionTitle(
+                    b.chambres.length,
+                    b.chambres
+                        .where(
+                          (c) => chambreEstDisponible(b.dispoMap[c.id], c),
+                        )
+                        .length,
+                  ),
+                  style: AppTypography.titleLg,
+                ),
                 const SizedBox(height: AppSpacing.md),
                 if (b.chambres.isEmpty)
-                  Text('Aucune chambre disponible pour le moment.',
+                  Text('Aucune chambre pour le moment.',
                       style: AppTypography.bodyMd
                           .copyWith(color: AppColors.onSurfaceVariant))
                 else
@@ -277,7 +390,7 @@ class _ImmeublePublicDetailViewState extends State<ImmeublePublicDetailView> {
                       maxCrossAxisExtent: 380,
                       crossAxisSpacing: AppSpacing.md,
                       mainAxisSpacing: AppSpacing.md,
-                      mainAxisExtent: 430,
+                      mainAxisExtent: 480,
                     ),
                     itemCount: b.chambres.length,
                     itemBuilder: (context, i) {
@@ -286,8 +399,15 @@ class _ImmeublePublicDetailViewState extends State<ImmeublePublicDetailView> {
                         chambre: c,
                         equipementLabels: b.equipMap[c.id] ?? const [],
                         disponibilite: b.dispoMap[c.id],
-                        onTap: () => Navigator.of(context)
-                            .pushNamed('/chambre', arguments: c.id),
+                        onTap: () {
+                          final voir = widget.onVoirChambre;
+                          if (voir != null) {
+                            voir(c.id);
+                          } else {
+                            Navigator.of(context)
+                                .pushNamed('/chambre', arguments: c.id);
+                          }
+                        },
                       );
                     },
                   ),
@@ -305,6 +425,12 @@ class _Bundle {
   final List<ChambreModel> chambres;
   final Map<int, List<String>> equipMap;
   final Map<int, ChambreDisponibiliteModel> dispoMap;
+
+  /// Loyer d'appel de l'immeuble : le plus petit loyer positif parmi ses
+  /// chambres, sinon le loyer propre de l'immeuble. Null = aucun connu.
+  double? get aPartirDe =>
+      loyerMinimum(chambres) ?? (hasLoyer(immeuble.prixLoyer) ? immeuble.prixLoyer : null);
+
   const _Bundle({
     required this.immeuble,
     required this.chambres,

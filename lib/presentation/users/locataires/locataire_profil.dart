@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/archives/contrat_archives_view.dart';
+import 'package:habitafrance/presentation/widgets/app_empty_state.dart';
+import 'package:habitafrance/presentation/widgets/change_password_section.dart';
 import 'package:habitafrance/presentation/widgets/app_date_picker.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:intl/intl.dart';
@@ -13,7 +16,11 @@ import 'package:habitafrance/presentation/widgets/readiness_checklist.dart';
 import 'package:habitafrance/presentation/widgets/theme_picker.dart';
 import 'package:habitafrance/data/datasources/immeubles.dart';
 import 'package:habitafrance/data/datasources/notifications.dart';
+import 'package:habitafrance/data/datasources/payment_methods.dart';
 import 'package:habitafrance/data/datasources/recettes.dart';
+import 'package:habitafrance/data/models/bail_paiement.dart';
+import 'package:habitafrance/presentation/widgets/comment_payer_card.dart';
+import 'package:habitafrance/presentation/widgets/locataire_recettes_view.dart';
 import 'package:habitafrance/data/models/recette.dart';
 import 'package:habitafrance/data/models/chambre.dart';
 import 'package:habitafrance/data/models/chambre_disponibilite.dart';
@@ -24,6 +31,7 @@ import 'package:habitafrance/data/models/notification_model.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/data/permissions/permissions_service.dart';
 import 'package:habitafrance/presentation/chambres/chambre_card.dart';
+import 'package:habitafrance/presentation/chambres/chambre_conditions.dart';
 import 'package:habitafrance/presentation/widgets/permission_gate.dart';
 import 'package:habitafrance/presentation/widgets/private_image.dart';
 import 'package:habitafrance/presentation/widgets/signature_manager.dart';
@@ -34,9 +42,10 @@ import 'package:habitafrance/presentation/widgets/edl_signature_flow.dart';
 import 'package:habitafrance/presentation/users/proprietaires/etat_de_lieux_page.dart';
 import 'package:habitafrance/presentation/messagerie/messagerie_model.dart';
 import 'package:habitafrance/presentation/messagerie/messagerie_view.dart';
-import 'package:habitafrance/presentation/widgets/notification_card.dart';
+import 'package:habitafrance/presentation/widgets/notifications_panel.dart';
 import 'package:habitafrance/presentation/widgets/payment_methods_section.dart';
 import 'package:habitafrance/presentation/widgets/profile_section_card.dart';
+import 'package:habitafrance/presentation/widgets/profile_address_section.dart';
 import 'package:habitafrance/presentation/widgets/profile_visibility_section.dart';
 import 'package:habitafrance/data/datasources/messages.dart';
 import 'package:habitafrance/presentation/chambres/chambre_detail_page.dart';
@@ -44,14 +53,25 @@ import 'package:habitafrance/presentation/nav/app_nav_sidebar.dart';
 import 'package:habitafrance/presentation/nav/app_sidebar.dart';
 import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
 import 'package:habitafrance/presentation/users/locataires/garants_page.dart';
+import 'package:habitafrance/presentation/users/locataires/mon_dossier_page.dart';
 import 'package:habitafrance/presentation/users/proprietaires/bail_pdf_preview_page.dart';
 import 'package:habitafrance/presentation/users/proprietaires/documentation_page.dart'
     show ESignatureNoticeCard;
+import 'package:habitafrance/data/models/bail_notifications.dart';
 import 'package:habitafrance/presentation/widgets/bail_signature_flow.dart';
+import 'package:habitafrance/data/models/map_poi.dart';
+import 'package:habitafrance/presentation/home/listings_map_view.dart';
+import 'package:habitafrance/presentation/home/listings_model.dart';
 import 'package:habitafrance/presentation/widgets/filter_panel.dart';
+import 'package:habitafrance/presentation/widgets/locataire_parcours.dart';
+import 'package:habitafrance/data/parcours_logic.dart';
+import 'package:habitafrance/presentation/widgets/parcours_sections.dart';
+import 'package:habitafrance/presentation/widgets/map_mode_toggle.dart';
+import 'package:habitafrance/presentation/widgets/map_poi_filter_button.dart';
 import 'package:habitafrance/utils/phone_field.dart';
 import 'package:habitafrance/data/datasources/signatures.dart';
 import 'package:habitafrance/utils/signature_pad.dart';
+import 'package:habitafrance/theme/app_breakpoints.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
@@ -85,8 +105,12 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
   List<EtatDesLieuxModel> _pendingBails = const [];
   List<NotificationModel> _unreadNotifs = const [];
 
-  /// Au moins un bail exige un garant alors que le locataire n'en a aucun.
-  bool _needsGarant = false;
+  /// Toutes les notifications (lues comprises) — historique du tableau de bord.
+  List<NotificationModel> _allNotifs = const [];
+
+  /// Au moins un bail du locataire est « avec garant » (`bail_avec_garant`).
+  /// Seulement alors l'item garant figure (et est obligatoire) dans la checklist.
+  bool _garantRequired = false;
 
   /// État courant pour la checklist « Conditions pour louer ».
   bool _hasSignature = false;
@@ -182,9 +206,9 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
           )
           .toList();
       final unread = notifs.where((n) => !n.isRead).toList();
-      // Un bail exige un garant mais le locataire n'en a aucun → alerte.
-      final needsGarant =
-          garants.isEmpty && edls.any((e) => e.bailAvecGarant == true);
+      // Un garant n'est exigé que si un bail du locataire est « avec garant »
+      // (null = pas encore choisi → on ne l'exige pas).
+      final garantExige = garantRequired(edls.map((e) => e.bailAvecGarant));
       setState(() {
         _data = _LocBundle(
           available: available,
@@ -194,12 +218,13 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
         _pendingEdls = pending;
         _pendingBails = pendingBails;
         _unreadNotifs = unread;
+        _allNotifs = notifs;
         _edlBadge = pending.length + pendingBails.length;
         // « Interactions » = messages de chat non lus uniquement — les
         // notifications proprement dites vivent désormais dans le Tableau de
         // bord (pas comptées dans la pastille du menu Interactions).
         _msgBadge = msgNonLus;
-        _needsGarant = needsGarant;
+        _garantRequired = garantExige;
         _hasSignature = signatureUrl != null;
         _hasGarant = garants.isNotEmpty;
         _error = null;
@@ -232,6 +257,22 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
 
   void _goToProfil() => _go(_idxProfil);
 
+  /// Destination d'une étape de la frise « du contact au bail ».
+  void _onParcoursAction(ParcoursAction a) {
+    switch (a.kind) {
+      case ParcoursActionKind.openEdl:
+        _goToEdl();
+      case ParcoursActionKind.openFinances:
+        _go(_idxFinances);
+      case ParcoursActionKind.openSearch:
+        _goToChambres();
+      case ParcoursActionKind.openDiscussion:
+        if (a.demandeId != null) _openDiscussion(a.demandeId!);
+      case ParcoursActionKind.none:
+        break;
+    }
+  }
+
   /// Ouvre le pop-up de création de signature et l'enregistre comme signature
   /// par défaut, puis rafraîchit la checklist.
   Future<void> _createSignature() async {
@@ -255,6 +296,15 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
     _go(_idxDocuments);
   }
 
+  /// Un EDL/bail a changé depuis l'espace « État des lieux » (acceptation,
+  /// signature du bail, fermeture d'une fiche) : on invalide le cache des EDL
+  /// puis on recharge le tableau de bord (titre, bouton principal, pastilles),
+  /// qui sinon garderait l'ancien état.
+  void _onEdlChanged() {
+    EtatDesLieuxDatasource.invalidate();
+    _refresh();
+  }
+
   Future<void> _markNotifRead(NotificationModel n) async {
     if (!n.isRead) await NotificationsDatasource.markRead(n.id);
     await _refresh();
@@ -265,6 +315,18 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
   Future<void> _onNotifTap(NotificationModel n) async {
     await _markNotifRead(n);
     if (!mounted) return;
+    // Bail à signer / signé → liste des états des lieux (le bail se signe depuis
+    // la fiche) ; échéances créées → Finances.
+    switch (bailNotifTarget(n.type)) {
+      case BailNotifTarget.edl:
+        _goToEdl();
+        return;
+      case BailNotifTarget.finances:
+        _go(_idxFinances);
+        return;
+      case BailNotifTarget.none:
+        break;
+    }
     const bailTypes = {
       'bail_garant_requis',
       'bail_remplissage',
@@ -384,6 +446,16 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
               selected: _navIndex == _idxDocuments && _docSub == 1,
               onTap: () => goDoc(1),
             ),
+            NavChild(
+              label: 'Contrats archivés',
+              selected: _navIndex == _idxDocuments && _docSub == 2,
+              onTap: () => goDoc(2),
+            ),
+            NavChild(
+              label: 'Mon dossier',
+              selected: _navIndex == _idxDocuments && _docSub == 3,
+              onTap: () => goDoc(3),
+            ),
           ],
         ),
         NavEntry(
@@ -452,7 +524,8 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
         pendingEdls: _pendingEdls,
         pendingBails: _pendingBails,
         unreadNotifs: _unreadNotifs,
-        needsGarant: _needsGarant,
+        allNotifs: _allNotifs,
+        garantRequired: _garantRequired,
         hasSignature: _hasSignature,
         hasGarant: _hasGarant,
         onVoirChambres: _goToChambres,
@@ -462,6 +535,7 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
         onVoirGarants: _goToGarants,
         onCompleterProfil: _goToProfil,
         onCreerSignature: _createSignature,
+        onParcoursAction: _onParcoursAction,
       ),
       _idxChambres => _ChambresSection(
         chambres: bundle.available,
@@ -472,6 +546,7 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
         key: ValueKey('edl$_edlSub'),
         initialTab: _edlSub,
         showTabBar: false,
+        onEdlChanged: _onEdlChanged,
       ),
       _idxMessages => _MesDiscussionsTab(
         initialDemandeId: _openDemandeId,
@@ -566,7 +641,10 @@ class _DashboardSection extends StatelessWidget {
   final List<EtatDesLieuxModel> pendingEdls;
   final List<EtatDesLieuxModel> pendingBails;
   final List<NotificationModel> unreadNotifs;
-  final bool needsGarant;
+
+  /// Lues + non lues : alimente le bloc « Notifications » et son historique.
+  final List<NotificationModel> allNotifs;
+  final bool garantRequired;
   final bool hasSignature;
   final bool hasGarant;
   final VoidCallback onVoirChambres;
@@ -577,12 +655,16 @@ class _DashboardSection extends StatelessWidget {
   final VoidCallback onCompleterProfil;
   final VoidCallback onCreerSignature;
 
+  /// Action d'une étape du parcours (frise « du contact au bail »).
+  final ValueChanged<ParcoursAction> onParcoursAction;
+
   const _DashboardSection({
     required this.bundle,
     required this.pendingEdls,
     required this.pendingBails,
     required this.unreadNotifs,
-    required this.needsGarant,
+    this.allNotifs = const [],
+    required this.garantRequired,
     required this.hasSignature,
     required this.hasGarant,
     required this.onVoirChambres,
@@ -592,6 +674,7 @@ class _DashboardSection extends StatelessWidget {
     required this.onVoirGarants,
     required this.onCompleterProfil,
     required this.onCreerSignature,
+    required this.onParcoursAction,
   });
 
   /// Construit les conditions « prêt à louer » du locataire.
@@ -609,6 +692,14 @@ class _DashboardSection extends StatelessWidget {
         actionLabel: 'Compléter',
         onAction: onCompleterProfil,
       ),
+      // Le bail doit identifier les parties, adresse comprise : obligatoire.
+      ChecklistItem(
+        label: 'Renseigner mon adresse',
+        hint: 'Obligatoire pour louer : elle figure dans le bail',
+        done: p?.hasAdresse ?? false,
+        actionLabel: 'Renseigner',
+        onAction: onCompleterProfil,
+      ),
       ChecklistItem(
         label: 'Enregistrer ma signature électronique',
         hint: 'Nécessaire pour signer vos états des lieux et baux',
@@ -616,14 +707,17 @@ class _DashboardSection extends StatelessWidget {
         actionLabel: 'Créer ma signature',
         onAction: onCreerSignature,
       ),
-      // Enregistrer un garant est obligatoire pour louer.
-      ChecklistItem(
-        label: 'Enregistrer un garant (caution)',
-        hint: 'Obligatoire pour louer',
-        done: hasGarant,
-        actionLabel: 'Ajouter un garant',
-        onAction: onVoirGarants,
-      ),
+      // Un garant n'est demandé que si le bail du locataire est « avec
+      // garant » : pour un bail « sans garant », l'item n'existe pas (il
+      // resterait sinon décoché et bloquerait « Tout est prêt »).
+      if (garantRequired)
+        ChecklistItem(
+          label: 'Enregistrer un garant (caution)',
+          hint: 'Exigé par votre bail (« avec garant »)',
+          done: hasGarant,
+          actionLabel: 'Ajouter un garant',
+          onAction: onVoirGarants,
+        ),
     ];
   }
 
@@ -637,12 +731,27 @@ class _DashboardSection extends StatelessWidget {
     final greeting = firstName.isNotEmpty
         ? 'Bonjour, $firstName !'
         : 'Bienvenue !';
-    final nbActions =
-        pendingEdls.length +
-        pendingBails.length +
-        unreadNotifs.length +
-        (needsGarant ? 1 : 0);
-    final aJour = nbActions == 0;
+    // Tâches RÉELLES : EDL/bail à signer + éléments obligatoires manquants de
+    // la checklist + notifications non lues. « À jour » seulement si rien.
+    final checklist = _checklistItems();
+    final missing = checklist.where((i) => !i.done).toList();
+    final summary = summarizeDashboard(
+      edlToSign: pendingEdls.length,
+      bailToSign: pendingBails.length,
+      missingDossier: missing.length,
+      unreadNotifs: unreadNotifs.length,
+    );
+    final aJour = summary.upToDate;
+    final VoidCallback ctaAction = switch (summary.cta) {
+      DashboardCta.signEdl || DashboardCta.signBail => onVoirEdl,
+      DashboardCta.completeDossier => missing.first.onAction ?? onCompleterProfil,
+      DashboardCta.search => onVoirChambres,
+    };
+    final ctaIcon = switch (summary.cta) {
+      DashboardCta.signEdl || DashboardCta.signBail => Icons.draw_outlined,
+      DashboardCta.completeDossier => Icons.checklist_rtl,
+      DashboardCta.search => Icons.search,
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -688,10 +797,14 @@ class _DashboardSection extends StatelessWidget {
                               ),
                               const SizedBox(height: AppSpacing.xs),
                               Text(
-                                aJour
-                                    ? "Vous êtes à jour, rien en attente."
-                                    : '$nbActions élément${nbActions > 1 ? 's' : ''} '
-                                          'en attente de votre part.',
+                                summary.title,
+                                style: AppTypography.titleLg.copyWith(
+                                  color: AppColors.onPrimaryFixedVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                summary.detail,
                                 style: AppTypography.bodyMd.copyWith(
                                   color: AppColors.onPrimaryFixedVariant
                                       .withValues(alpha: 0.75),
@@ -701,9 +814,9 @@ class _DashboardSection extends StatelessWidget {
                               SizedBox(
                                 width: narrow ? double.infinity : null,
                                 child: FilledButton.icon(
-                                  onPressed: onVoirChambres,
-                                  icon: const Icon(Icons.search, size: 16),
-                                  label: const Text('Rechercher une location'),
+                                  onPressed: ctaAction,
+                                  icon: Icon(ctaIcon, size: 16),
+                                  label: Text(summary.ctaLabel),
                                   style: FilledButton.styleFrom(
                                     backgroundColor: AppColors.primary,
                                     foregroundColor: AppColors.onPrimary,
@@ -743,13 +856,21 @@ class _DashboardSection extends StatelessWidget {
 
                     const SizedBox(height: AppSpacing.xl),
 
+                    // ── Mon parcours + Prochaines étapes (bail signé) ──────
+                    // `bundle` est recréé à chaque rafraîchissement : la clé
+                    // force la section (auto-chargeante) à se recharger.
+                    LocataireParcoursSection(
+                      key: ValueKey(identityHashCode(bundle)),
+                      onAction: onParcoursAction,
+                    ),
+
                     // ── Conditions pour louer (checklist + liens) ─────────
-                    ReadinessChecklist(items: _checklistItems()),
+                    ReadinessChecklist(items: checklist),
                     const SizedBox(height: AppSpacing.xl),
 
-                    if (aJour)
-                      _emptyState()
-                    else ...[
+                    // « Vous êtes à jour ✓ » est déjà dit par la carte d'accueil
+                    // ci-dessus : pas de second bloc qui répète le même titre.
+                    if (!aJour) ...[
                       // ── États des lieux à signer ──────────────────────────
                       if (pendingEdls.isNotEmpty) ...[
                         _sectionHeader(
@@ -792,48 +913,25 @@ class _DashboardSection extends StatelessWidget {
                               edl: e,
                               dateFmt: _dateFmt,
                               onTap: onVoirEdl,
+                              bail: true,
                             ),
                           ),
                         ),
                         const SizedBox(height: AppSpacing.xl),
                       ],
+                    ],
 
-                      // ── Notifications ─────────────────────────────────────
-                      if (unreadNotifs.isNotEmpty) ...[
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.notifications_active_outlined,
-                              size: 20,
-                              color: AppColors.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: Text(
-                                'Notifications',
-                                style: AppTypography.titleLg,
-                              ),
-                            ),
-                            TextButton.icon(
-                              onPressed: onMarkAllNotifsRead,
-                              icon: const Icon(Icons.done_all, size: 18),
-                              label: const Text('Tout marquer comme lu'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        ...unreadNotifs.map(
-                          (n) => Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: AppSpacing.sm,
-                            ),
-                            child: NotificationCard(
-                              notification: n,
-                              onTap: () => onNotifTap(n),
-                            ),
-                          ),
-                        ),
-                      ],
+                    // ── Notifications (non lues + historique des lues) ───────
+                    // Hors du bloc « à jour / en attente » : même sans rien de
+                    // nouveau, les notifications lues restent consultables.
+                    if (allNotifs.isNotEmpty || unreadNotifs.isNotEmpty) ...[
+                      NotificationsPanel(
+                        notifications: allNotifs.isNotEmpty
+                            ? allNotifs
+                            : unreadNotifs,
+                        onTap: onNotifTap,
+                        onMarkAllRead: onMarkAllNotifsRead,
+                      ),
                     ],
                   ],
                 ),
@@ -865,32 +963,6 @@ class _DashboardSection extends StatelessWidget {
       ],
     );
   }
-
-  Widget _emptyState() => Center(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-      child: Column(
-        children: [
-          Icon(Icons.check_circle_outline, size: 56, color: AppColors.success),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Vous êtes à jour ✓',
-            style: AppTypography.titleLg.copyWith(
-              color: AppColors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            "Aucun état des lieux à signer, aucune notification en attente.",
-            style: AppTypography.bodyMd.copyWith(
-              color: AppColors.onSurfaceVariant,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 /// Tuile compacte (lecture seule) d'un EDL à signer affichée dans le tableau de
@@ -900,10 +972,15 @@ class _DashboardEdlTile extends StatelessWidget {
   final DateFormat dateFmt;
   final VoidCallback onTap;
 
+  /// Carte « Bail à signer » : l'échéance affichée est le début du bail (pas la
+  /// date de l'EDL) + la mention « le bailleur a déjà signé » quand c'est vrai.
+  final bool bail;
+
   const _DashboardEdlTile({
     required this.edl,
     required this.dateFmt,
     required this.onTap,
+    this.bail = false,
   });
 
   @override
@@ -912,9 +989,18 @@ class _DashboardEdlTile extends StatelessWidget {
       edl.immeubleNom,
       edl.chambreNom,
     ].where((s) => s != null && s.isNotEmpty).join(' · ');
-    final dateStr = edl.dateFinalisation != null
-        ? 'Finalisé le ${dateFmt.format(edl.dateFinalisation!)}'
-        : 'Finalisé';
+    final bailleur = (edl.bailleurNom?.trim().isNotEmpty ?? false)
+        ? edl.bailleurNom
+        : edl.proprietaireNom;
+    final dateStr = bail
+        ? bailToSignSubtitle(
+            dateDebutBail: edl.dateDebutBail,
+            bailleurNom: bailleur,
+            bailleurSigned: edl.bailSignedBy('proprietaire'),
+          )
+        : (edl.dateFinalisation != null
+              ? 'Finalisé le ${dateFmt.format(edl.dateFinalisation!)}'
+              : 'Finalisé');
     return InkWell(
       onTap: onTap,
       borderRadius: AppRadius.borderMd,
@@ -942,7 +1028,7 @@ class _DashboardEdlTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    '${edl.typeLabel} · $dateStr',
+                    bail ? dateStr : '${edl.typeLabel} · $dateStr',
                     style: AppTypography.labelSm.copyWith(
                       color: AppColors.onSurfaceVariant,
                     ),
@@ -1009,6 +1095,13 @@ class _ChambresSection extends StatefulWidget {
 class _ChambresSectionState extends State<_ChambresSection> {
   String _query = '';
   ChambreFilter _filter = ChambreFilter.empty;
+
+  /// Résultats sur une carte plutôt qu'en grille. Mode d'affichage, pas
+  /// filtre : `_filtered` reste la source des deux vues.
+  bool _mapMode = false;
+
+  /// Points d'intérêt superposés sur la carte (« Filtres carte »).
+  Set<MapPoiCategory> _poiCategories = const {};
 
   /// Équipements « dans l'annonce » par chambre (carte + filtre).
   Map<int, List<String>> _equip = const {};
@@ -1108,6 +1201,22 @@ class _ChambresSectionState extends State<_ChambresSection> {
     }).toList();
   }
 
+  /// « 3 chambres — 1 disponible » : les chambres louées restent listées
+  /// (avec leur date de libération), donc le total n'est PAS le nombre de
+  /// chambres libres. Même règle de disponibilité que la fiche immeuble
+  /// ([chambreEstDisponible]) — avant, « 3 chambres disponibles » s'affichait
+  /// au-dessus de trois chambres louées.
+  String _compteurChambres(List<ChambreModel> chambres) {
+    final total = chambres.length;
+    final libres = chambres
+        .where((c) => chambreEstDisponible(_dispo[c.id], c))
+        .length;
+    final suffixe = libres == 0
+        ? 'aucune disponible'
+        : '$libres disponible${libres > 1 ? 's' : ''}';
+    return '$total chambre${total > 1 ? 's' : ''} — $suffixe';
+  }
+
   @override
   Widget build(BuildContext context) {
     final filtered = _filtered;
@@ -1115,7 +1224,7 @@ class _ChambresSectionState extends State<_ChambresSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _LocataireSectionBar(title: 'Chambres disponibles'),
+        const _LocataireSectionBar(title: 'Chambres à louer'),
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(AppSpacing.lg),
@@ -1171,14 +1280,35 @@ class _ChambresSectionState extends State<_ChambresSection> {
                         FilterModule.equipements,
                         FilterModule.disponibilite,
                       },
+                      trailingAtStart: true,
+                      trailing: Padding(
+                        padding: const EdgeInsets.only(left: AppSpacing.sm),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            MapModeToggle(
+                              selected: _mapMode,
+                              onTap: () =>
+                                  setState(() => _mapMode = !_mapMode),
+                            ),
+                            if (_mapMode) ...[
+                              const SizedBox(width: AppSpacing.sm),
+                              MapPoiFilterButton(
+                                selected: _poiCategories,
+                                onChanged: (c) =>
+                                    setState(() => _poiCategories = c),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
 
                     Text(
                       filtered.isEmpty
                           ? 'Aucune chambre ne correspond à la recherche.'
-                          : '${filtered.length} chambre${filtered.length > 1 ? 's' : ''} '
-                                'disponible${filtered.length > 1 ? 's' : ''}',
+                          : _compteurChambres(filtered),
                       style: AppTypography.bodyMd.copyWith(
                         color: AppColors.onSurfaceVariant,
                       ),
@@ -1218,6 +1348,30 @@ class _ChambresSectionState extends State<_ChambresSection> {
                           ),
                         ),
                       )
+                    else if (_mapMode)
+                      // Hauteur bornée : la section est dans un
+                      // `SingleChildScrollView`, où une carte « à hauteur
+                      // libre » n'a pas de contrainte et lève une assertion.
+                      // On lui donne une part de la fenêtre, plancher 440 px :
+                      // en dessous, la fiche d'un bien (≈ 350 px + épingle),
+                      // qui s'ouvre AU-DESSUS du marqueur, ne tient pas dans
+                      // le cadre et sa photo/pastille de date sortent par le
+                      // haut. La section défile, donc une carte un peu plus
+                      // haute que la fenêtre reste atteignable.
+                      SizedBox(
+                        height: (MediaQuery.sizeOf(context).height * 0.62)
+                            .clamp(440.0, 820.0),
+                        child: ListingsMapView(
+                          items: [
+                            for (final c in filtered)
+                              ChambreListing(c, disponibilite: _dispo[c.id]),
+                          ],
+                          filter: _filter,
+                          searchQuery: _query,
+                          activePoiCategories: _poiCategories,
+                          onTapChambre: widget.onTap,
+                        ),
+                      )
                     else
                       LayoutBuilder(
                         builder: (context, constraints) {
@@ -1230,7 +1384,7 @@ class _ChambresSectionState extends State<_ChambresSection> {
                                   crossAxisCount: cols,
                                   crossAxisSpacing: AppSpacing.md,
                                   mainAxisSpacing: AppSpacing.md,
-                                  childAspectRatio: 0.72,
+                                  childAspectRatio: 0.64,
                                 ),
                             itemCount: filtered.length,
                             itemBuilder: (context, i) => ChambreCard(
@@ -1648,9 +1802,10 @@ class _ProfilSectionState extends State<_ProfilSection> {
                                 const SizedBox(width: AppSpacing.sm),
                                 Expanded(
                                   child: Text(
-                                    "Pour modifier votre adresse e-mail ou votre "
-                                    "mot de passe, contactez l'administrateur de "
-                                    "la plateforme.",
+                                    "Pour modifier votre adresse e-mail, "
+                                    "contactez l'administrateur de la "
+                                    "plateforme. Votre mot de passe se change "
+                                    "plus bas, dans « Mot de passe ».",
                                     style: AppTypography.bodyMd.copyWith(
                                       color: AppColors.onSurfaceVariant,
                                     ),
@@ -1660,6 +1815,15 @@ class _ProfilSectionState extends State<_ProfilSection> {
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // ── Mon adresse (imprimée dans le bail) ──────────────
+                    ProfileSectionCard(
+                      child: ProfileAddressSection(
+                        profile: widget.profile,
+                        isLocataire: true,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
@@ -1683,6 +1847,10 @@ class _ProfilSectionState extends State<_ProfilSection> {
                     const ProfileSectionCard(
                       child: _LocataireSignatureSection(),
                     ),
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // ── Mot de passe ──────────────────────────────────────
+                    const ProfileSectionCard(child: ChangePasswordSection()),
                     const SizedBox(height: AppSpacing.lg),
 
                     // ── Apparence ─────────────────────────────────────────
@@ -1740,10 +1908,15 @@ class _ProfilSectionState extends State<_ProfilSection> {
 class _InteractionsSection extends StatefulWidget {
   final int initialTab;
   final bool showTabBar;
+
+  /// Appelé quand un EDL/bail a changé (acceptation, signature du bail,
+  /// fermeture d'une fiche) : le parent recharge le tableau de bord.
+  final VoidCallback? onEdlChanged;
   const _InteractionsSection({
     super.key,
     this.initialTab = 0,
     this.showTabBar = true,
+    this.onEdlChanged,
   });
 
   @override
@@ -1774,13 +1947,21 @@ class _InteractionsSectionState extends State<_InteractionsSection>
   /// collectif (parties communes) ou privatif individuel. La fermeture restaure la
   /// liste et recharge. Le mode locataire restreint déjà l'édition à ses propres
   /// observations (lecture seule une fois finalisé).
-  Future<void> _openDetail(EtatDesLieuxModel edl) async {
+  ///
+  /// [openReserves] : ouvre la fiche individuelle directement sur l'onglet
+  /// « Réserves » (bouton « Faire une réserve »).
+  Future<void> _openDetail(
+    EtatDesLieuxModel edl, {
+    bool openReserves = false,
+  }) async {
     void close([bool _ = false]) {
       if (!mounted) return;
       setState(() {
         _detailView = null;
         _future = _load();
       });
+      // La fiche a pu signer/accepter : le tableau de bord doit se recharger.
+      widget.onEdlChanged?.call();
     }
 
     // Signale toute erreur de chargement : un clic ne doit jamais « ne rien
@@ -1852,18 +2033,21 @@ class _InteractionsSectionState extends State<_InteractionsSection>
           existingEdl: edl,
           isLocataire: true,
           meublee: imm.locationMeuble == true,
+          initialTabIndex: openReserves ? kReservesTabIndex : 0,
           onClose: close,
         );
       });
       return;
     }
-    // EDL privatif (single-room / legado) → vue détaillée (route dédiée).
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            _EdlDetailPage(edl: edl, onAccepter: () => _accepter(edl)),
-      ),
-    );
+    // EDL privatif (single-room / legado) → vue détaillée, en plein cadre
+    // (sidebar conservée), comme les autres fiches.
+    setState(() {
+      _detailView = _EdlDetailPage(
+        edl: edl,
+        onAccepter: () => _accepter(edl),
+        onClose: close,
+      );
+    });
   }
 
   @override
@@ -1915,6 +2099,7 @@ class _InteractionsSectionState extends State<_InteractionsSection>
       setState(() {
         _future = _load();
       });
+      widget.onEdlChanged?.call();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -1941,6 +2126,7 @@ class _InteractionsSectionState extends State<_InteractionsSection>
         setState(() {
           _future = _load();
         });
+        widget.onEdlChanged?.call();
       }
     } catch (e) {
       if (mounted) {
@@ -1960,60 +2146,12 @@ class _InteractionsSectionState extends State<_InteractionsSection>
     return edl.isAvenantWindowOpen;
   }
 
-  /// Abre a `EdlIndividuelMeubleePage` diretamente na aba Additions (índice 4).
+  /// « Faire une réserve » : ouvre la fiche individuelle **dans le cadre**
+  /// (menu latéral conservé, comme [_openDetail]) directement sur l'onglet
+  /// « Réserves ».
   Future<void> _openAddition(EtatDesLieuxModel edl) async {
     if (edl.chambreId == null) return;
-    ImmeublesModel? imm;
-    ChambreModel? chambre;
-    try {
-      imm = await ImmeublesDatasource.byId(edl.immeubleId);
-      final chambres = await ChambresDatasource.listByImmeubles([
-        edl.immeubleId,
-      ]);
-      chambre = chambres.where((c) => c.id == edl.chambreId).firstOrNull;
-    } catch (e) {
-      // Un clic ne doit jamais échouer en silence.
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Erreur d\'ouverture : $e')));
-      }
-      return;
-    }
-    if (!mounted) return;
-    if (imm == null || chambre == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Impossible d\'ouvrir cet état des lieux — données introuvables.',
-          ),
-        ),
-      );
-      return;
-    }
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          body: SafeArea(
-            child: EdlIndividuelMeubleePage(
-              immeuble: imm!,
-              chambre: chambre!,
-              typeEdl: edl.typeEdl,
-              existingEdl: edl,
-              isLocataire: true,
-              meublee: imm.locationMeuble == true,
-              initialTabIndex: 4,
-              onClose: (_) => Navigator.of(context).maybePop(),
-            ),
-          ),
-        ),
-      ),
-    );
-    if (mounted) {
-      setState(() {
-        _future = _load();
-      });
-    }
+    await _openDetail(edl, openReserves: true);
   }
 
   @override
@@ -2171,7 +2309,7 @@ class _EdlVisionGeneraleTab extends StatelessWidget {
             const Divider(),
             const SizedBox(height: AppSpacing.md),
           ],
-          // ── Titre + bouton « Avenant » (à droite, même ligne) ───────
+          // ── Titre + bouton « Faire une réserve » (à droite, même ligne) ──
           Row(
             children: [
               Expanded(
@@ -2227,10 +2365,17 @@ class _EdlVisionGeneraleTab extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Bouton « Avenant » + dialog de sélection d'EDL (fenêtre d'avenant ouverte)
+// Bouton « Faire une réserve » + dialog de sélection d'EDL (fenêtre ouverte)
 
-/// Bouton « Avenant » (locataire) : ouvre **toujours** la boîte de sélection des
-/// EDL dont la fenêtre d'avenant est encore ouverte, puis déclenche [onAvenant].
+/// Bouton « Faire une réserve » (locataire) : ouvre **toujours** la boîte de
+/// sélection des EDL dont la fenêtre de réserves est encore ouverte, puis
+/// déclenche [onAvenant] (qui ouvre la fiche sur l'onglet « Réserves »).
+///
+/// Visible dès que l'EDL est **finalisé** (`isAvenantWindowOpen`), y compris
+/// AVANT la signature du locataire — c'est voulu : il relit le document avant
+/// de signer et doit pouvoir y noter une remarque (la règle serveur
+/// `edl_additions_open` autorise l'insertion tant que `date_finalisation` est
+/// nulle).
 class _AvenantButton extends StatelessWidget {
   final List<EtatDesLieuxModel> avenantables;
   final Future<void> Function(EtatDesLieuxModel) onAvenant;
@@ -2250,7 +2395,7 @@ class _AvenantButton extends StatelessWidget {
           if (selected != null) onAvenant(selected);
         },
         icon: const Icon(Icons.note_add_outlined, size: 16),
-        label: const Text('Avenant'),
+        label: const Text('Faire une réserve'),
       ),
     );
   }
@@ -2259,8 +2404,6 @@ class _AvenantButton extends StatelessWidget {
 class _SelectAvenantDialog extends StatelessWidget {
   final List<EtatDesLieuxModel> edls;
   const _SelectAvenantDialog({required this.edls});
-
-  static final _fmt = DateFormat('dd/MM/yyyy');
 
   @override
   Widget build(BuildContext context) {
@@ -2273,7 +2416,7 @@ class _SelectAvenantDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Sélectionnez le contrat pour lequel vous souhaitez faire un avenant :',
+              'Sélectionnez le contrat pour lequel vous souhaitez faire une réserve :',
               style: AppTypography.bodyMd.copyWith(
                 color: AppColors.onSurfaceVariant,
               ),
@@ -2290,8 +2433,8 @@ class _SelectAvenantDialog extends StatelessWidget {
                   ),
                 ),
                 subtitle: Text(
-                  '${edl.chambreNom ?? '—'} · Finalisé le '
-                  '${edl.dateFinalisation != null ? _fmt.format(edl.dateFinalisation!) : '—'}',
+                  '${edl.chambreNom ?? '—'} · '
+                  '${reserveWindowText(finalise: true, open: true, windowDays: edl.avenantWindowDaysOrDefault, dateFinalisation: edl.dateFinalisation)}',
                   style: AppTypography.labelSm.copyWith(
                     color: AppColors.onSurfaceVariant,
                   ),
@@ -2319,7 +2462,7 @@ class _EdlListTab extends StatelessWidget {
   final String emptyMessage;
   final void Function(EtatDesLieuxModel) onVoir;
   final void Function(EtatDesLieuxModel) onVisualiser;
-  // EDL ouverts à un avenant + handler ; null = pas de bouton « Avenant »
+  // EDL ouverts aux réserves + handler ; null = pas de bouton « Faire une réserve »
   // (ex. onglet Sortie).
   final List<EtatDesLieuxModel>? avenantables;
   final Future<void> Function(EtatDesLieuxModel)? onAvenant;
@@ -2491,7 +2634,7 @@ class _EdlLocataireTableState extends State<_EdlLocataireTable> {
           else
             LayoutBuilder(
               builder: (context, constraints) {
-                if (constraints.maxWidth < 900) {
+                if (constraints.maxWidth < AppBreakpoints.tableToCards) {
                   return Padding(
                     padding: const EdgeInsets.all(AppSpacing.md),
                     child: Column(
@@ -2549,9 +2692,10 @@ const double _kColSens = 70;
 const double _kColSit = 96;
 const double _kColDate = 92;
 const double _kColAvenant = 124;
-// Colonne actions : œil « EDL » (44) + bouton principal (120) + espace.
+// Colonne actions : œil « EDL » (44) + bouton principal (170, « Accepter et
+// signer l'EDL » tient sur une ligne) + espace.
 const double _kColEye = 44;
-const double _kColBtn = 120;
+const double _kColBtn = 170;
 const double _kColAction = _kColEye + AppSpacing.sm + _kColBtn;
 
 class _EdlLocataireHeaderRow extends StatelessWidget {
@@ -2594,7 +2738,7 @@ class _EdlLocataireHeaderRow extends StatelessWidget {
           _h('SENS', width: _kColSens, align: TextAlign.center),
           _h('SITUATION', width: _kColSit, align: TextAlign.center),
           _h('DATE EDL', width: _kColDate, align: TextAlign.center),
-          _h('AVENANT', width: _kColAvenant, align: TextAlign.center),
+          _h('RÉSERVES', width: _kColAvenant, align: TextAlign.center),
           const SizedBox(width: _kColAction),
         ],
       ),
@@ -2692,7 +2836,7 @@ class _EdlLocataireRow extends StatelessWidget {
           ),
           SizedBox(
             width: _kColSit,
-            child: Center(child: EdlParcoursBadge(edl: edl)),
+            child: Center(child: EdlParcoursBadge(edl: edl, viewerRole: 'locataire')),
           ),
           SizedBox(
             width: _kColDate,
@@ -2755,7 +2899,7 @@ class _EdlLocataireRow extends StatelessWidget {
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 // Action principale — même FilledButton compact que côté
-                // propriétaire (Continuer / Signer EDL / Signer bail).
+                // propriétaire (Continuer / Accepter et signer l'EDL / Signer bail).
                 SizedBox(width: _kColBtn, child: _actionButton()),
               ],
             ),
@@ -2766,7 +2910,7 @@ class _EdlLocataireRow extends StatelessWidget {
   }
 
   /// Bouton d'action principal de la ligne, au style du propriétaire
-  /// (`FilledButton.icon` compact) : Continuer → Signer EDL → Signer bail.
+  /// (`FilledButton.icon` compact) : Continuer → Accepter et signer l'EDL → Signer bail.
   Widget _actionButton() {
     Widget btn({
       required IconData icon,
@@ -2802,7 +2946,7 @@ class _EdlLocataireRow extends StatelessWidget {
     if (!edl.locataireAccepte && onSigner != null) {
       return btn(
         icon: Icons.draw_outlined,
-        label: 'Signer EDL',
+        label: "Accepter et signer l'EDL",
         onPressed: onSigner,
         tooltip: "Accepter et signer l'état des lieux",
       );
@@ -2843,8 +2987,8 @@ class _EdlCodeChip extends StatelessWidget {
   }
 }
 
-/// Pastille « Avenant : N j » indiquant le nombre de jours restants pour faire
-/// un avenant/une addition (rouge si urgent ≤ 3 jours).
+/// Pastille « Réserves : N j » indiquant le nombre de jours restants pour faire
+/// une réserve (rouge si urgent ≤ 3 jours).
 class _AvenantInfoChip extends StatelessWidget {
   final int jours;
   const _AvenantInfoChip({required this.jours});
@@ -2866,7 +3010,7 @@ class _AvenantInfoChip extends StatelessWidget {
           const SizedBox(width: 4),
           Flexible(
             child: Text(
-              'Avenant : $jours j',
+              reserveChipLabel(jours),
               style: AppTypography.labelSm.copyWith(
                 color: color,
                 fontWeight: FontWeight.w600,
@@ -3060,7 +3204,7 @@ class _EdlLocataireCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  EdlParcoursBadge(edl: edl),
+                  EdlParcoursBadge(edl: edl, viewerRole: 'locataire'),
                 ],
               ),
             ],
@@ -3097,7 +3241,7 @@ class _EdlLocataireCard extends StatelessWidget {
                       backgroundColor: AppColors.tertiary,
                     ),
                     icon: const Icon(Icons.draw_outlined, size: 16),
-                    label: const Text("Signer l'EDL"),
+                    label: const Text("Accepter et signer l'EDL"),
                   ),
                 )
               // EDL signé → au tour du BAIL (document distinct).
@@ -3225,7 +3369,7 @@ class _PendingEdlCardState extends State<_PendingEdlCard> {
                         color: AppColors.onPrimary,
                       ),
                     )
-                  : const Text('Accepter et signer'),
+                  : const Text("Accepter et signer l'EDL"),
             ),
           ),
         ],
@@ -3260,7 +3404,14 @@ class _EdlDetailPage extends StatefulWidget {
   final EtatDesLieuxModel edl;
   final Future<void> Function() onAccepter;
 
-  const _EdlDetailPage({required this.edl, required this.onAccepter});
+  /// Retour à la liste (la page vit dans le cadre, pas dans une route).
+  final VoidCallback onClose;
+
+  const _EdlDetailPage({
+    required this.edl,
+    required this.onAccepter,
+    required this.onClose,
+  });
 
   @override
   State<_EdlDetailPage> createState() => _EdlDetailPageState();
@@ -3281,7 +3432,7 @@ class _EdlDetailPageState extends State<_EdlDetailPage> {
     setState(() => _accepting = true);
     try {
       await widget.onAccepter();
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) widget.onClose();
     } catch (e) {
       if (mounted) {
         setState(() => _accepting = false);
@@ -3337,15 +3488,21 @@ class _EdlDetailPageState extends State<_EdlDetailPage> {
   Widget build(BuildContext context) {
     final edl = widget.edl;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          edl.typeEdl == 'entree'
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppTopBar(
+          title: edl.typeEdl == 'entree'
               ? "État des lieux d'entrée"
               : 'État des lieux de sortie',
+          leading: IconButton.outlined(
+            icon: const Icon(Icons.arrow_back),
+            tooltip: 'Retour',
+            onPressed: widget.onClose,
+          ),
         ),
-      ),
-      body: SingleChildScrollView(
+        Expanded(
+          child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Center(
           child: ConstrainedBox(
@@ -3391,7 +3548,7 @@ class _EdlDetailPageState extends State<_EdlDetailPage> {
                           ],
                         ),
                       ),
-                      EdlParcoursBadge(edl: edl),
+                      EdlParcoursBadge(edl: edl, viewerRole: 'locataire'),
                     ],
                   ),
                 ),
@@ -3573,7 +3730,7 @@ class _EdlDetailPageState extends State<_EdlDetailPage> {
                                             color: AppColors.onPrimary,
                                           ),
                                         )
-                                      : const Text('Accepter et signer'),
+                                      : const Text("Accepter et signer l'EDL"),
                                 ),
                               ),
                             ],
@@ -3584,7 +3741,9 @@ class _EdlDetailPageState extends State<_EdlDetailPage> {
             ),
           ),
         ),
-      ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -3713,6 +3872,14 @@ class _DangerZoneSection extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Section Documents (Baux + Garants)
 
+/// Sous-sections de « Documents », dans l'ordre des onglets / du `TabBarView`.
+const List<String> _kDocumentsSubsections = [
+  'Mes baux',
+  'Garants',
+  'Contrats archivés',
+  'Mon dossier',
+];
+
 class _DocumentsSection extends StatefulWidget {
   /// Onglet ouvert à l'entrée : 0 = Mes baux, 1 = Garants.
   final int initialTab;
@@ -3735,9 +3902,9 @@ class _DocumentsSectionState extends State<_DocumentsSection>
   void initState() {
     super.initState();
     _tabCtrl = TabController(
-      length: 2,
+      length: 4,
       vsync: this,
-      initialIndex: widget.initialTab.clamp(0, 1),
+      initialIndex: widget.initialTab.clamp(0, 3),
     );
   }
 
@@ -3752,7 +3919,15 @@ class _DocumentsSectionState extends State<_DocumentsSection>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _LocataireSectionBar(title: 'Documents'),
+        // Le titre est la sous-section active (Mes baux / Garants / …) : avec
+        // la barre d'onglets masquée (sous-menus de la sidebar), l'écran dit
+        // toujours où l'on est. Titre seul (pas de sous-titre) : un sous-titre
+        // ajouterait ~5 px et ferait « sauter » la page entre deux menus.
+        AnimatedBuilder(
+          animation: _tabCtrl,
+          builder: (_, _) =>
+              _LocataireSectionBar(title: _kDocumentsSubsections[_tabCtrl.index]),
+        ),
         if (widget.showTabBar)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
@@ -3761,6 +3936,8 @@ class _DocumentsSectionState extends State<_DocumentsSection>
               tabs: const [
                 Tab(text: 'Mes baux'),
                 Tab(text: 'Garants'),
+                Tab(text: 'Contrats archivés'),
+                Tab(text: 'Mon dossier'),
               ],
             ),
           ),
@@ -3769,7 +3946,12 @@ class _DocumentsSectionState extends State<_DocumentsSection>
             controller: _tabCtrl,
             // Pas de balayage du contenu (changement d'onglet au tap seul).
             physics: const NeverScrollableScrollPhysics(),
-            children: const [_BauxLocataireTab(), GarantsPage()],
+            children: const [
+              _BauxLocataireTab(),
+              GarantsPage(),
+              ContratArchivesView(),
+              MonDossierPage(),
+            ],
           ),
         ),
       ],
@@ -3813,6 +3995,11 @@ class _BauxLocataireTabState extends State<_BauxLocataireTab> {
     }
     final signed = await ensureBailSignature(context, edl, role: 'locataire');
     if (signed == null || !mounted) return;
+    // Signature tout juste posée → retour à la liste, sans rouvrir le PDF.
+    if (bailJustSigned(before: edl, after: signed, role: 'locataire')) {
+      _reload();
+      return;
+    }
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => BailPdfPreviewPage(edl: signed, role: 'locataire'),
@@ -3853,27 +4040,11 @@ class _BauxLocataireTabState extends State<_BauxLocataireTab> {
         final list = snap.data ?? [];
 
         if (list.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.description_outlined,
-                  size: 56,
-                  color: AppColors.outline,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text('Aucun bail signé', style: AppTypography.titleLg),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Vos baux apparaissent ici après avoir\naccepté et signé un état des lieux.',
-                  style: AppTypography.bodyMd.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
+          return const AppEmptyState(
+            icon: Icons.description_outlined,
+            title: 'Aucun bail signé',
+            message:
+                'Vos baux apparaissent ici après avoir\naccepté et signé un état des lieux.',
           );
         }
 
@@ -3936,78 +4107,90 @@ class _FinancesSection extends StatefulWidget {
 
 class _FinancesSectionState extends State<_FinancesSection> {
   late Future<List<RecetteModel>> _future;
-  // 'a_payer' | 'a_recevoir' | 'recu' | 'en_retard' | null (tous).
-  String? _filtreChip;
-  final TextEditingController _searchCtrl = TextEditingController();
-  String _query = '';
-
-  static final _currFmt = NumberFormat.currency(
-    locale: 'fr_FR',
-    symbol: '€',
-    decimalDigits: 2,
-  );
-
+  // Carte « Comment payer ? » : coordonnées du bailleur de chaque bail finalisé.
+  late Future<List<BailPaiementInfo>> _payFuture;
   @override
   void initState() {
     super.initState();
     _load();
-    _searchCtrl.addListener(
-      () => setState(() => _query = _searchCtrl.text.toLowerCase()),
-    );
-  }
-
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
   }
 
   void _load() {
     final uid = AuthService.currentUser?.id;
     if (uid == null) {
       _future = Future.value([]);
+      _payFuture = Future.value([]);
     } else {
       final f = RecettesDatasource.listByLocataire(uid);
+      final pay = f
+          .then((r) => _loadPaiementInfos(uid, r))
+          .catchError((_) => <BailPaiementInfo>[]);
       setState(() {
         _future = f;
+        _payFuture = pay;
       });
     }
   }
 
-  bool _matchesChip(RecetteModel r, String chip) => switch (chip) {
-    'a_payer' => r.statut == 'a_recevoir' && !r.isRemboursement,
-    'a_recevoir' => r.statut == 'a_recevoir' && r.isRemboursement,
-    'recu' => r.statut == 'recu',
-    'en_retard' => r.statut == 'en_retard',
-    _ => true,
-  };
-
-  List<RecetteModel> _filter(List<RecetteModel> all) {
-    var result = all;
-    if (_filtreChip != null) {
-      result = result.where((r) => _matchesChip(r, _filtreChip!)).toList();
+  /// Un [BailPaiementInfo] par bail d'entrée finalisé du locataire (signé ou à
+  /// signer) : bien, prise d'effet, prochaine échéance et coordonnées du
+  /// bailleur (RPC, `null` si non renseignées). Best-effort : jamais d'erreur
+  /// remontée à l'écran Finances.
+  Future<List<BailPaiementInfo>> _loadPaiementInfos(
+    String uid,
+    List<RecetteModel> recettes,
+  ) async {
+    final edls = (await EtatDesLieuxDatasource.listForLocataire(uid)).where(
+      (e) =>
+          e.actif &&
+          e.isBailEligible &&
+          e.situation == SituationEdl.finalise,
+    );
+    String? monNom;
+    try {
+      monNom = (await AuthService.loadCurrentProfile())?.fullName;
+    } catch (_) {}
+    final out = <BailPaiementInfo>[];
+    for (final e in edls) {
+      final methods = await PaymentMethodsDatasource.forBail(
+        e.id,
+        bailleurId: e.proprietaireId,
+      );
+      final prochaines =
+          recettes
+              .where(
+                (r) =>
+                    r.edlId == e.id &&
+                    !r.isRemboursement &&
+                    r.statut != 'recu' &&
+                    !(r.notes ?? '').startsWith('Dépôt de garantie'),
+              )
+              .map((r) => r.dateEcheance)
+              .toList()
+            ..sort();
+      out.add(
+        BailPaiementInfo(
+          edlId: e.id,
+          bien: bienLabel(e.immeubleNom, e.chambreNom),
+          locataireNom: e.locataireNom ?? monNom,
+          bailleurNom: e.proprietaireNom,
+          signe: e.bailFullySigned,
+          locataireASigne: e.bailLocataireSignedAt != null ||
+              (e.bailLocataireSignatureUrl ?? '').isNotEmpty,
+          debutBail: e.dateDebutBail,
+          prochaineEcheance: prochaines.isEmpty ? null : prochaines.first,
+          methods: methods,
+        ),
+      );
     }
-    if (_query.isNotEmpty) {
-      result = result.where((r) {
-        return r.moisLabel.toLowerCase().contains(_query) ||
-            r.lieuLabel.toLowerCase().contains(_query) ||
-            (r.notes ?? '').toLowerCase().contains(_query);
-      }).toList();
-    }
-    return result;
+    return out;
   }
 
-  // « À payer » = loyers dus par le locataire (sens='recevoir'). Les
-  // remboursements (ex. caution, sens='payer') sont « à recevoir » côté
-  // locataire — ne pas les mélanger dans le même total (sinon un
-  // remboursement de caution gonflerait le montant « à payer »).
-  double _total(
-    List<RecetteModel> all,
-    String statut, {
-    bool remboursement = false,
-  }) => all
-      .where((r) => r.statut == statut && r.isRemboursement == remboursement)
-      .fold(0.0, (s, r) => s + r.montant);
+  /// Carte « Comment payer ? » (vide tant que le chargement n'a rien donné).
+  Widget _payCard() => FutureBuilder<List<BailPaiementInfo>>(
+    future: _payFuture,
+    builder: (ctx, snap) => CommentPayerCard(infos: snap.data ?? const []),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -4015,34 +4198,6 @@ class _FinancesSectionState extends State<_FinancesSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _LocataireSectionBar(title: 'Mes Finances'),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            0,
-          ),
-          child: TextField(
-            controller: _searchCtrl,
-            decoration: InputDecoration(
-              hintText: 'Rechercher par mois, bien…',
-              prefixIcon: const Icon(Icons.search, size: 20),
-              suffixIcon: _query.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.close, size: 18),
-                      tooltip: 'Effacer',
-                      onPressed: _searchCtrl.clear,
-                    )
-                  : null,
-              isDense: true,
-              border: const OutlineInputBorder(),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm,
-              ),
-            ),
-          ),
-        ),
         Expanded(
           child: FutureBuilder<List<RecetteModel>>(
             future: _future,
@@ -4053,299 +4208,14 @@ class _FinancesSectionState extends State<_FinancesSection> {
               if (snap.hasError) {
                 return Center(child: Text('Erreur : ${snap.error}'));
               }
-              final all = snap.data ?? [];
-              final filtered = _filter(all);
-
-              if (all.isEmpty) {
-                return Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.payments_outlined,
-                        size: 56,
-                        color: AppColors.outline,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Text(
-                        'Aucun loyer enregistré.',
-                        style: AppTypography.bodyMd.copyWith(
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-
-              return Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // ── Résumé ────────────────────────────────────────────
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.xs,
-                      children: [
-                        _LocFinanceChip(
-                          label: 'À payer',
-                          amount: _total(all, 'a_recevoir'),
-                          color: AppColors.primary,
-                          selected: _filtreChip == 'a_payer',
-                          onTap: () => setState(
-                            () => _filtreChip = _filtreChip == 'a_payer'
-                                ? null
-                                : 'a_payer',
-                          ),
-                        ),
-                        _LocFinanceChip(
-                          label: 'À recevoir',
-                          amount: _total(
-                            all,
-                            'a_recevoir',
-                            remboursement: true,
-                          ),
-                          color: AppColors.secondary,
-                          selected: _filtreChip == 'a_recevoir',
-                          onTap: () => setState(
-                            () => _filtreChip = _filtreChip == 'a_recevoir'
-                                ? null
-                                : 'a_recevoir',
-                          ),
-                        ),
-                        _LocFinanceChip(
-                          label: 'Payé',
-                          amount: _total(all, 'recu'),
-                          color: AppColors.tertiary,
-                          selected: _filtreChip == 'recu',
-                          onTap: () => setState(
-                            () => _filtreChip = _filtreChip == 'recu'
-                                ? null
-                                : 'recu',
-                          ),
-                        ),
-                        _LocFinanceChip(
-                          label: 'En retard',
-                          amount: _total(all, 'en_retard'),
-                          color: AppColors.error,
-                          selected: _filtreChip == 'en_retard',
-                          onTap: () => setState(
-                            () => _filtreChip = _filtreChip == 'en_retard'
-                                ? null
-                                : 'en_retard',
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    // ── Tableau ───────────────────────────────────────────
-                    Expanded(
-                      child: filtered.isEmpty
-                          ? Center(
-                              child: Text(
-                                'Aucune échéance pour ce filtre.',
-                                style: AppTypography.bodyMd.copyWith(
-                                  color: AppColors.onSurfaceVariant,
-                                ),
-                              ),
-                            )
-                          : LayoutBuilder(
-                              builder: (ctx, constraints) {
-                                final narrow = constraints.maxWidth < 650;
-                                return SingleChildScrollView(
-                                  child: SingleChildScrollView(
-                                    scrollDirection: Axis.horizontal,
-                                    child: ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                        minWidth: constraints.maxWidth,
-                                      ),
-                                      child: DataTable(
-                                        columnSpacing: AppSpacing.lg,
-                                        headingRowColor:
-                                            WidgetStateProperty.all(
-                                              AppColors.surfaceContainerLow,
-                                            ),
-                                        columns: [
-                                          const DataColumn(label: Text('Mois')),
-                                          if (!narrow)
-                                            const DataColumn(
-                                              label: Text('Bien'),
-                                            ),
-                                          DataColumn(
-                                            label: const Text('Loyer (€)'),
-                                            numeric: true,
-                                          ),
-                                          const DataColumn(
-                                            label: Text('Statut'),
-                                          ),
-                                          if (!narrow)
-                                            const DataColumn(
-                                              label: Text('Payé le'),
-                                            ),
-                                        ],
-                                        rows: filtered.map((r) {
-                                          return DataRow(
-                                            cells: [
-                                              DataCell(
-                                                Text(
-                                                  r.moisLabel,
-                                                  style: AppTypography.bodyMd,
-                                                ),
-                                              ),
-                                              if (!narrow)
-                                                DataCell(
-                                                  Text(
-                                                    r.lieuLabel,
-                                                    style: AppTypography.bodyMd,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                              DataCell(
-                                                Text(
-                                                  _currFmt.format(r.montant),
-                                                  style: AppTypography.bodyMd,
-                                                ),
-                                              ),
-                                              DataCell(
-                                                _LocStatutBadge(
-                                                  statut: r.statut,
-                                                  sens: r.sens,
-                                                ),
-                                              ),
-                                              if (!narrow)
-                                                DataCell(
-                                                  Text(
-                                                    r.paiementLabel ?? '—',
-                                                    style: AppTypography.bodyMd,
-                                                  ),
-                                                ),
-                                            ],
-                                          );
-                                        }).toList(),
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
+              return LocataireRecettesView(
+                recettes: snap.data ?? const [],
+                payCardBuilder: _payCard,
               );
             },
           ),
         ),
       ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _LocFinanceChip extends StatelessWidget {
-  final String label;
-  final double amount;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _LocFinanceChip({
-    required this.label,
-    required this.amount,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  static final _fmt = NumberFormat.currency(
-    locale: 'fr_FR',
-    symbol: '€',
-    decimalDigits: 2,
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          color: selected
-              ? color.withValues(alpha: 0.12)
-              : AppColors.surfaceContainerLowest,
-          border: Border.all(
-            color: selected ? color : AppColors.outlineVariant,
-            width: selected ? 2 : 1,
-          ),
-          borderRadius: AppRadius.borderMd,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: AppTypography.labelSm.copyWith(
-                color: AppColors.onSurfaceVariant,
-              ),
-            ),
-            Text(
-              _fmt.format(amount),
-              style: AppTypography.titleLs.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _LocStatutBadge extends StatelessWidget {
-  final String statut;
-  final String sens;
-  const _LocStatutBadge({required this.statut, this.sens = 'recevoir'});
-
-  @override
-  Widget build(BuildContext context) {
-    // `sens` est du point de vue du propriétaire : 'payer' = un remboursement
-    // (ex. caution) que le LOCATAIRE va recevoir → labels inversés.
-    final remboursement = sens == 'payer';
-    final (label, bg, fg) = switch (statut) {
-      'recu' => (
-        remboursement ? 'Reçu' : 'Payé',
-        AppColors.tertiaryFixed,
-        AppColors.onTertiaryFixedVariant,
-      ),
-      'en_retard' => (
-        'En retard',
-        AppColors.errorContainer,
-        AppColors.onErrorContainer,
-      ),
-      _ => (
-        remboursement ? 'À recevoir' : 'À payer',
-        AppColors.secondaryFixed,
-        AppColors.onSecondaryFixedVariant,
-      ),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 2,
-      ),
-      decoration: BoxDecoration(color: bg, borderRadius: AppRadius.borderFull),
-      child: Text(label, style: AppTypography.labelSm.copyWith(color: fg)),
     );
   }
 }

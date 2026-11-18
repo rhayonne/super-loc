@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/etat_de_lieux.dart';
@@ -6,13 +6,16 @@ import 'package:habitafrance/data/cache/realtime_refresh_mixin.dart';
 import 'package:habitafrance/data/datasources/immeubles.dart';
 import 'package:habitafrance/data/datasources/notifications.dart';
 import 'package:habitafrance/data/datasources/signatures.dart';
+import 'package:habitafrance/data/models/bail_notifications.dart';
 import 'package:habitafrance/data/models/chambre.dart';
 import 'package:habitafrance/data/models/etat_de_lieux.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
 import 'package:habitafrance/data/models/notification_model.dart';
 import 'package:habitafrance/data/models/users_client.dart';
+import 'package:habitafrance/data/parcours_logic.dart';
+import 'package:habitafrance/presentation/widgets/parcours_sections.dart';
 import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
-import 'package:habitafrance/presentation/widgets/notification_card.dart';
+import 'package:habitafrance/presentation/widgets/notifications_panel.dart';
 import 'package:habitafrance/presentation/widgets/bail_requirements_dialog.dart';
 import 'package:habitafrance/presentation/widgets/readiness_checklist.dart';
 import 'package:habitafrance/theme/app_colors.dart';
@@ -30,12 +33,22 @@ class VueGeneralePage extends StatefulWidget {
   /// Lien vers la section « État des lieux » (depuis le bloc « Baux à signer »).
   final VoidCallback? onAllerEtatsDesLieux;
 
+  /// Ouvre « Interactions › Messages » directement sur la discussion
+  /// [demandeId] (clic sur une notification « Nouvelle demande de contact »).
+  /// À brancher côté `ProprietaireProfilPage` : `MessagerieView.initialDemandeId`.
+  final ValueChanged<int>? onOuvrirDiscussion;
+
+  /// Ouvre « Finances » (clic sur « Échéances du bail créées »).
+  final VoidCallback? onAllerFinances;
+
   const VueGeneralePage({
     super.key,
     this.onCompleterProfil,
     this.onCreerImmeuble,
     this.onGererChambres,
     this.onAllerEtatsDesLieux,
+    this.onOuvrirDiscussion,
+    this.onAllerFinances,
   });
 
   @override
@@ -80,22 +93,26 @@ class _VueGeneralePageState extends State<VueGeneralePage>
         ? <ChambreModel>[]
         : await ChambresDatasource.listByImmeubles(ids, refresh: true);
 
-    // Notifications non lues — inclut désormais les nouvelles demandes de
-    // contact (notify_nouvelle_demande), qui n'ont plus de bloc dédié.
+    // Notifications (lues ET non lues, 50 dernières) — inclut les nouvelles
+    // demandes de contact (notify_nouvelle_demande). Les lues restent
+    // consultables via « Voir les notifications lues » (NotificationsPanel).
     List<NotificationModel> notifs = [];
     try {
-      final all = await NotificationsDatasource.listByOwner(refresh: true);
-      notifs = all.where((n) => !n.isRead).toList();
+      notifs = await NotificationsDatasource.listForRecipient(refresh: true);
     } catch (_) {}
 
     // Baux en attente de la signature du propriétaire : EDL d'entrée éligibles,
     // acceptés par le locataire, mais que le bailleur n'a pas encore signés.
     List<EtatDesLieuxModel> bauxASigner = [];
+    // Tous les EDL du propriétaire : alimentent aussi « Parcours des
+    // locataires » (aucune lecture supplémentaire).
+    List<EtatDesLieuxModel> allEdls = [];
     try {
       final edls = await EtatDesLieuxDatasource.listByProprietaire(
         ownerId,
         refresh: true,
       );
+      allEdls = edls;
       bauxASigner = edls
           .where(
             (e) =>
@@ -114,6 +131,7 @@ class _VueGeneralePageState extends State<VueGeneralePage>
       chambres: chambres,
       notifications: notifs,
       bauxASigner: bauxASigner,
+      allEdls: allEdls,
       profile: profile,
       hasSignature: signatureUrl != null,
     );
@@ -153,6 +171,40 @@ class _VueGeneralePageState extends State<VueGeneralePage>
   Future<void> _onNotifTap(NotificationModel n) async {
     await _markNotifRead(n);
     if (!mounted) return;
+    // Nouvelle demande de contact → ouvre la discussion correspondante.
+    if (n.type == 'nouvelle_demande') {
+      if (n.demandeId != null && widget.onOuvrirDiscussion != null) {
+        widget.onOuvrirDiscussion!(n.demandeId!);
+      } else {
+        _hint('Ouvrez « Interactions › Messages » pour répondre à cette demande.');
+      }
+      return;
+    }
+    // Bail à signer / bail signé → liste des états des lieux (le bail se
+    // consulte et se signe depuis la fiche) ; échéances créées → Finances.
+    switch (bailNotifTarget(n.type)) {
+      case BailNotifTarget.edl:
+        if (widget.onAllerEtatsDesLieux != null) {
+          widget.onAllerEtatsDesLieux!();
+        } else if (n.etatDeLieuxId != null) {
+          await showBailRequirementsDialog(
+            context,
+            edlId: n.etatDeLieuxId!,
+            asProprietaire: true,
+          );
+        }
+        return;
+      case BailNotifTarget.finances:
+        if (widget.onAllerFinances != null) {
+          widget.onAllerFinances!();
+        } else {
+          _hint('Retrouvez les échéances dans « Finances ».');
+        }
+        return;
+      case BailNotifTarget.none:
+        break;
+    }
+    if (!mounted) return;
     const bailTypes = {
       'bail_garant_requis',
       'bail_remplissage',
@@ -174,12 +226,31 @@ class _VueGeneralePageState extends State<VueGeneralePage>
     }
   }
 
+  void _hint(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _markAllNotifsRead() async {
     await NotificationsDatasource.markAllRead();
     final f = _load();
     setState(() {
       _future = f;
     });
+  }
+
+  /// Destination d'une étape de la frise « du contact au bail ».
+  void _onParcoursAction(ParcoursAction a) {
+    switch (a.kind) {
+      case ParcoursActionKind.openEdl:
+        widget.onAllerEtatsDesLieux?.call();
+      case ParcoursActionKind.openFinances:
+        widget.onAllerFinances?.call();
+      case ParcoursActionKind.openDiscussion:
+        if (a.demandeId != null) widget.onOuvrirDiscussion?.call(a.demandeId!);
+      case ParcoursActionKind.openSearch:
+      case ParcoursActionKind.none:
+        break;
+    }
   }
 
   /// Conditions « prêt à louer » du propriétaire.
@@ -194,6 +265,14 @@ class _VueGeneralePageState extends State<VueGeneralePage>
         hint: 'Nom et téléphone',
         done: profilComplet,
         actionLabel: 'Compléter',
+        onAction: widget.onCompleterProfil,
+      ),
+      // Le bail doit identifier les parties, adresse comprise : obligatoire.
+      ChecklistItem(
+        label: 'Renseigner mon adresse',
+        hint: 'Obligatoire pour louer : elle figure dans le bail',
+        done: p?.hasAdresse ?? false,
+        actionLabel: 'Renseigner',
         onAction: widget.onCompleterProfil,
       ),
       ChecklistItem(
@@ -261,6 +340,12 @@ class _VueGeneralePageState extends State<VueGeneralePage>
                         chambres: data.chambres,
                       ),
                       const SizedBox(height: AppSpacing.xl),
+                      // Frise « du contact au bail » par contrat + suivi
+                      // post-signature (la section s'efface si rien à suivre).
+                      ParcoursLocatairesSection(
+                        edls: data.allEdls,
+                        onAction: _onParcoursAction,
+                      ),
                       if (data.bauxASigner.isNotEmpty) ...[
                         _BauxASignerSection(
                           baux: data.bauxASigner,
@@ -269,9 +354,9 @@ class _VueGeneralePageState extends State<VueGeneralePage>
                         const SizedBox(height: AppSpacing.xl),
                       ],
                       if (data.notifications.isNotEmpty) ...[
-                        _NotificationsSection(
+                        NotificationsPanel(
                           notifications: data.notifications,
-                          onTapNotif: _onNotifTap,
+                          onTap: _onNotifTap,
                           onMarkAllRead: _markAllNotifsRead,
                         ),
                         const SizedBox(height: AppSpacing.xl),
@@ -384,63 +469,6 @@ class _StatCard extends StatelessWidget {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Bloc « Notifications » du tableau de bord : réunit tout ce qui doit être
-/// notifié au propriétaire (nouvelles demandes de contact, garant requis,
-/// bail à signer…) — remplace l'ancien bloc ad-hoc « Nouvelles demandes
-/// d'interactions » qui ne couvrait que les demandes de contact.
-class _NotificationsSection extends StatelessWidget {
-  final List<NotificationModel> notifications;
-  final ValueChanged<NotificationModel> onTapNotif;
-  final VoidCallback onMarkAllRead;
-
-  const _NotificationsSection({
-    required this.notifications,
-    required this.onTapNotif,
-    required this.onMarkAllRead,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(
-              Icons.notifications_active_outlined,
-              size: 20,
-              color: AppColors.primary,
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Text('Notifications', style: AppTypography.titleLg),
-            ),
-            Chip(
-              label: Text('${notifications.length}'),
-              visualDensity: VisualDensity.compact,
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            TextButton.icon(
-              onPressed: onMarkAllRead,
-              icon: const Icon(Icons.done_all, size: 18),
-              label: const Text('Tout marquer comme lu'),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
-        for (final n in notifications)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: NotificationCard(
-              notification: n,
-              onTap: () => onTapNotif(n),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 /// Bloc « Baux à signer » : baux acceptés par le locataire en attente de la
 /// signature du bailleur. Carte d'alerte (orange) cliquable → section EDL.
 class _BauxASignerSection extends StatelessWidget {
@@ -529,6 +557,7 @@ class _VueData {
   final List<ChambreModel> chambres;
   final List<NotificationModel> notifications;
   final List<EtatDesLieuxModel> bauxASigner;
+  final List<EtatDesLieuxModel> allEdls;
   final UsersClient? profile;
   final bool hasSignature;
 
@@ -537,6 +566,7 @@ class _VueData {
     required this.chambres,
     this.notifications = const [],
     this.bauxASigner = const [],
+    this.allEdls = const [],
     this.profile,
     this.hasSignature = false,
   });

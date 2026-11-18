@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:intl/intl.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
@@ -16,6 +16,7 @@ import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/theme/app_tab_bar.dart';
 import 'package:habitafrance/utils/media_embed.dart';
+import 'package:habitafrance/theme/app_theme_legacy.dart';
 
 /// Cible de diffusion d'un message du super admin.
 enum _Audience { tous, type, groupe, specifiques }
@@ -654,7 +655,12 @@ class _CommunicationPageState extends State<CommunicationPage>
             Text(_titleCtrl.text.trim(), style: AppTypography.titleLg),
           if (_bodyCtrl.text.trim().isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xs),
-            MarkdownBody(data: _bodyCtrl.text.trim(), selectable: true),
+            // flutter_markdown lit `flutter/material` → LegacyMaterialScope.
+            LegacyMaterialScope(
+              material: false,
+              child: MarkdownBody(
+                  data: _bodyCtrl.text.trim(), selectable: true),
+            ),
           ],
           if (_mediaValue != null) ...[
             const SizedBox(height: AppSpacing.sm),
@@ -735,7 +741,10 @@ class _CommunicationPageState extends State<CommunicationPage>
                   ),
                   if (m.body != null && m.body!.trim().isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.xs),
-                    MarkdownBody(data: m.body!.trim()),
+                    LegacyMaterialScope(
+                      material: false,
+                      child: MarkdownBody(data: m.body!.trim()),
+                    ),
                   ],
                   if (m.mediaType != null && m.mediaUrl != null) ...[
                     const SizedBox(height: AppSpacing.sm),

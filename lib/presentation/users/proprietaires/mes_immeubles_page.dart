@@ -1,5 +1,5 @@
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/public_photo.dart';
 import 'package:habitafrance/data/cache/realtime_refresh_mixin.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
@@ -213,6 +213,11 @@ class _ImmeubleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final subtitle = immeuble.address ?? immeuble.type?.typeName ?? '—';
     final totalOccupied = chambres.where((c) => !c.isActive).length;
+    final totalLouees = chambres.where((c) => c.estLoue).length;
+    // Photo de façade : la photo principale, sinon la première des communes.
+    final facade = (immeuble.mainPhoto?.isNotEmpty ?? false)
+        ? immeuble.mainPhoto
+        : immeuble.commonPhotos.where((p) => p.isNotEmpty).firstOrNull;
     // Todas as chambres inativas = imóvel completamente ocupado → fundo verde
     final allOccupied =
         chambres.isNotEmpty && chambres.every((c) => !c.isActive);
@@ -241,17 +246,29 @@ class _ImmeubleCard extends StatelessWidget {
           /* CARD IMMEUBLES*/
           Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
+              // Vignette de façade (repli : l'icône d'immeuble).
+              ClipRRect(
+                borderRadius: AppRadius.borderMd,
+                child: Container(
+                  width: 56,
+                  height: 56,
                   color: AppColors.primaryFixed,
-                  borderRadius: AppRadius.borderMd,
-                ),
-                child: Icon(
-                  Icons.apartment,
-                  color: AppColors.primary,
-                  size: 20,
+                  child: facade != null
+                      ? PublicPhoto(
+                          url: facade,
+                          width: 56,
+                          height: 56,
+                          errorWidget: (_) => Icon(
+                            Icons.apartment,
+                            color: AppColors.primary,
+                            size: 20,
+                          ),
+                        )
+                      : Icon(
+                          Icons.apartment,
+                          color: AppColors.primary,
+                          size: 20,
+                        ),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -342,7 +359,10 @@ class _ImmeubleCard extends StatelessWidget {
           // Compteur
           Text(
             '${chambres.length} chambre${chambres.length != 1 ? 's' : ''}'
+            ' · $totalLouees louée${totalLouees != 1 ? 's' : ''}'
             ' · $totalOccupied désactivée${totalOccupied != 1 ? 's' : ''}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: AppTypography.labelMd.copyWith(
               color: AppColors.onSurfaceVariant,
             ),
@@ -403,10 +423,9 @@ class _ChambreThumbnailStrip extends StatelessWidget {
             child: ClipRRect(
               borderRadius: AppRadius.borderSm,
               child: photo != null
-                  ? CachedNetworkImage(
-                      imageUrl: photo,
-                      fit: BoxFit.cover,
-                      errorWidget: (_, _, _) => Icon(
+                  ? PublicPhoto(
+                      url: photo,
+                      errorWidget: (_) => Icon(
                         Icons.bed_outlined,
                         size: 21,
                         color: AppColors.outline,

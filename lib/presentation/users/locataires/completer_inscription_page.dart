@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/presentation/widgets/app_date_picker.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
 import 'package:intl/intl.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
+import 'package:habitafrance/data/datasources/password_service.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/utils/phone_field.dart';
 import 'package:habitafrance/theme/app_colors.dart';
@@ -18,8 +19,46 @@ final _dateFmt = DateFormat('dd/MM/yyyy');
 /// Page de complétion de profil pour un locataire invité par un propriétaire.
 /// Pré-remplit les champs avec les données saisies par le propriétaire.
 /// Le locataire doit choisir un mot de passe pour finaliser son compte.
+/// Phrase « qui a créé ce profil » de /completer-inscription, à partir des
+/// métadonnées posées par `invite-locataire` (`invited_by_name`,
+/// `invited_by_role`, lus côté serveur depuis le profil de l'appelant).
+/// Super admin → « Un administrateur » (son nom n'a pas de sens pour l'invité) ;
+/// comptes anciens sans métadonnée → formulation neutre (on ne sait pas si c'est
+/// un propriétaire ou un administrateur).
+@visibleForTesting
+String invitationCreatorSentence({String? name, String? role}) {
+  if (role == 'super_admin') return 'Un administrateur a créé un profil pour vous.';
+  final n = (name ?? '').trim();
+  if (n.isNotEmpty) return '$n a créé un profil pour vous.';
+  return 'Un profil a été créé pour vous.';
+}
+
+/// Lit `invited_by_name` / `invited_by_role` de la session courante.
+({String? name, String? role}) _readInviterFromSession() {
+  try {
+    final m = AuthService.currentUser?.userMetadata;
+    String? str(Object? v) => v is String && v.trim().isNotEmpty ? v : null;
+    return (name: str(m?['invited_by_name']), role: str(m?['invited_by_role']));
+  } catch (_) {
+    // Supabase non initialisé (tests) : texte neutre, jamais une page cassée.
+    return (name: null, role: null);
+  }
+}
+
 class CompleterInscriptionPage extends StatefulWidget {
-  const CompleterInscriptionPage({super.key});
+  /// Chargement du profil — injectable pour les tests.
+  /// Défaut : [AuthService.loadCurrentProfile].
+  final Future<UsersClient?> Function()? profileLoader;
+
+  /// Qui a créé le profil — injectable pour les tests.
+  /// Défaut : métadonnées de la session ([AuthService.currentUser]).
+  final ({String? name, String? role}) Function()? inviterReader;
+
+  const CompleterInscriptionPage({
+    super.key,
+    this.profileLoader,
+    this.inviterReader,
+  });
 
   @override
   State<CompleterInscriptionPage> createState() =>
@@ -40,7 +79,7 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
   @override
   void initState() {
     super.initState();
-    _profileFuture = AuthService.loadCurrentProfile();
+    _profileFuture = (widget.profileLoader ?? AuthService.loadCurrentProfile)();
   }
 
   static int _computeAge(DateTime dob) {
@@ -55,13 +94,27 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
 
   Future<void> _pickDob() async {
     final now = DateTime.now();
-    final picked = await showAppDatePicker(
+    // Date de naissance : ouvre sur « il y a 25 ans » SANS rien pré-sélectionner
+    // (la personne ne s'est pas choisi cette date), et sans raccourcis
+    // « Aujourd'hui / Demain » qui n'ont aucun sens ici.
+    final picked = await showAppBirthDatePicker(
       context,
-      initial: _selectedDob ?? DateTime(now.year - 25),
+      initial: _selectedDob,
       firstDate: DateTime(1920),
       lastDate: DateTime(now.year - 16, now.month, now.day),
     );
     if (picked != null && mounted) setState(() => _selectedDob = picked);
+  }
+
+  /// Une erreur déjà affichée est ré-évaluée à chaque frappe : elle disparaît
+  /// dès que la valeur devient correcte (sinon elle restait rouge jusqu'au
+  /// prochain envoi, même champ rempli). Aucune erreur → rien : on ne crie
+  /// pas pendant la première saisie.
+  void _revalidateIfError(List<String> names) {
+    for (final n in names) {
+      final f = _formKey.currentState?.fields[n];
+      if (f != null && f.hasError) f.validate();
+    }
   }
 
   Future<void> _submit(UsersClient profile) async {
@@ -102,6 +155,11 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
     }
   }
 
+  String _creatorSentence() {
+    final who = (widget.inviterReader ?? _readInviterFromSession)();
+    return invitationCreatorSentence(name: who.name, role: who.role);
+  }
+
   void _showError(String msg) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 
@@ -137,7 +195,8 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      'Demandez à votre propriétaire de renvoyer l\'invitation.',
+                      'Votre invitation a expiré : demandez à la personne qui '
+                      'vous a invité de la renvoyer.',
                       style: AppTypography.bodyMd.copyWith(
                         color: AppColors.onSurfaceVariant,
                       ),
@@ -188,7 +247,7 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          'Votre propriétaire a créé un profil pour vous. '
+                          '${_creatorSentence()} '
                           'Créez votre mot de passe pour finaliser votre compte.',
                           style: AppTypography.bodyMd.copyWith(
                             color: AppColors.onSurfaceVariant,
@@ -220,6 +279,7 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                         _label('NOM COMPLET'),
                         FormBuilderTextField(
                           name: 'full_name',
+                          onChanged: (_) => _revalidateIfError(const ['full_name']),
                           initialValue: profile.fullName ?? '',
                           textCapitalization: TextCapitalization.words,
                           decoration: const InputDecoration(
@@ -232,7 +292,7 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                         const SizedBox(height: AppSpacing.md),
 
                         // ── Téléphone (pré-rempli si fourni) ────────────
-                        _label('TÉLÉPHONE'),
+                        _label('TÉLÉPHONE (facultatif)'),
                         PhoneField(
                           name: 'phone',
                           initialValue: profile.phone,
@@ -240,7 +300,7 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                         const SizedBox(height: AppSpacing.md),
 
                         // ── Date de naissance ────────────────────────────
-                        _label('DATE DE NAISSANCE'),
+                        _label('DATE DE NAISSANCE (facultatif)'),
                         InkWell(
                           onTap: _pickDob,
                           borderRadius: AppRadius.borderSm,
@@ -295,16 +355,29 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
 
                         // ── Mot de passe ─────────────────────────────────
                         _label('MOT DE PASSE'),
+                        // La règle est annoncée AVANT la saisie.
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: AppSpacing.sm,
+                          ),
+                          child: Text(
+                            PasswordRules.hint,
+                            style: AppTypography.bodyMd.copyWith(
+                              color: AppColors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
                         FormBuilderTextField(
                           name: 'password',
+                          onChanged: (_) => _revalidateIfError(const ['password', 'password_confirm']),
                           obscureText: _obscurePwd,
                           decoration: InputDecoration(
                             hintText: '••••••••',
                             suffixIcon: IconButton(
                               icon: Icon(
                                 _obscurePwd
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
+                                    ? Icons.visibility_off
+                                    : Icons.visibility,
                               ),
                               tooltip: _obscurePwd
                                   ? 'Afficher le mot de passe'
@@ -313,13 +386,7 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                                   setState(() => _obscurePwd = !_obscurePwd),
                             ),
                           ),
-                          validator: FormBuilderValidators.compose([
-                            FormBuilderValidators.required(),
-                            FormBuilderValidators.minLength(
-                              6,
-                              errorText: '6 caractères minimum',
-                            ),
-                          ]),
+                          validator: PasswordRules.validateNew,
                         ),
                         const SizedBox(height: AppSpacing.md),
 
@@ -327,14 +394,15 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                         _label('CONFIRMER LE MOT DE PASSE'),
                         FormBuilderTextField(
                           name: 'password_confirm',
+                          onChanged: (_) => _revalidateIfError(const ['password_confirm']),
                           obscureText: _obscureConfirm,
                           decoration: InputDecoration(
                             hintText: '••••••••',
                             suffixIcon: IconButton(
                               icon: Icon(
                                 _obscureConfirm
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
+                                    ? Icons.visibility_off
+                                    : Icons.visibility,
                               ),
                               tooltip: _obscureConfirm
                                   ? 'Afficher le mot de passe'
@@ -344,17 +412,12 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                               ),
                             ),
                           ),
-                          validator: (val) {
-                            final pwd = _formKey.currentState
-                                ?.fields['password']?.value as String?;
-                            if (val == null || val.isEmpty) {
-                              return 'Champ obligatoire';
-                            }
-                            if (val != pwd) {
-                              return 'Les mots de passe ne correspondent pas';
-                            }
-                            return null;
-                          },
+                          validator: (val) =>
+                              PasswordRules.validateConfirmation(
+                            val,
+                            _formKey.currentState?.fields['password']?.value
+                                as String?,
+                          ),
                         ),
                         const SizedBox(height: AppSpacing.xl),
 

@@ -1,16 +1,21 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:habitafrance/presentation/widgets/app_date_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:habitafrance/data/datasources/edl_details.dart';
+import 'package:habitafrance/data/datasources/edl_prefill.dart';
+import 'package:habitafrance/data/edl_prefill_logic.dart';
 import 'package:habitafrance/data/datasources/observations_edl.dart';
 import 'package:habitafrance/data/models/edl_details.dart';
 import 'package:habitafrance/data/models/observation_edl.dart';
+import 'package:habitafrance/presentation/users/proprietaires/edl_etat_usure.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/presentation/widgets/edl_confirmations.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/edl_dates.dart';
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║ Sections réutilisables du document EDL, intégrées comme étapes (steps)    ║
@@ -170,7 +175,15 @@ class _EdlPreneursSectionState extends State<EdlPreneursSection> {
 
 class EdlRelevesSection extends StatefulWidget {
   final int edlId;
-  const EdlRelevesSection({super.key, required this.edlId});
+
+  /// Lecture seule (locataire, EDL finalisé) : liste détaillée des relevés,
+  /// sans ajout/modification/suppression.
+  final bool readOnly;
+  const EdlRelevesSection({
+    super.key,
+    required this.edlId,
+    this.readOnly = false,
+  });
 
   @override
   State<EdlRelevesSection> createState() => _EdlRelevesSectionState();
@@ -179,20 +192,41 @@ class EdlRelevesSection extends StatefulWidget {
 class _EdlRelevesSectionState extends State<EdlRelevesSection> {
   List<EdlReleve> _items = [];
   bool _loading = true;
+  bool _error = false;
+
+  // F3 : dernier index connu (EDL précédent) — simple suggestion grisée dans
+  // le champ Index, jamais écrite tant que le propriétaire ne la saisit pas.
+  List<MeterSuggestion> _meters = const [];
 
   @override
   void initState() {
     super.initState();
     _load();
+    if (!widget.readOnly) {
+      EdlPrefillDatasource.lastMetersForEdl(widget.edlId).then((m) {
+        if (mounted) setState(() => _meters = m);
+      });
+    }
   }
 
   Future<void> _load() async {
-    final items = await EdlDetailsDatasource.listReleves(widget.edlId);
-    if (mounted) {
-      setState(() {
-        _items = items;
-        _loading = false;
-      });
+    try {
+      final items = await EdlDetailsDatasource.listReleves(widget.edlId);
+      if (mounted) {
+        setState(() {
+          _items = items;
+          _loading = false;
+          _error = false;
+        });
+      }
+    } catch (_) {
+      // Jamais de spinner sans issue (ex. lecture refusée par la RLS).
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = true;
+        });
+      }
     }
   }
 
@@ -227,7 +261,21 @@ class _EdlRelevesSectionState extends State<EdlRelevesSection> {
                 const SizedBox(height: AppSpacing.sm),
                 _dlgField(type, 'Type (ex: Collectif gaz de ville)'),
                 _dlgField(serie, 'N° de série'),
-                _dlgField(index, 'Index (M3 / KW)', keyboard: TextInputType.number),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: TextField(
+                    controller: index,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Index (M3 / KW)',
+                      isDense: true,
+                      hintText: () {
+                        final m = meterFor(_meters, cat, type: type.text);
+                        return m == null ? null : meterHint(m);
+                      }(),
+                    ),
+                  ),
+                ),
                 _dlgField(unite, 'Unité (M3 / KW)'),
                 _etatDropdown(etat, (v) => setLocal(() => etat = v)),
                 const SizedBox(height: AppSpacing.sm),
@@ -268,35 +316,40 @@ class _EdlRelevesSectionState extends State<EdlRelevesSection> {
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error) return _emptyHint('Impossible de charger les relevés.');
+    final ro = widget.readOnly;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_items.isEmpty)
-          _emptyHint('Compteurs eau/gaz/électrique, chauffage, eau chaude.'),
+          _emptyHint(
+            ro
+                ? 'Aucun relevé enregistré.'
+                : 'Compteurs eau/gaz/électrique, chauffage, eau chaude.',
+          ),
         ..._items.map((r) => ListTile(
+              key: ValueKey('releve-${r.id}'),
               contentPadding: EdgeInsets.zero,
               title: Text(r.type ?? r.categorie.label),
-              subtitle: Text([
-                r.categorie.label,
-                if (r.valeurIndex != null) '${r.valeurIndex} ${r.unite ?? ''}',
-                if (r.etatUsure != null) etatUsureLabel(r.etatUsure),
-                if (r.fonctionnement != null) r.fonctionnement!,
-              ].join(' · ')),
-              trailing: _editDelete(() => _edit(r), () async {
-                if (r.id != null) {
-                  await EdlDetailsDatasource.deleteReleve(r.id!);
-                  await _load();
-                }
-              }),
+              subtitle: Text(edlReleveSubtitle(r)),
+              trailing: ro
+                  ? null
+                  : _editDelete(() => _edit(r), () async {
+                      if (r.id != null) {
+                        await EdlDetailsDatasource.deleteReleve(r.id!);
+                        await _load();
+                      }
+                    }),
             )),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => _edit(null),
-            icon: const Icon(Icons.add, size: 16),
-            label: const Text('Ajouter un relevé'),
+        if (!ro)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _edit(null),
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('Ajouter un relevé'),
+            ),
           ),
-        ),
       ],
     );
   }
@@ -308,7 +361,20 @@ class _EdlRelevesSectionState extends State<EdlRelevesSection> {
 
 class EdlClesSection extends StatefulWidget {
   final int edlId;
-  const EdlClesSection({super.key, required this.edlId});
+  /// Date de l'EDL : sert de date de remise par défaut (et pour « Remise le jour
+  /// de l'état des lieux »). Null → aujourd'hui.
+  final DateTime? edlDate;
+
+  /// Lecture seule (locataire, EDL finalisé) : liste des clés remises, sans
+  /// ajout/modification/suppression.
+  final bool readOnly;
+
+  const EdlClesSection({
+    super.key,
+    required this.edlId,
+    this.edlDate,
+    this.readOnly = false,
+  });
 
   @override
   State<EdlClesSection> createState() => _EdlClesSectionState();
@@ -317,6 +383,7 @@ class EdlClesSection extends StatefulWidget {
 class _EdlClesSectionState extends State<EdlClesSection> {
   List<EdlCle> _items = [];
   bool _loading = true;
+  bool _error = false;
 
   @override
   void initState() {
@@ -325,21 +392,33 @@ class _EdlClesSectionState extends State<EdlClesSection> {
   }
 
   Future<void> _load() async {
-    final items = await EdlDetailsDatasource.listCles(widget.edlId);
-    if (mounted) {
-      setState(() {
-        _items = items;
-        _loading = false;
-      });
+    try {
+      final items = await EdlDetailsDatasource.listCles(widget.edlId);
+      if (mounted) {
+        setState(() {
+          _items = items;
+          _loading = false;
+          _error = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = true;
+        });
+      }
     }
   }
 
   Future<void> _edit(EdlCle? c) async {
     final type = TextEditingController(text: c?.typeCle ?? '');
     final comm = TextEditingController(text: c?.commentaire ?? '');
-    // « Remise ce jour » coché → date = aujourd'hui ; sinon on choisit une date.
+    // « Remise ce jour » coché → date = date de l'EDL ; sinon on choisit une date.
+    // (lue ici, pas en initState : suit une date d'EDL modifiée entre-temps)
+    final edlDay = defaultCleDate(edlDate: widget.edlDate);
     var remiseCeJour = c == null ? true : c.remiseCeJour;
-    var date = c?.dateRemise ?? DateTime.now();
+    var date = c?.dateRemise ?? edlDay;
 
     final ok = await showDialog<bool>(
       context: context,
@@ -353,11 +432,11 @@ class _EdlClesSectionState extends State<EdlClesSection> {
                 _dlgField(type, 'Nom de la clé (ex : Badge, clé chambre…)'),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Remise ce jour'),
+                  title: const Text("Remise le jour de l'état des lieux"),
                   value: remiseCeJour,
                   onChanged: (v) => setLocal(() {
                     remiseCeJour = v;
-                    if (v) date = DateTime.now();
+                    if (v) date = edlDay;
                   }),
                 ),
                 // Champ pour choisir une autre date (actif si pas « ce jour »).
@@ -408,7 +487,7 @@ class _EdlClesSectionState extends State<EdlClesSection> {
       typeCle: type.text.trim(),
       nombre: c?.nombre ?? 1,
       remiseCeJour: remiseCeJour,
-      dateRemise: remiseCeJour ? DateTime.now() : date,
+      dateRemise: remiseCeJour ? edlDay : date,
       commentaire: comm.text.trim().isEmpty ? null : comm.text.trim(),
       ordre: c?.ordre ?? _items.length,
     );
@@ -423,34 +502,40 @@ class _EdlClesSectionState extends State<EdlClesSection> {
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error) return _emptyHint('Impossible de charger les clés.');
+    final ro = widget.readOnly;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_items.isEmpty) _emptyHint('Badge, clés chambre, boîte aux lettres…'),
+        if (_items.isEmpty)
+          _emptyHint(
+            ro
+                ? 'Aucune clé enregistrée.'
+                : 'Badge, clés chambre, boîte aux lettres…',
+          ),
         ..._items.map((c) => ListTile(
+              key: ValueKey('cle-${c.id}'),
               contentPadding: EdgeInsets.zero,
               title: Text(c.typeCle),
-              subtitle: Text([
-                if (c.nombre != null) 'x${c.nombre}',
-                if (c.remiseCeJour) 'remise ce jour',
-                if (c.dateRemise != null) _dateFmt.format(c.dateRemise!),
-                if (c.commentaire != null) c.commentaire!,
-              ].join(' · ')),
-              trailing: _editDelete(() => _edit(c), () async {
-                if (c.id != null) {
-                  await EdlDetailsDatasource.deleteCle(c.id!);
-                  await _load();
-                }
-              }),
+              subtitle: Text(edlCleSubtitle(c)),
+              trailing: ro
+                  ? null
+                  : _editDelete(() => _edit(c), () async {
+                      if (c.id != null) {
+                        await EdlDetailsDatasource.deleteCle(c.id!);
+                        await _load();
+                      }
+                    }),
             )),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => _edit(null),
-            icon: const Icon(Icons.add, size: 16),
-            label: const Text('Ajouter une clé'),
+        if (!ro)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _edit(null),
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('Ajouter une clé'),
+            ),
           ),
-        ),
       ],
     );
   }
@@ -1144,6 +1229,12 @@ class EdlLignesTable extends StatefulWidget {
   final Future<void> Function(EdlLigne) onSaveLigne;
   final void Function(int) onDeleteLigne;
 
+  /// Action « Tout en bon état » (propriétaire) : met « B » sur les lignes de
+  /// cette section SANS état. Appelée après confirmation ; doit persister (une
+  /// requête groupée) puis recharger la section. `null` = action indisponible.
+  /// Jamais affichée en lecture seule.
+  final Future<void> Function(EdlSection section)? onMarkAllBon;
+
   const EdlLignesTable({
     super.key,
     required this.section,
@@ -1151,6 +1242,7 @@ class EdlLignesTable extends StatefulWidget {
     required this.onAddLigne,
     required this.onSaveLigne,
     required this.onDeleteLigne,
+    this.onMarkAllBon,
   });
 
   @override
@@ -1159,6 +1251,90 @@ class EdlLignesTable extends StatefulWidget {
 
 class _EdlLignesTableState extends State<EdlLignesTable> {
   final _hCtrl = ScrollController();
+
+  // Incrémenté après « Tout en bon état » : force la recréation des lignes
+  // (le menu déroulant d'état ne suit pas une nouvelle valeur initiale).
+  int _rev = 0;
+  bool _busyBon = false;
+
+  Future<void> _markAllBon() async {
+    final cb = widget.onMarkAllBon;
+    if (cb == null || _busyBon) return;
+    final n = countSansEtat(widget.section);
+    if (n == 0) return;
+    final ok = await showConfirmTousBonEtat(
+      context,
+      piece: widget.section.nom.trim(),
+      count: n,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busyBon = true);
+    try {
+      await cb(widget.section);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busyBon = false;
+          _rev++;
+        });
+      }
+    }
+  }
+
+  /// Légende N/B/U/M + compteur de lignes sans état + action groupée.
+  Widget _etatBar() {
+    final n = countSansEtat(section);
+    final showAction = !readOnly && widget.onMarkAllBon != null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            kEtatUsureLegende,
+            key: const ValueKey('etat-legende'),
+            style: AppTypography.labelSm
+                .copyWith(color: AppColors.onSurfaceVariant),
+          ),
+          if (section.lignes.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  n == 0
+                      ? "Tous les états d'usure sont renseignés."
+                      : n == 1
+                      ? "1 ligne sans état d'usure"
+                      : "$n lignes sans état d'usure",
+                  key: const ValueKey('etat-compteur'),
+                  style: AppTypography.labelMd.copyWith(
+                    color: n == 0 ? AppColors.onSurfaceVariant : AppColors.error,
+                    fontWeight: n == 0 ? FontWeight.w400 : FontWeight.w700,
+                  ),
+                ),
+                if (showAction)
+                  OutlinedButton.icon(
+                    key: const ValueKey('tout-bon-etat'),
+                    onPressed: (n == 0 || _busyBon) ? null : _markAllBon,
+                    icon: _busyBon
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.done_all, size: 16),
+                    label: const Text('Tout en bon état'),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -1177,6 +1353,7 @@ class _EdlLignesTableState extends State<EdlLignesTable> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _etatBar(),
         // Scrollbar visible + glisser à la souris (drag) pour faire défiler le
         // tableau horizontalement sur les petits écrans.
         Scrollbar(
@@ -1217,7 +1394,7 @@ class _EdlLignesTableState extends State<EdlLignesTable> {
                 else
                   for (final l in section.lignes)
                     _LigneRow(
-                      key: ValueKey('lig-${l.id}'),
+                      key: ValueKey('lig-${l.id}-$_rev'),
                       ligne: l,
                       readOnly: readOnly,
                       onSave: onSaveLigne,
@@ -1254,7 +1431,12 @@ const double _kColAction = 40;
 class _LigneHeaderRow extends StatelessWidget {
   const _LigneHeaderRow();
 
-  Widget _h(String t, double w, {bool last = false}) => Container(
+  Widget _h(String t, double w, {bool last = false, String? tip}) {
+    final cell = _hCell(t, w, last: last);
+    return tip == null ? cell : Tooltip(message: tip, child: cell);
+  }
+
+  Widget _hCell(String t, double w, {bool last = false}) => Container(
         width: w,
         decoration: BoxDecoration(
           border: last
@@ -1288,7 +1470,7 @@ class _LigneHeaderRow extends StatelessWidget {
         children: [
           _h('Nom', _kColNom),
           _h('Nombre / №', _kColNombre),
-          _h("État d'usure", _kColEtat),
+          _h("État d'usure", _kColEtat, tip: kEtatUsureLegende),
           _h('Fonctionnement', _kColFonction),
           _h('Observations', _kColObs),
           const SizedBox(width: _kColAction),

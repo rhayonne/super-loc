@@ -1,13 +1,15 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:carousel_slider/carousel_slider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/public_photo.dart';
 import 'package:habitafrance/data/cache/realtime_refresh_mixin.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/immeubles.dart';
 import 'package:habitafrance/data/models/chambre.dart';
+import 'package:habitafrance/data/models/chambre_disponibilite.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
 import 'package:habitafrance/data/permissions/permissions_service.dart';
+import 'package:habitafrance/presentation/chambres/chambre_conditions.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/presentation/widgets/permission_gate.dart';
 import 'package:habitafrance/theme/app_button_sizes.dart';
@@ -56,9 +58,26 @@ class _MesChambresPageState extends State<MesChambresPage>
       map.putIfAbsent(c.immeubleId, () => []).add(c);
     }
 
+    // Date de libération des chambres louées (« Libre à partir du … ») —
+    // best-effort : sans elle, le badge dit simplement « Louée ».
+    var dispoMap = const <int, ChambreDisponibiliteModel>{};
+    try {
+      dispoMap = await ChambresDatasource.disponibiliteByIds(
+        allChambres.map((c) => c.id).toList(),
+      );
+    } catch (_) {
+      // On garde la page utilisable : le statut vient alors de `est_loue`.
+    }
+
     return immeubles
         .where((i) => (map[i.id]?.isNotEmpty ?? false))
-        .map((i) => _Group(immeuble: i, chambres: map[i.id]!))
+        .map(
+          (i) => _Group(
+            immeuble: i,
+            chambres: map[i.id]!,
+            dispoMap: dispoMap,
+          ),
+        )
         .toList();
   }
 
@@ -209,11 +228,12 @@ class _ImmeubleGroup extends StatelessWidget {
                     crossAxisCount: cols,
                     crossAxisSpacing: AppSpacing.md,
                     mainAxisSpacing: AppSpacing.md,
-                    childAspectRatio: 1.2,
+                    childAspectRatio: 1.05,
                   ),
                   itemCount: group.chambres.length,
                   itemBuilder: (context, i) => _ChambreCard(
                     chambre: group.chambres[i],
+                    disponibilite: group.dispoMap[group.chambres[i].id],
                     onModifier: () => onModifier(group.chambres[i]),
                   ),
                 );
@@ -230,9 +250,14 @@ class _ImmeubleGroup extends StatelessWidget {
 
 class _ChambreCard extends StatefulWidget {
   final ChambreModel chambre;
+  final ChambreDisponibiliteModel? disponibilite;
   final VoidCallback onModifier;
 
-  const _ChambreCard({required this.chambre, required this.onModifier});
+  const _ChambreCard({
+    required this.chambre,
+    required this.onModifier,
+    this.disponibilite,
+  });
 
   @override
   State<_ChambreCard> createState() => _ChambreCardState();
@@ -294,12 +319,17 @@ class _ChambreCardState extends State<_ChambreCard> {
                           ),
                           items: photos
                               .map(
-                                (url) => CachedNetworkImage(
-                                  imageUrl: url,
-                                  width: double.infinity,
-                                  fit: BoxFit.cover,
-                                  errorWidget: (_, _, _) =>
-                                      const _PhotoPlaceholder(),
+                                // Remplit toute la diapositive (sinon fines
+                                // bandes du fond si la photo est plus
+                                // panoramique que le cadre).
+                                (url) => SizedBox.expand(
+                                  child: PublicPhoto(
+                                    url: url,
+                                    width: double.infinity,
+                                    height: double.infinity,
+                                    errorWidget: (_) =>
+                                        const _PhotoPlaceholder(),
+                                  ),
                                 ),
                               )
                               .toList(),
@@ -402,6 +432,39 @@ class _ChambreCardState extends State<_ChambreCard> {
                       color: AppColors.onSurfaceVariant,
                     ),
                   ),
+                const SizedBox(height: 2),
+                // Loyer + statut de location (Louée / Libre), sous la surface.
+                Row(
+                  children: [
+                    Expanded(
+                      child: hasLoyer(chambre.prixLoyer)
+                          ? LoyerText(
+                              prix: chambre.prixLoyer,
+                              style: AppTypography.dataSm,
+                            )
+                          : Text(
+                              'Loyer non renseigné',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.labelSm.copyWith(
+                                color: AppColors.onSurfaceVariant,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    _StatutBadge(
+                      louee: !chambreEstDisponible(
+                        widget.disponibilite,
+                        chambre,
+                      ),
+                      // Infobulle : la date de libération quand elle est
+                      // connue (« Libre à partir du … »).
+                      detail: widget.disponibilite?.dateLibre != null
+                          ? loueeLabel(widget.disponibilite)
+                          : null,
+                    ),
+                  ],
+                ),
                 const SizedBox(height: AppSpacing.xs),
                 PermissionGate(
                   permission: Perm.chambresEdit,
@@ -418,6 +481,38 @@ class _ChambreCardState extends State<_ChambreCard> {
         ],
       ),
     );
+  }
+}
+
+/// Statut de location d'une chambre : « Louée » (neutre) ou « Libre »
+/// (succès). [detail] (date de libération) passe en infobulle — la carte est
+/// trop étroite pour l'écrire en clair sur 3 colonnes.
+class _StatutBadge extends StatelessWidget {
+  final bool louee;
+  final String? detail;
+  const _StatutBadge({required this.louee, this.detail});
+
+  @override
+  Widget build(BuildContext context) {
+    final badge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
+      decoration: BoxDecoration(
+        color: louee
+            ? AppColors.surfaceContainerHigh
+            : AppColors.successContainer,
+        borderRadius: AppRadius.borderFull,
+      ),
+      child: Text(
+        louee ? 'Louée' : 'Libre',
+        maxLines: 1,
+        style: AppTypography.labelSm.copyWith(
+          color: louee ? AppColors.onSurface : AppColors.onSuccessContainer,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+    if (!louee || detail == null) return badge;
+    return Tooltip(message: detail!, child: badge);
   }
 }
 
@@ -458,5 +553,10 @@ class _CardArrow extends StatelessWidget {
 class _Group {
   final ImmeublesModel immeuble;
   final List<ChambreModel> chambres;
-  _Group({required this.immeuble, required this.chambres});
+  final Map<int, ChambreDisponibiliteModel> dispoMap;
+  _Group({
+    required this.immeuble,
+    required this.chambres,
+    this.dispoMap = const {},
+  });
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
@@ -7,6 +7,7 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'edl_pdf_data.dart';
 import 'edl_pdf_builder.dart';
+import 'package:habitafrance/theme/app_theme_legacy.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Point d'entrée public — ouvre la page de prévisualisation PDF.
@@ -172,20 +173,25 @@ class _EdlPdfPreviewPageState extends State<EdlPdfPreviewPage> {
               if (!data.isFinalise) _WarningBanner(),
               // ── Prévisualisation PDF ───────────────────────────────────────
               Expanded(
-                child: PdfPreview(
-                  key: ValueKey('${_mode}_$_scope'),
-                  build: (_) async {
-                    final doc = await buildEdlPdf(data, mode: _mode, scope: _scope);
-                    return doc.save();
-                  },
-                  allowPrinting: false,
-                  allowSharing: false,
-                  canChangePageFormat: false,
-                  canDebug: false,
-                  pdfFileName: '${_pdfName(data)}.pdf',
-                  loadingWidget: const Center(child: CircularProgressIndicator()),
-                  initialPageFormat: PdfPageFormat.a4,
-                  previewPageMargin: const EdgeInsets.all(AppSpacing.md),
+                // printing (PdfPreview) lit `flutter/material` : barre
+                // d'actions, fond et ombre des pages suivent le thème
+                // legacy de l'app.
+                child: LegacyMaterialScope(
+                  child: PdfPreview(
+                    key: ValueKey('${_mode}_$_scope'),
+                    build: (_) async {
+                      final doc = await buildEdlPdf(data, mode: _mode, scope: _scope);
+                      return doc.save();
+                    },
+                    allowPrinting: false,
+                    allowSharing: false,
+                    canChangePageFormat: false,
+                    canDebug: false,
+                    pdfFileName: '${_pdfName(data)}.pdf',
+                    loadingWidget: const Center(child: CircularProgressIndicator()),
+                    initialPageFormat: PdfPageFormat.a4,
+                    previewPageMargin: const EdgeInsets.all(AppSpacing.md),
+                  ),
                 ),
               ),
             ],
@@ -201,7 +207,7 @@ class _EdlPdfPreviewPageState extends State<EdlPdfPreviewPage> {
                   future: _futurePdfData,
                   builder: (_, snap) => AppButton.save(
                     icon: Icons.draw_outlined,
-                    label: 'Signer et accepter',
+                    label: "Accepter et signer l'EDL",
                     onPressed: snap.hasData
                         ? () => Navigator.of(context).pop(true)
                         : null,

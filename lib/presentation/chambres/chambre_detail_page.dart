@@ -1,13 +1,15 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/inventaire.dart';
 import 'package:habitafrance/data/datasources/demandes_contact.dart';
 import 'package:habitafrance/data/datasources/immeubles.dart';
 import 'package:habitafrance/data/models/chambre.dart';
+import 'package:habitafrance/data/models/chambre_disponibilite.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
 import 'package:habitafrance/data/models/users_client.dart';
+import 'package:habitafrance/presentation/chambres/chambre_conditions.dart';
 import 'package:habitafrance/presentation/login_dialog.dart';
 import 'package:habitafrance/presentation/nav/app_sidebar.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
@@ -37,12 +39,18 @@ class ChambreDetailView extends StatefulWidget {
   /// l'id de la demande). Si null, le fil s'ouvre dans une route dédiée.
   final ValueChanged<int>? onOuvrirDiscussion;
 
+  /// « Voir sur la carte » : si fourni, un bouton à côté de « Retour » ramène
+  /// à la recherche par carte, centrée sur cette chambre avec sa fiche
+  /// ouverte. Null (ou chambre sans coordonnées) → bouton absent.
+  final VoidCallback? onVoirSurCarte;
+
   const ChambreDetailView({
     super.key,
     required this.chambreId,
     this.onBack,
     this.onVoirImmeuble,
     this.onOuvrirDiscussion,
+    this.onVoirSurCarte,
   });
 
   @override
@@ -82,8 +90,12 @@ class _ChambreDetailViewState extends State<ChambreDetailView> {
       ImmeublesDatasource.byId(chambre.immeubleId),
       InventaireDatasource.annonceLabelsByChambre([chambre.id]),
       AuthService.loadCurrentProfile(),
+      // Disponibilité (RPC publique) : best-effort, la fiche s'affiche sans.
+      ChambresDatasource.disponibiliteByIds([chambre.id])
+          .catchError((_) => <int, ChambreDisponibiliteModel>{}),
     ]);
     final profile = results[2] as UsersClient?;
+    final dispoMap = results[3] as Map<int, ChambreDisponibiliteModel>;
     final equipMap = results[1] as Map<int, List<String>>;
     int? demandeId;
     if (profile?.resolvedType == UserType.locataire) {
@@ -98,6 +110,63 @@ class _ChambreDetailViewState extends State<ChambreDetailView> {
       equipements: equipMap[chambre.id] ?? const [],
       currentProfile: profile,
       demandeId: demandeId,
+      disponibilite: dispoMap[chambre.id],
+    );
+  }
+
+  /// Visiteur sans compte : « Entrer en contact » ouvre le pop-up de connexion
+  /// (avec l'option « S'inscrire »). Après une connexion réussie on **reste
+  /// sur l'annonce**, on recharge la fiche (profil + fil existant) et on
+  /// enchaîne sur l'action interrompue. Tout est piloté d'ici (le State) : le
+  /// rechargement démonte `_DetailContent`, un contexte capturé là serait mort.
+  ///
+  /// Limite : le chemin « S'inscrire » passe par une page séparée (puis
+  /// confirmation par e-mail) — le retour à l'annonce n'y est pas mémorisé.
+  Future<void> _connecterPuisContacter() async {
+    final ok = await showConnexionDialog(
+      context,
+      stayOnPage: true,
+      message:
+          'Connectez-vous ou créez un compte pour contacter le propriétaire.',
+    );
+    if (!ok || !mounted) return;
+    final _DetailBundle bundle;
+    try {
+      bundle = await _load();
+    } catch (_) {
+      return; // la fiche se recharge d'elle-même au prochain affichage
+    }
+    if (!mounted) return;
+    setState(() {
+      _future = Future.value(bundle);
+    });
+    final profile = bundle.currentProfile;
+    if (profile?.resolvedType != UserType.locataire) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+        content: Text('Seuls les comptes locataire peuvent contacter un '
+            'propriétaire.'),
+      ));
+      return;
+    }
+    if (bundle.demandeId != null) {
+      final handler = widget.onOuvrirDiscussion;
+      if (handler != null) {
+        handler(bundle.demandeId!);
+      } else {
+        Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => DiscussionPage(demandeId: bundle.demandeId!),
+        ));
+      }
+      return;
+    }
+    showContactDialog(
+      context,
+      profile: profile!,
+      immeubleId: bundle.chambre.immeubleId,
+      immeubleName: bundle.immeuble?.name ?? '—',
+      chambreId: bundle.chambre.id,
+      chambreName: bundle.chambre.roomName,
+      onSent: _reload,
     );
   }
 
@@ -122,7 +191,9 @@ class _ChambreDetailViewState extends State<ChambreDetailView> {
           bundle: snapshot.data!,
           onBack: widget.onBack,
           onContactSent: _reload,
+          onConnecterPourContacter: _connecterPuisContacter,
           onOuvrirDiscussion: widget.onOuvrirDiscussion,
+          onVoirSurCarte: widget.onVoirSurCarte,
         );
       },
     );
@@ -261,12 +332,16 @@ class _DetailBundle {
 
   /// Fil déjà ouvert avec le propriétaire pour cette chambre (null = aucun).
   final int? demandeId;
+
+  /// Disponibilité publique de la chambre (null = non chargée).
+  final ChambreDisponibiliteModel? disponibilite;
   _DetailBundle({
     required this.chambre,
     required this.immeuble,
     required this.equipements,
     this.currentProfile,
     this.demandeId,
+    this.disponibilite,
   });
 }
 
@@ -276,14 +351,21 @@ class _DetailContent extends StatelessWidget {
   final _DetailBundle bundle;
   final VoidCallback? onBack;
   final VoidCallback? onContactSent;
+
+  /// Visiteur non connecté : ouvre la connexion puis enchaîne sur le contact
+  /// (piloté par le State parent, voir `_connecterPuisContacter`).
+  final VoidCallback? onConnecterPourContacter;
   final ValueChanged<int>? onVoirImmeuble;
   final ValueChanged<int>? onOuvrirDiscussion;
+  final VoidCallback? onVoirSurCarte;
   const _DetailContent({
     required this.bundle,
     this.onBack,
     this.onContactSent,
+    this.onConnecterPourContacter,
     this.onVoirImmeuble,
     this.onOuvrirDiscussion,
+    this.onVoirSurCarte,
   });
 
   List<String> _orderedPhotos(ChambreModel c) {
@@ -312,11 +394,26 @@ class _DetailContent extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AppButton.cancel(
-                  size: AppButtonSize.compact,
-                  onPressed: onBack ?? () => Navigator.of(context).pop(),
-                  icon: Icons.arrow_back,
-                  label: 'Retour',
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    AppButton.cancel(
+                      size: AppButtonSize.compact,
+                      onPressed: onBack ?? () => Navigator.of(context).pop(),
+                      icon: Icons.arrow_back,
+                      label: 'Retour',
+                    ),
+                    if (onVoirSurCarte != null &&
+                        chambre.immeubleLatitude != null &&
+                        chambre.immeubleLongitude != null)
+                      AppButton.edit(
+                        size: AppButtonSize.compact,
+                        icon: Icons.map_outlined,
+                        label: 'Voir sur la carte',
+                        onPressed: onVoirSurCarte,
+                      ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
 
@@ -360,6 +457,13 @@ class _DetailContent extends StatelessWidget {
                         label: bundle.immeuble!.bailLabel!,
                       ),
                   ],
+                ),
+
+                const SizedBox(height: AppSpacing.md),
+                ChambreConditionsBlock(
+                  chambre: chambre,
+                  immeuble: bundle.immeuble,
+                  disponibilite: bundle.disponibilite,
                 ),
 
                 if (chambre.description != null) ...[
@@ -421,8 +525,7 @@ class _DetailContent extends StatelessWidget {
                 else if (!AuthService.isLoggedIn) ...[
                   const SizedBox(height: AppSpacing.md),
                   AppButton.primary(
-                    onPressed: () =>
-                        Navigator.of(context).pushNamed('/login'),
+                    onPressed: onConnecterPourContacter,
                     icon: Icons.contact_mail_outlined,
                     label: 'Entrer en contact',
                   ),

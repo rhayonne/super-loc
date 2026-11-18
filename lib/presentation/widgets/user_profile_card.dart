@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/models/profile_card_data.dart';
 import 'package:habitafrance/data/models/profile_visibility.dart';
 import 'package:habitafrance/theme/app_colors.dart';
@@ -47,6 +47,9 @@ class UserProfileCard extends StatelessWidget {
   /// Liens du corps (ex. « Voir l'annonce »).
   final List<ProfileCardLink> links;
 
+  /// Bloc libre sous les liens (ex. « Dossier partagé » de la messagerie).
+  final Widget? extra;
+
   const UserProfileCard({
     super.key,
     required this.data,
@@ -55,6 +58,7 @@ class UserProfileCard extends StatelessWidget {
     this.onBack,
     this.actions = const [],
     this.links = const [],
+    this.extra,
   });
 
   @override
@@ -88,6 +92,7 @@ class UserProfileCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                ?extra,
               ],
             ),
           ),

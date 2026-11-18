@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
+import 'package:habitafrance/utils/pdf_fonts.dart';
 import 'package:habitafrance/data/datasources/storage_service.dart';
 import 'package:habitafrance/data/models/edl_details.dart';
 import 'package:habitafrance/data/models/observation_edl.dart';
@@ -35,12 +35,9 @@ Future<pw.Document> buildEdlPdf(
   EdlPdfScope scope = EdlPdfScope.complet,
 }) async {
   // Police Unicode (les polices PDF par défaut — Helvetica — ne savent pas
-  // dessiner « — » (U+2014), « € », etc.). On charge Noto Sans (Google Fonts).
-  final theme = pw.ThemeData.withFont(
-    base: await PdfGoogleFonts.notoSansRegular(),
-    bold: await PdfGoogleFonts.notoSansBold(),
-    italic: await PdfGoogleFonts.notoSansItalic(),
-  );
+  // dessiner « — » (U+2014), « € », etc.). Noto Sans est embarquée (assets,
+  // RGPD : aucun téléchargement).
+  final theme = (await loadPdfFonts()).theme;
 
   // Portée (bail individuel : complet / communes / chambre).
   final data = fullData.scoped(scope);

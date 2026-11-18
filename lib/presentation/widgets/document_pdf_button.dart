@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/theme/app_theme.dart';
 
 /// Bouton standard « Document » (génération / impression PDF) de l'app.

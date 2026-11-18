@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/charges_reference.dart';
 import 'package:habitafrance/data/datasources/inventaire.dart';
@@ -15,7 +15,7 @@ import 'package:habitafrance/presentation/users/admin/emails_admin_page.dart';
 import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
 import 'package:habitafrance/data/datasources/notifications.dart';
 import 'package:habitafrance/data/models/notification_model.dart';
-import 'package:habitafrance/presentation/widgets/notification_card.dart';
+import 'package:habitafrance/presentation/widgets/notifications_panel.dart';
 import 'package:habitafrance/presentation/users/admin/communication_page.dart';
 import 'package:habitafrance/presentation/users/admin/admin_edl_page.dart';
 import 'package:habitafrance/presentation/users/admin/comptes_entreprises_page.dart';
@@ -442,8 +442,9 @@ class _SuperAdminDashboardState extends State<_SuperAdminDashboard> {
 
     var notifs = const <NotificationModel>[];
     try {
-      final all = await NotificationsDatasource.listForRecipient(refresh: true);
-      notifs = all.where((n) => !n.isRead).toList();
+      // Lues ET non lues : les lues restent consultables dans l'historique
+      // du bloc « Notifications » (NotificationsPanel).
+      notifs = await NotificationsDatasource.listForRecipient(refresh: true);
     } catch (_) {}
 
     return _DashStats(
@@ -656,32 +657,10 @@ class _SuperAdminDashboardState extends State<_SuperAdminDashboard> {
                         if (notifs.isEmpty) return const SizedBox.shrink();
                         return Padding(
                           padding: const EdgeInsets.only(top: AppSpacing.xl),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      'Notifications',
-                                      style: AppTypography.titleLg,
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: _markAllRead,
-                                    child: const Text('Tout marquer comme lu'),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              for (final n in notifs) ...[
-                                NotificationCard(
-                                  notification: n,
-                                  onTap: () => _onTapNotif(n),
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                              ],
-                            ],
+                          child: NotificationsPanel(
+                            notifications: notifs,
+                            onTap: _onTapNotif,
+                            onMarkAllRead: _markAllRead,
                           ),
                         );
                       },

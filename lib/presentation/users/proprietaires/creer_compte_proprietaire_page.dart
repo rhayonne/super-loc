@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
@@ -27,6 +27,17 @@ class _CrierCompteProprietairePageState
   bool _isLoading = false;
   bool _obscurePwd = true;
   bool _obscureConfirm = true;
+
+  /// Une erreur déjà affichée est ré-évaluée à chaque frappe : elle disparaît
+  /// dès que la valeur devient correcte (sinon elle restait rouge jusqu'au
+  /// prochain envoi, même champ rempli). Aucune erreur → rien : on ne crie
+  /// pas pendant la première saisie.
+  void _revalidateIfError(List<String> names) {
+    for (final n in names) {
+      final f = _formKey.currentState?.fields[n];
+      if (f != null && f.hasError) f.validate();
+    }
+  }
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.saveAndValidate() ?? false)) return;
@@ -144,6 +155,7 @@ class _CrierCompteProprietairePageState
                       _label('NOM COMPLET'),
                       FormBuilderTextField(
                         name: 'full_name',
+                        onChanged: (_) => _revalidateIfError(const ['full_name']),
                         decoration: const InputDecoration(
                           hintText: 'Jean Dupont',
                         ),
@@ -158,13 +170,14 @@ class _CrierCompteProprietairePageState
                       EmailField(name: 'email', required: true),
                       const SizedBox(height: AppSpacing.md),
 
-                      _label('TÉLÉPHONE'),
+                      _label('TÉLÉPHONE (facultatif)'),
                       PhoneField(name: 'phone'),
                       const SizedBox(height: AppSpacing.md),
 
                       _label('MOT DE PASSE'),
                       FormBuilderTextField(
                         name: 'password',
+                        onChanged: (_) => _revalidateIfError(const ['password', 'password_confirm']),
                         obscureText: _obscurePwd,
                         decoration: InputDecoration(
                           hintText: '••••••••',
@@ -182,7 +195,7 @@ class _CrierCompteProprietairePageState
                           ),
                         ),
                         validator: FormBuilderValidators.compose([
-                          FormBuilderValidators.required(),
+                          FormBuilderValidators.required(errorText: 'Champ obligatoire'),
                           FormBuilderValidators.minLength(
                             6,
                             errorText: '6 caractères minimum',
@@ -194,6 +207,7 @@ class _CrierCompteProprietairePageState
                       _label('CONFIRMER LE MOT DE PASSE'),
                       FormBuilderTextField(
                         name: 'password_confirm',
+                        onChanged: (_) => _revalidateIfError(const ['password_confirm']),
                         obscureText: _obscureConfirm,
                         decoration: InputDecoration(
                           hintText: '••••••••',

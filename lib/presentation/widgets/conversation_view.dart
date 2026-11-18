@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:habitafrance/data/cache/realtime_refresh_mixin.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
@@ -200,7 +200,7 @@ class _ConversationViewState extends State<ConversationView>
       if (d.chambreName != null) d.chambreName,
       if (d.immeubleName != null) d.immeubleName,
     ].whereType<String>().join(' · ');
-    final depuis = DateFormat('dd/MM/yyyy').format(d.createdAt);
+    final depuis = DateFormat('dd/MM/yyyy').format(d.createdAt.toLocal());
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -374,7 +374,7 @@ class _Bulle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final heure = DateFormat('dd/MM/yyyy HH:mm').format(message.createdAt);
+    final heure = DateFormat('dd/MM/yyyy HH:mm').format(message.createdAt.toLocal());
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(

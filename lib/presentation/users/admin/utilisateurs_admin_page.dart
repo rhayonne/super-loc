@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
@@ -1536,8 +1536,9 @@ class _PasswordDialogState extends State<_PasswordDialog> {
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
-                    'Un e-mail avec un lien d\'activation sera envoyé à '
-                    '${widget.user.email}.',
+                    'Un e-mail avec un lien d\'activation (compte pas encore '
+                    'activé) ou de réinitialisation (compte déjà activé) '
+                    'sera envoyé à ${widget.user.email}.',
                     style: AppTypography.labelSm.copyWith(
                       color: AppColors.onSurfaceVariant,
                     ),
@@ -1634,9 +1635,10 @@ class _PasswordDialogState extends State<_PasswordDialog> {
                     ),
                     validator: FormBuilderValidators.compose([
                       FormBuilderValidators.required(),
+                      // Aligné sur `manage-user-auth` (8 minimum côté serveur).
                       FormBuilderValidators.minLength(
-                        6,
-                        errorText: '6 caractères minimum',
+                        8,
+                        errorText: '8 caractères minimum',
                       ),
                     ]),
                   ),

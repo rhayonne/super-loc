@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/app_empty_state.dart';
 import 'package:habitafrance/presentation/widgets/app_date_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
@@ -198,29 +199,14 @@ class _GarantsPageState extends State<GarantsPage> {
                     }).toList();
 
               if (list.isEmpty) {
-                return Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.shield_outlined,
-                          size: 56, color: AppColors.outline),
-                      const SizedBox(height: AppSpacing.md),
-                      Text('Aucun garant enregistré',
-                          style: AppTypography.titleLg),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        'Ajoutez vos garants pour les associer à vos baux.',
-                        style: AppTypography.bodyMd
-                            .copyWith(color: AppColors.onSurfaceVariant),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      FilledButton.icon(
-                        onPressed: _openCreation,
-                        icon: const Icon(Icons.add, size: 18),
-                        label: const Text('Ajouter un garant'),
-                      ),
-                    ],
+                return AppEmptyState(
+                  icon: Icons.shield_outlined,
+                  title: 'Aucun garant enregistré',
+                  message: 'Ajoutez vos garants pour les associer à vos baux.',
+                  action: FilledButton.icon(
+                    onPressed: _openCreation,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Ajouter un garant'),
                   ),
                 );
               }
@@ -665,11 +651,12 @@ class _GarantFormWithBackState extends State<_GarantFormWithBack> {
 
   Future<void> _pickDateNaissance() async {
     final now = DateTime.now();
-    final picked = await showAppDatePicker(
+    final picked = await showAppBirthDatePicker(
       context,
-      initial: _dateNaissance ?? DateTime(now.year - 30),
+      initial: _dateNaissance,
       firstDate: DateTime(1920),
       lastDate: DateTime(now.year - 16, now.month, now.day),
+      yearsAgo: 30,
     );
     if (picked != null && mounted) setState(() => _dateNaissance = picked);
   }

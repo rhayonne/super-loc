@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -33,6 +34,41 @@ String integrityFingerprint(List<Object?> parts) {
   return buf.toString();
 }
 
+/// Paragraphe d'introduction du cachet, selon les signatures RÉELLEMENT
+/// présentes ([signed] sur [total]). Il ne doit jamais affirmer « signé »
+/// pour un document qui ne l'est pas, ni se contredire avec la liste des
+/// signataires.
+@visibleForTesting
+String signatureProofIntro({required int signed, required int total}) {
+  const droit = "Conformément au règlement européen eIDAS n° 910/2014 et aux "
+      "articles 1366 et 1367 du Code civil, l'écrit électronique a la même "
+      "force probante que l'écrit papier dès lors que peut être dûment "
+      "identifiée la personne dont il émane et que son intégrité est garantie.";
+  if (total > 0 && signed >= total) {
+    return 'Ce document a été signé électroniquement par toutes les parties. '
+        '$droit';
+  }
+  if (signed <= 0) {
+    return "Ce document n'a pas encore été signé électroniquement. $droit "
+        'Ces règles s\'appliqueront à compter de la signature des parties.';
+  }
+  return 'Ce document a été signé électroniquement par $signed partie'
+      '${signed > 1 ? 's' : ''} sur $total ; il ne sera complet qu\'une fois '
+      'les autres signatures apposées. $droit';
+}
+
+/// Une ligne par signataire : signé (avec date) ou en attente.
+@visibleForTesting
+List<String> signatureProofLines(List<ProofSigner> signers) => [
+      for (final s in signers)
+        if (s.signedAt != null)
+          '• ${s.role} : ${s.name ?? '—'}'
+              '${s.email != null ? ' (compte : ${s.email})' : ''} — '
+              'signé le ${s.signedAt}.'
+        else
+          '• ${s.role} : ${s.name ?? '—'} — signature en attente.',
+    ];
+
 /// Bloc « Cachet de signature électronique » à insérer en fin de document
 /// (bail / EDL). Matérialise le **faisceau d'indices** (signature électronique
 /// simple renforcée) : identité du compte authentifié, horodatage, empreinte
@@ -60,26 +96,15 @@ pw.Widget buildSignatureProofBlock({
         pw.Text('Cachet de signature électronique', style: bold),
         pw.SizedBox(height: 4),
         pw.Text(
-          'Ce document a été signé électroniquement. Conformément au règlement '
-          'européen eIDAS n° 910/2014 et aux articles 1366 et 1367 du Code civil, '
-          "l'écrit électronique a la même force probante que l'écrit papier "
-          "dès lors que peut être dûment identifiée la personne dont il émane et "
-          "que son intégrité est garantie.",
+          signatureProofIntro(signed: signed.length, total: signers.length),
           style: small,
         ),
         pw.SizedBox(height: 6),
-        for (final s in signed)
+        for (final line in signatureProofLines(signers))
           pw.Padding(
             padding: const pw.EdgeInsets.only(bottom: 3),
-            child: pw.Text(
-              '• ${s.role} : ${s.name ?? '—'}'
-              '${s.email != null ? ' (compte : ${s.email})' : ''} — '
-              'signé le ${s.signedAt}.',
-              style: small,
-            ),
+            child: pw.Text(line, style: small),
           ),
-        if (signed.isEmpty)
-          pw.Text('• En attente de signature des parties.', style: small),
         pw.SizedBox(height: 6),
         pw.Text('Empreinte d\'intégrité (SHA-256) :', style: small),
         pw.Text(fingerprint,

@@ -1,18 +1,24 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/chambre_charges.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/immeubles.dart';
 import 'package:habitafrance/data/datasources/inventaire.dart';
 import 'package:habitafrance/data/models/chambre.dart';
-import 'package:habitafrance/data/models/chambre_charge.dart';
-import 'package:habitafrance/data/models/chambre_disponibilite.dart';
 import 'package:habitafrance/data/models/filter_state.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
+import 'package:habitafrance/data/models/map_poi.dart';
 import 'package:habitafrance/presentation/chambres/chambre_card.dart';
+import 'package:habitafrance/presentation/home/listings_map_view.dart';
+import 'package:habitafrance/presentation/home/listings_model.dart';
 import 'package:habitafrance/presentation/immeubles/immeuble_card.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 
+/// Section de résultats de l'accueil — **grille de cartes ou carte
+/// géographique**, selon [showMap]. Les deux vues partent des mêmes données
+/// (un seul chargement) et de la même sélection (`selectListings`), donc les
+/// filtres valent des deux côtés par construction, pas par discipline.
+///
 /// Grille unique mélangeant « Location » (immeubles entiers, bail location) et
 /// « Colocation » (chambres individuelles, bail individuel) — chaque carte
 /// porte son propre badge de catégorie ([ImmeubleCard]/[ChambreCard],
@@ -23,6 +29,18 @@ class HomeListingsGrid extends StatefulWidget {
   final String searchQuery;
   final bool showLocation;
   final bool showColocation;
+
+  /// true = afficher la carte à la place de la grille (« Chercher par carte »).
+  final bool showMap;
+
+  /// Clé de l'annonce à centrer/ouvrir sur la carte (« Voir sur la carte »
+  /// d'une fiche détail). Transmise telle quelle à [ListingsMapView].
+  final String? mapFocusKey;
+
+  /// Points d'intérêt à superposer sur la carte (« Filtres carte »).
+  /// Transmis tel quel à [ListingsMapView] ; ignoré hors mode carte.
+  final Set<MapPoiCategory> activePoiCategories;
+
   final void Function(int chambreId)? onTapChambre;
   final void Function(int immeubleId)? onTapImmeuble;
   final ValueChanged<List<ChambreModel>>? onChambresLoaded;
@@ -33,6 +51,9 @@ class HomeListingsGrid extends StatefulWidget {
     this.searchQuery = '',
     this.showLocation = true,
     this.showColocation = true,
+    this.showMap = false,
+    this.mapFocusKey,
+    this.activePoiCategories = const {},
     this.onTapChambre,
     this.onTapImmeuble,
     this.onChambresLoaded,
@@ -43,7 +64,7 @@ class HomeListingsGrid extends StatefulWidget {
 }
 
 class _HomeListingsGridState extends State<HomeListingsGrid> {
-  late Future<_Data> _future;
+  late Future<ListingsData> _future;
 
   @override
   void initState() {
@@ -51,7 +72,7 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
     _future = _load();
   }
 
-  Future<_Data> _load() async {
+  Future<ListingsData> _load() async {
     final results = await Future.wait([
       ChambresDatasource.listAll(),
       ImmeublesDatasource.listAll(),
@@ -80,7 +101,7 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
     final activeImmeubles =
         immeubles.where((i) => activeImmeubleIds.contains(i.id)).toList();
 
-    return _Data(
+    return ListingsData(
       chambres: chambres,
       immeubles: activeImmeubles,
       chargesMap: chargesMap,
@@ -90,147 +111,9 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
     );
   }
 
-  /// Vrai si [query] est vide, ou si elle apparaît dans l'un des [champs].
-  /// Comparaison insensible à la casse ; les champs nuls sont ignorés.
-  bool _matchesText(String query, List<String?> champs) {
-    final text = query.trim().toLowerCase();
-    if (text.isEmpty) return true;
-    for (final c in champs) {
-      if (c != null && c.toLowerCase().contains(text)) return true;
-    }
-    return false;
-  }
-
-  bool _matchesChambre(
-    ChambreModel c,
-    List<ChambreChargeModel> charges,
-    List<String> equip,
-    ChambreDisponibiliteModel? dispo,
-  ) {
-    final f = widget.filter;
-
-    if (f.masquerLouees && dispo != null && !dispo.disponible) return false;
-    if (f.disponibleAPartirDe != null) {
-      if (dispo == null || !dispo.disponibleAvant(f.disponibleAPartirDe!)) {
-        return false;
-      }
-    }
-
-    // Le champ accepte ce que le panneau d'aide annonce
-    // (`SearchHints.annonces`) : nom de chambre, nom d'immeuble, adresse,
-    // ville, code postal, département, région. Les deux listes doivent rester
-    // d'accord — une aide qui promet plus que le filtre est un piège.
-    if (!_matchesText(widget.searchQuery, [
-      c.roomName,
-      c.immeubleName,
-      c.immeubleAddress,
-      c.immeubleCity,
-      c.immeubleCodePostal,
-      c.immeubleDepartment,
-      c.immeubleRegion,
-    ])) {
-      return false;
-    }
-
-    if (f.equipements.isNotEmpty &&
-        !f.equipements.every((name) => equip.contains(name))) {
-      return false;
-    }
-
-    if (f.city.isNotEmpty) {
-      final match =
-          c.immeubleCity?.toLowerCase().contains(f.city.toLowerCase()) ??
-              false;
-      if (!match) return false;
-    }
-    if (f.region.isNotEmpty) {
-      final match =
-          c.immeubleRegion?.toLowerCase().contains(f.region.toLowerCase()) ??
-              false;
-      if (!match) return false;
-    }
-    if (f.department.isNotEmpty) {
-      final match = c.immeubleDepartment
-              ?.toLowerCase()
-              .contains(f.department.toLowerCase()) ??
-          false;
-      if (!match) return false;
-    }
-
-    if (f.meuble != null && c.immeubleLocationMeuble != f.meuble) return false;
-    if (f.immeubleTypeId != null && c.immeubleTypeId != f.immeubleTypeId) {
-      return false;
-    }
-
-    if (f.m2Min != null && (c.m2 == null || c.m2! < f.m2Min!)) return false;
-    if (f.m2Max != null && (c.m2 == null || c.m2! > f.m2Max!)) return false;
-
-    if (f.prixMin != null &&
-        (c.prixLoyer == null || c.prixLoyer! < f.prixMin!)) {
-      return false;
-    }
-    if (f.prixMax != null &&
-        (c.prixLoyer == null || c.prixLoyer! > f.prixMax!)) {
-      return false;
-    }
-
-    if (f.avecCharges != null) {
-      final hasInclus = charges.any((ch) => ch.type == 'inclus');
-      if (f.avecCharges! && !hasInclus) return false;
-      if (!f.avecCharges! && hasInclus) return false;
-    }
-
-    return true;
-  }
-
-  bool _matchesImmeuble(ImmeublesModel imm, Set<String> equip) {
-    final f = widget.filter;
-
-    // Même périmètre que pour les chambres (voir `_matchesChambre`).
-    if (!_matchesText(widget.searchQuery, [
-      imm.name,
-      imm.address,
-      imm.city,
-      imm.codePostal,
-      imm.department,
-      imm.region,
-    ])) {
-      return false;
-    }
-
-    if (f.city.isNotEmpty) {
-      if (!(imm.city?.toLowerCase().contains(f.city.toLowerCase()) ??
-          false)) {
-        return false;
-      }
-    }
-    if (f.region.isNotEmpty) {
-      if (!(imm.region?.toLowerCase().contains(f.region.toLowerCase()) ??
-          false)) {
-        return false;
-      }
-    }
-    if (f.department.isNotEmpty) {
-      if (!(imm.department
-              ?.toLowerCase()
-              .contains(f.department.toLowerCase()) ??
-          false)) {
-        return false;
-      }
-    }
-    if (f.meuble != null && imm.locationMeuble != f.meuble) return false;
-    if (f.immeubleTypeId != null && imm.typeId != f.immeubleTypeId) {
-      return false;
-    }
-    if (f.equipements.isNotEmpty && !f.equipements.every(equip.contains)) {
-      return false;
-    }
-    return true;
-  }
-
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<_Data>(
+    return FutureBuilder<ListingsData>(
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -253,34 +136,41 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
         }
 
         final data = snapshot.data!;
-        final items = <_Item>[];
+        // Une seule et même sélection pour la liste et pour la carte
+        // (`selectListings`), triée par nom : les deux catégories se mélangent
+        // sans section ni ordre erratique.
+        //
+        // Sur la carte, la requête textuelle n'est PAS passée en filtre : elle
+        // sert à cadrer la vue (voir `ListingsMapView`). Retrancher des points
+        // pendant qu'on balaie une zone ferait disparaître, sans explication,
+        // des biens pourtant visibles à l'écran.
+        final items = selectListings(
+          data: data,
+          filter: widget.filter,
+          searchQuery: widget.showMap ? '' : widget.searchQuery,
+          showLocation: widget.showLocation,
+          showColocation: widget.showColocation,
+        );
 
-        if (widget.showColocation) {
-          for (final c in data.chambres) {
-            if (!c.immeubleBailIndividuel) continue;
-            if (!_matchesChambre(
-              c,
-              data.chargesMap[c.id] ?? const [],
-              data.equipMap[c.id] ?? const [],
-              data.dispoMap[c.id],
-            )) {
-              continue;
-            }
-            items.add(_ChambreItem(c));
-          }
+        if (widget.showMap) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              0,
+              AppSpacing.md,
+              AppSpacing.md,
+            ),
+            child: ListingsMapView(
+              items: items,
+              filter: widget.filter,
+              searchQuery: widget.searchQuery,
+              focusMapKey: widget.mapFocusKey,
+              activePoiCategories: widget.activePoiCategories,
+              onTapChambre: widget.onTapChambre,
+              onTapImmeuble: widget.onTapImmeuble,
+            ),
+          );
         }
-        if (widget.showLocation) {
-          for (final imm in data.immeubles) {
-            if (!imm.bailLocation) continue;
-            final equip = data.immeubleEquip[imm.id] ?? const <String>{};
-            if (!_matchesImmeuble(imm, equip)) continue;
-            items.add(_ImmeubleItem(imm));
-          }
-        }
-
-        // Tri stable par nom (immeuble / chambre) : les deux catégories se
-        // mélangent naturellement dans la grille, sans section ni ordre erratique.
-        items.sort((a, b) => a.sortKey.compareTo(b.sortKey));
 
         if (items.isEmpty) {
           return SizedBox(
@@ -302,13 +192,13 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
             maxCrossAxisExtent: 420,
             crossAxisSpacing: AppSpacing.md,
             mainAxisSpacing: AppSpacing.md,
-            mainAxisExtent: 420,
+            mainAxisExtent: 470,
           ),
           itemCount: items.length,
           itemBuilder: (context, index) {
             final item = items[index];
             return switch (item) {
-              _ChambreItem(chambre: final c) => ChambreCard(
+              ChambreListing(chambre: final c) => ChambreCard(
                   chambre: c,
                   equipementLabels: data.equipMap[c.id] ?? const [],
                   charges: data.chargesMap[c.id] ?? const [],
@@ -316,7 +206,7 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
                   showTypeBadge: true,
                   onTap: () => widget.onTapChambre?.call(c.id),
                 ),
-              _ImmeubleItem(immeuble: final imm) => ImmeubleCard(
+              ImmeubleListing(immeuble: final imm) => ImmeubleCard(
                   immeuble: imm,
                   showTypeBadge: true,
                   onTap: () => widget.onTapImmeuble?.call(imm.id),
@@ -327,43 +217,4 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
       },
     );
   }
-}
-
-class _Data {
-  final List<ChambreModel> chambres;
-  final List<ImmeublesModel> immeubles;
-  final Map<int, List<ChambreChargeModel>> chargesMap;
-  final Map<int, List<String>> equipMap;
-  final Map<int, ChambreDisponibiliteModel> dispoMap;
-  final Map<int, Set<String>> immeubleEquip;
-
-  _Data({
-    required this.chambres,
-    required this.immeubles,
-    required this.chargesMap,
-    required this.equipMap,
-    required this.dispoMap,
-    required this.immeubleEquip,
-  });
-}
-
-sealed class _Item {
-  String get sortKey;
-}
-
-class _ChambreItem extends _Item {
-  final ChambreModel chambre;
-  _ChambreItem(this.chambre);
-
-  @override
-  String get sortKey =>
-      (chambre.immeubleName ?? chambre.roomName).toLowerCase();
-}
-
-class _ImmeubleItem extends _Item {
-  final ImmeublesModel immeuble;
-  _ImmeubleItem(this.immeuble);
-
-  @override
-  String get sortKey => immeuble.name.toLowerCase();
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/cache/realtime_refresh_mixin.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
@@ -21,6 +21,7 @@ import 'package:habitafrance/presentation/users/proprietaires/etat_de_lieux_page
 import 'package:habitafrance/presentation/users/proprietaires/interactions_page.dart';
 import 'package:habitafrance/presentation/users/proprietaires/mon_profil_proprietaire_page.dart';
 import 'package:habitafrance/presentation/users/proprietaires/vue_generale_page.dart';
+import 'package:habitafrance/presentation/chambres/chambre_detail_page.dart';
 import 'package:habitafrance/presentation/users/proprietaires/immeuble_detail_page.dart';
 import 'package:habitafrance/presentation/users/proprietaires/inventaire_page.dart';
 import 'package:habitafrance/presentation/users/proprietaires/lots_page.dart';
@@ -75,6 +76,10 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
   ImmeublesModel? _detailImmeuble;
   List<ChambreModel> _detailChambres = [];
 
+  // Fiche d'annonce d'une chambre ouverte depuis Messages (« Voir l'annonce »),
+  // rendue dans le cadre (sidebar conservée).
+  int? _detailChambreId;
+
   // Formulário chambre
   bool _showChambreForm = false;
   ChambreModel? _editingChambre;
@@ -98,6 +103,10 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
   int _finSub = 0;
   int _docSub = 0;
   int _edlSub = 0;
+
+  // Discussion à ouvrir dans Interactions (clic sur une notification
+  // « Nouvelle demande de contact »). Remis à zéro à chaque changement de section.
+  int? _openDemandeId;
 
   // Perfil do usuário atual (para detectar admin de groupe → config entreprise).
   UsersClient? _profile;
@@ -225,6 +234,8 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
   void _changeSection(_Section s) {
     setState(() {
       _section = s;
+      _openDemandeId = null;
+      _detailChambreId = null;
       _showEntrepriseConfig = false;
       _showImmeubleForm = false;
       _showImmeubleDetail = false;
@@ -523,6 +534,9 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
         onCreerImmeuble: () => _openImmeubleCreation(),
         onGererChambres: () => _changeSection(_Section.gestion),
         onAllerEtatsDesLieux: () => _changeSection(_Section.etatDesLieux),
+        onOuvrirDiscussion: (id) =>
+            _openSub(_Section.interactions, () => _openDemandeId = id),
+        onAllerFinances: () => _openSub(_Section.finances, () => _finSub = 1),
       );
     }
     if (_section == _Section.monProfil) return const MonProfilProprietairePage();
@@ -534,6 +548,7 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
         onAjouter: _openFactureCreation,
         onOuvrir: _openFacture,
         onAjouterRecette: _openRecetteCreation,
+        onOuvrirProfil: () => _changeSection(_Section.monProfil),
       );
     }
     if (_section == _Section.agenda) return const AgendaPage();
@@ -550,10 +565,33 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
         key: ValueKey('doc$_docSub'),
         initialTab: _docSub,
         showTabBar: false,
+        // Raccourcis de la « Vue générale » → passe par le sous-menu, pour que
+        // la sélection de la sidebar suive.
+        onNavigate: (i) => _openSub(_Section.documentation, () => _docSub = i),
       );
     }
     if (_section == _Section.interactions) {
-      return const InteractionsPage();
+      // La messagerie reste MONTÉE (Offstage) pendant la fiche d'annonce :
+      // « Retour » retrouve la conversation, la recherche et les filtres tels
+      // qu'on les a laissés (§9 : état préservé au retour).
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(
+            offstage: _detailChambreId != null,
+            child: InteractionsPage(
+              key: ValueKey('msg$_openDemandeId'),
+              initialDemandeId: _openDemandeId,
+              onVoirAnnonce: (id) => setState(() => _detailChambreId = id),
+            ),
+          ),
+          if (_detailChambreId != null)
+            ChambreDetailView(
+              chambreId: _detailChambreId!,
+              onBack: () => setState(() => _detailChambreId = null),
+            ),
+        ],
+      );
     }
 
     // Section Gestion Immobilière — les onglets sont devenus des sous-menus de
@@ -720,6 +758,11 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
             label: 'Ma signature',
             selected: _section == _Section.documentation && _docSub == 2,
             onTap: () => goSub(_Section.documentation, () => _docSub = 2),
+          ),
+          NavChild(
+            label: 'Archives',
+            selected: _section == _Section.documentation && _docSub == 3,
+            onTap: () => goSub(_Section.documentation, () => _docSub = 3),
           ),
         ],
       ),

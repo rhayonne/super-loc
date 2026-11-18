@@ -1,12 +1,13 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:habitafrance/data/datasources/signatures.dart';
 import 'package:habitafrance/data/datasources/storage_service.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/presentation/widgets/private_image.dart';
 import 'package:habitafrance/presentation/widgets/signature_image_edit.dart';
+import 'package:habitafrance/theme/app_breakpoints.dart';
 import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
@@ -494,7 +495,7 @@ class _SignatureSlotState extends State<_SignatureSlot> {
 /// `showSignatureDialog` dans `utils/signature_pad.dart` — voir le
 /// commentaire là-bas pour le choix de `MediaQuery` sur cet overlay
 /// top-level).
-const double _kNarrowSignatureBreakpoint = 600;
+const double _kNarrowSignatureBreakpoint = AppBreakpoints.compact;
 
 /// Ouvre l'écran de **signature gestuelle**. Le pad fonctionne au doigt
 /// (tactile) comme à la souris. Retourne les bytes PNG dessinés, ou null si

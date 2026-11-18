@@ -1,5 +1,5 @@
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/public_photo.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
 import 'package:habitafrance/presentation/widgets/listing_type_badge.dart';
 import 'package:habitafrance/theme/app_colors.dart';
@@ -51,12 +51,11 @@ class ImmeubleCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   cover != null
-                      ? CachedNetworkImage(
-                          imageUrl: cover,
-                          fit: BoxFit.cover,
-                          placeholder: (_, _) =>
+                      ? PublicPhoto(
+                          url: cover,
+                          placeholder: (_) =>
                               Container(color: AppColors.surfaceContainerLow),
-                          errorWidget: (_, _, _) => _placeholder(),
+                          errorWidget: (_) => _placeholder(),
                         )
                       : _placeholder(),
                   if (showTypeBadge)

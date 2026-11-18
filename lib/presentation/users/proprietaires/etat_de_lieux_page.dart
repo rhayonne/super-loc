@@ -1,15 +1,21 @@
 import 'dart:async';
+import 'package:habitafrance/presentation/widgets/confirm_dialog.dart';
+import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/presentation/widgets/app_date_picker.dart';
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:habitafrance/data/cache/realtime_refresh_mixin.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/edl_details.dart';
+import 'package:habitafrance/data/datasources/edl_historique.dart';
+import 'package:habitafrance/data/edl_historique_logic.dart';
+import 'package:habitafrance/presentation/widgets/edl_historique_badge.dart';
 import 'package:habitafrance/data/datasources/etat_de_lieux.dart';
 import 'package:habitafrance/data/datasources/garants.dart';
 import 'package:habitafrance/data/datasources/immeubles.dart';
@@ -31,6 +37,9 @@ import 'package:habitafrance/data/models/piece.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/data/permissions/permissions_service.dart';
 import 'package:habitafrance/presentation/users/proprietaires/edl_document_editor.dart';
+import 'package:habitafrance/presentation/users/proprietaires/edl_close_policy.dart';
+import 'package:habitafrance/presentation/users/proprietaires/edl_etat_usure.dart';
+import 'package:habitafrance/presentation/widgets/edl_confirmations.dart';
 import 'package:habitafrance/presentation/users/proprietaires/vetuste_page.dart';
 import 'package:habitafrance/presentation/users/proprietaires/edl_select_annee_dialog.dart';
 import 'package:habitafrance/presentation/users/proprietaires/edl_select_chambre_dialog.dart';
@@ -43,6 +52,10 @@ import 'package:habitafrance/presentation/users/proprietaires/resiliation_pdf_da
 import 'package:habitafrance/presentation/users/proprietaires/edl_pdf_preview_page.dart';
 import 'package:habitafrance/presentation/widgets/bail_signature_flow.dart';
 import 'package:habitafrance/presentation/widgets/document_pdf_button.dart';
+import 'package:habitafrance/presentation/widgets/dossier_locataire_dialog.dart';
+import 'package:habitafrance/presentation/widgets/edl_prefill_banner.dart';
+import 'package:habitafrance/data/datasources/edl_prefill.dart';
+import 'package:habitafrance/data/edl_prefill_logic.dart';
 import 'package:habitafrance/presentation/widgets/edl_parcours_badge.dart';
 import 'package:habitafrance/presentation/widgets/edl_filter_bar.dart';
 import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
@@ -52,9 +65,12 @@ import 'package:habitafrance/presentation/widgets/locataire_search_field.dart';
 import 'package:habitafrance/presentation/widgets/unsaved_changes_dialog.dart';
 import 'package:habitafrance/presentation/widgets/photo_picker_field.dart';
 import 'package:habitafrance/presentation/widgets/private_image.dart';
+import 'package:habitafrance/utils/edl_dates.dart';
 import 'package:habitafrance/utils/phone_field.dart';
 import 'package:habitafrance/utils/signature_pad.dart';
+import 'package:habitafrance/presentation/widgets/edl_finalisation_recap.dart';
 import 'package:habitafrance/presentation/widgets/edl_signature_flow.dart';
+import 'package:habitafrance/presentation/widgets/locataire_parcours.dart';
 import 'package:habitafrance/theme/app_breakpoints.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/card_delete_button.dart';
@@ -80,6 +96,8 @@ const double _colSit = 100.0;
 const double _colBtn = 130.0; // bouton d'action (Continuer / Signature / Bail)
 const double _colDel = 32.0;
 const double _colEye = 44.0; // bouton « visualiser » (œil + libellé « EDL »)
+/// Délai max de chargement de la fiche détaillée (jamais de spinner sans issue).
+const Duration _kDetailTimeout = Duration(seconds: 20);
 const double _colLink =
     20.0; // icône de lien de contrat (collectif ↔ privatifs)
 
@@ -203,6 +221,195 @@ Widget _edlReqHeader(BuildContext context, String title, bool done) => Row(
       ),
   ],
 );
+
+/// Ligne d'aide VISIBLE (pas seulement une infobulle, invisible au tactile) :
+/// explique le compteur « k/6 » des pièces — avancement du plan de murs, pas
+/// un état d'usure. Une fois par liste de pièces.
+Widget _edlCompteurAide() => Padding(
+  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+  child: Text(
+    kCompteurMursAide,
+    key: const ValueKey('compteur-murs-aide'),
+    style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant),
+  ),
+);
+
+/// Pastille « N sans état » de l'en-tête d'une pièce/chambre (inventaire) :
+/// vide quand il ne manque rien ou qu'il n'y a pas d'inventaire.
+Widget _edlSansEtatChip(EdlSection? section) {
+  final n = section == null ? 0 : countSansEtat(section);
+  if (n == 0) return const SizedBox.shrink();
+  return Tooltip(
+    message:
+        "$n ligne(s) de l'inventaire sans état d'usure : elles apparaîtront "
+        '« — » dans le document signé. $kEtatUsureLegende',
+    child: Container(
+      key: const ValueKey('sans-etat-chip'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.error.withValues(alpha: 0.12),
+        borderRadius: AppRadius.borderFull,
+        border: Border.all(color: AppColors.error.withValues(alpha: 0.4)),
+      ),
+      child: Text(
+        '$n sans état',
+        style: AppTypography.labelSm.copyWith(
+          color: AppColors.error,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Pied d'en-tête d'une pièce : pastille « sans état » + compteur k/6.
+Widget _edlRoomTrailing(Widget wallBadge, EdlSection? section) => Row(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    _edlSansEtatChip(section),
+    if (section != null && countSansEtat(section) > 0)
+      const SizedBox(width: AppSpacing.xs),
+    wallBadge,
+  ],
+);
+
+/// Carte « Conditions du bail » (LECTURE SEULE) montrée au **locataire** à la
+/// place des contrôles de configuration du propriétaire. Les lignes viennent
+/// de `buildEdlFinalisationResume` (mêmes règles que le récapitulatif de
+/// finalisation) ; on omet seulement celles déjà visibles dans l'en-tête de la
+/// fiche (locataire, immeuble, chambre). **Partagée** par les deux pages.
+Widget _edlConditionsBailCard(EdlFinalisationResume resume) {
+  const dejaAffichees = {'Locataire', 'Locataires', 'Immeuble', 'Chambre'};
+  return Card(
+    key: const ValueKey('conditions-bail'),
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Conditions du bail', style: AppTypography.titleLg),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Fixées par le propriétaire — en lecture seule. Vérifiez-les '
+            'avant de signer.',
+            style: AppTypography.labelSm.copyWith(
+              color: AppColors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          EdlResumeLinesView(
+            lines: [
+              for (final l in resume.lines)
+                if (!dejaAffichees.contains(l.label)) l,
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Carte « Conditions financières » (LECTURE SEULE) montrée au **propriétaire**
+/// dans l'onglet Bail, avant « Finaliser et signer » : loyer, dépôt, durée et
+/// dates. Ces valeurs viennent de la fiche du bien (et de la finalisation pour
+/// les dates) ; sans cette carte le bailleur ne les voyait qu'au tout dernier
+/// moment, dans le récapitulatif. **Partagée** par les deux pages.
+///
+/// Les lignes loyer/dépôt/dates sont celles de `buildEdlFinalisationResume`
+/// (mêmes règles que le récapitulatif) ; [dureeMois] = durée prévue (EDL →
+/// chambre → immeuble).
+Widget _edlConditionsFinancieresCard(
+  EdlFinalisationResume resume, {
+  required int? dureeMois,
+  required bool finalise,
+  required bool individuel,
+}) {
+  const reprises = {
+    'Loyer mensuel',
+    'Dépôt de garantie',
+    'Début du bail',
+    'Fin du bail',
+  };
+  final lines = <EdlResumeLine>[];
+  for (final l in resume.lines) {
+    if (!reprises.contains(l.label)) continue;
+    // Avant la finalisation les dates ne sont pas encore fixées : le dire
+    // plutôt qu'un « Non renseigné » qui ressemble à un oubli.
+    final aPreciser =
+        !finalise &&
+        l.value == kResumeNonRenseigne &&
+        (l.label == 'Début du bail' || l.label == 'Fin du bail');
+    if (l.label == 'Début du bail') {
+      lines.add(
+        EdlResumeLine(
+          'Durée du bail',
+          dureeMois == null ? kResumeNonRenseigne : '$dureeMois mois',
+        ),
+      );
+    }
+    lines.add(
+      aPreciser ? EdlResumeLine(l.label, 'À préciser à la finalisation') : l,
+    );
+  }
+  return Card(
+    key: const ValueKey('conditions-financieres'),
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Conditions financières', style: AppTypography.titleLg),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            finalise
+                ? 'En lecture seule — conditions retenues à la finalisation.'
+                : 'En lecture seule — reprises de la fiche '
+                      "${individuel ? 'de la chambre' : "de l'immeuble"}. "
+                      'Vérifiez-les avant de finaliser : pour les changer, '
+                      'modifiez la fiche du bien.',
+            style: AppTypography.labelSm.copyWith(
+              color: AppColors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          EdlResumeLinesView(lines: lines),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Actions de l'en-tête d'un EDL, **écartées du titre** : le titre (immeuble ·
+/// chambre) est long et, vers 1400 px, son ellipse venait se coller au bouton
+/// « Enregistrer ».
+Widget? _edlHeaderTrailing(Widget? actions) => actions == null
+    ? null
+    : Padding(
+        padding: const EdgeInsets.only(left: AppSpacing.md),
+        child: actions,
+      );
+
+/// Noms des locataires dont le compte n'est pas encore activé (invitation en
+/// attente), parmi [preneurs]. Best-effort : en cas d'échec de lecture, liste
+/// vide (le récapitulatif reste affichable).
+Future<List<String>> _edlPreneursNonActives(List<EdlPreneur> preneurs) async {
+  final uid = AuthService.currentUser?.id;
+  if (uid == null) return const [];
+  try {
+    final invites = await EtatDesLieuxDatasource.listInvitedLocataires(uid);
+    final ids = {for (final u in invites) u.id};
+    return [
+      for (final p in preneurs)
+        if (p.locataireId != null && ids.contains(p.locataireId))
+          p.nom ?? p.email ?? 'Locataire',
+    ];
+  } catch (_) {
+    return const [];
+  }
+}
 
 /// Carte « Fenêtre d'avenant » (ChoiceChips 0/7/15/30/60/90 j) de la
 /// Configuration du bail — **partagée** par les deux pages d'EDL.
@@ -404,6 +611,58 @@ Widget _sectionCard({required String title, required Widget child}) {
   );
 }
 
+/// La ligne [l] diffère-t-elle de ce que [sections] contient déjà ? (une
+/// sortie de champ sans changement ne doit pas compter comme modification).
+bool _ligneDiffers(List<EdlSection> sections, EdlLigne l) {
+  for (final s in sections) {
+    for (final old in s.lignes) {
+      if (old.id == l.id) {
+        return old.equipement != l.equipement ||
+            old.natureNombre != l.natureNombre ||
+            old.etatUsure != l.etatUsure ||
+            old.fonctionnement != l.fonctionnement ||
+            old.commentaires != l.commentaires;
+      }
+    }
+  }
+  return true;
+}
+
+/// Même jour calendaire (ignore l'heure) — le sélecteur ne renvoie que des
+/// dates, mais `_date` peut porter une heure : on compare jour/mois/année.
+bool isSameEdlDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// Actions d'en-tête d'une fiche **verrouillée** : « Enregistrer » grisé (avec
+/// infobulle) · « Fermer » · | · actions supplémentaires — même ordre et mêmes
+/// styles que [FormHeaderActions].
+Widget _lockedHeaderActions({
+  required VoidCallback onClose,
+  required bool isSaving,
+  required List<Widget> extraActions,
+}) {
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Tooltip(
+        message: kEdlLockedTooltip,
+        child: FilledButton.icon(
+          onPressed: null,
+          style: AppTheme.saveButtonStyle,
+          icon: const Icon(Icons.save_outlined, size: 18),
+          label: const Text('Enregistrer'),
+        ),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      FormHeaderActions(
+        onClose: onClose,
+        isSaving: isSaving,
+        extraActions: extraActions,
+      ),
+    ],
+  );
+}
+
 /// Carte DATES des fiches d'EDL — **partagée** par les deux pages :
 /// date de l'EDL (éditable côté proprietaire) + date de signature de l'EDL
 /// (lecture seule, « En attente » tant que le locataire n'a pas accepté) +
@@ -498,9 +757,12 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
   EtatDesLieuxModel? _detailEdl;
   // Vue du visualiser : false = résumée (_EdlDetailProprietairePage),
   // true = détaillée (la fiche complète embarquée, comme la voit le locataire).
-  bool _detailVueDetaillee = true;
+  // Défaut = résumée (c'est elle qui s'affiche à l'ouverture du « Visualiser »).
+  bool _detailVueDetaillee = false;
   Widget?
   _detailFullView; // page détaillée construite (immeuble/chambre chargés)
+  // Message d'erreur du chargement de la vue détaillée (null = pas d'erreur).
+  String? _detailFullError;
   // Nouveau flux : page Collectif + non meublée
   bool _showCollectifForm = false;
   // Collectif d'un bail individuel : locataires en lecture seule.
@@ -981,31 +1243,19 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
         return;
       }
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Supprimer l\'état des lieux ?'),
-        content: Text(
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Supprimer l\'état des lieux ?',
+      message:
           'Cette action est irréversible. L\'état des lieux du '
           '${_dateFmt.format(edl.dateEtatLieux)} sera définitivement supprimé.'
           // Dernier privatif d'un contrat → les parties communes internes
           // (collectif) partent avec (voir EtatDesLieuxDatasource.delete).
           '${edl.partie == PartieEdl.privative && edl.edlCollectifId != null ? '\n\nS\'il s\'agit du dernier état des lieux du contrat, l\'état des parties communes associé sera également supprimé.' : ''}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: AppTheme.deleteButtonStyle,
-            child: const Text('Supprimer'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Supprimer',
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     try {
       await EtatDesLieuxDatasource.delete(edl.id);
       _reload();
@@ -1051,6 +1301,23 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
     setState(() {
       _future = f;
     });
+  }
+
+  // Rechargement « silencieux » : garde la liste affichée (pas de spinner ni
+  // retour en haut de page) pendant que les données fraîches arrivent.
+  bool _silentReload = false;
+
+  /// Une action d'une ligne (ex. signature du bail) a modifié un EDL : on
+  /// invalide le cache des EDL puis on recharge la liste, pour que la pastille
+  /// SITUATION, « DT SIG. BAIL » et le bouton ne restent pas périmés.
+  void _onEdlChanged() {
+    EtatDesLieuxDatasource.invalidate();
+    _silentReload = true;
+    final f = _load();
+    setState(() {
+      _future = f;
+    });
+    f.whenComplete(() => _silentReload = false);
   }
 
   @override
@@ -1101,6 +1368,26 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
     _detailEdl = null;
     _detailVueDetaillee = false;
     _detailFullView = null;
+    _detailFullError = null;
+  });
+
+  /// Ouvre la fiche en lecture seule, TOUJOURS sur la vue résumée (état
+  /// explicite : ne dépend pas de la valeur laissée par une ouverture
+  /// précédente).
+  void _ouvrirDetail(EtatDesLieuxModel e) => setState(() {
+    _detailEdl = e;
+    _showDetail = true;
+    _detailVueDetaillee = false;
+    _detailFullView = null;
+    _detailFullError = null;
+  });
+
+  /// Retour local à la vue résumée (sans réseau) — utilisé par « Fermer » de
+  /// l'écran d'erreur de la vue détaillée.
+  void _retourResume() => setState(() {
+    _detailVueDetaillee = false;
+    _detailFullView = null;
+    _detailFullError = null;
   });
 
   /// Bascule résumée ↔ détaillée. La vue détaillée est la fiche complète
@@ -1111,41 +1398,102 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
     if (edl == null || detaillee == _detailVueDetaillee) return;
     if (!detaillee) {
       // Retour au résumé : recharge l'EDL (la fiche a pu le modifier).
-      final fresh = await EtatDesLieuxDatasource.findById(edl.id);
-      if (!mounted) return;
+      EtatDesLieuxModel? fresh;
+      try {
+        fresh = await EtatDesLieuxDatasource.findById(
+          edl.id,
+        ).timeout(_kDetailTimeout);
+      } catch (_) {
+        fresh = null; // on garde l'EDL déjà connu
+      }
+      if (!mounted || !_showDetail) return;
       setState(() {
         _detailEdl = fresh ?? edl;
         _detailVueDetaillee = false;
         _detailFullView = null;
+        _detailFullError = null;
       });
       return;
     }
+    await _chargerVueDetaillee(edl);
+  }
+
+  /// Charge la fiche complète. Jamais de spinner sans issue : délai max
+  /// [_kDetailTimeout], puis écran d'erreur (Réessayer / Fermer).
+  Future<void> _chargerVueDetaillee(EtatDesLieuxModel edl) async {
     setState(() {
       _detailVueDetaillee = true;
       _detailFullView = null; // spinner pendant le chargement
+      _detailFullError = null;
     });
+    String? error;
+    Widget? view;
     try {
-      final view = await _buildDetailFullView(edl);
-      if (!mounted) return;
+      view = await _buildDetailFullView(edl).timeout(_kDetailTimeout);
       if (view == null) {
-        setState(() => _detailVueDetaillee = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Vue détaillée indisponible pour cet état des lieux.',
-            ),
-          ),
-        );
-        return;
+        error = 'Vue détaillée indisponible pour cet état des lieux.';
       }
-      setState(() => _detailFullView = view);
+    } on TimeoutException {
+      error = 'Le chargement a pris trop de temps. Vérifiez votre connexion.';
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _detailVueDetaillee = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Erreur de chargement : $e')));
+      error = 'Erreur de chargement : $e';
     }
+    // Ignore un résultat périmé (fiche fermée / autre EDL / retour au résumé).
+    if (!mounted ||
+        !_showDetail ||
+        _detailEdl?.id != edl.id ||
+        !_detailVueDetaillee) {
+      return;
+    }
+    setState(() {
+      _detailFullView = view;
+      _detailFullError = view == null ? error : null;
+    });
+  }
+
+  /// Écran affiché tant que la vue détaillée n'est pas prête : spinner (avec
+  /// « Fermer ») ou erreur (« Réessayer » / « Fermer »).
+  Widget _detailLoadingOrError() {
+    final err = _detailFullError;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (err == null)
+              const CircularProgressIndicator()
+            else ...[
+              Icon(Icons.error_outline, size: 36, color: AppColors.error),
+              const SizedBox(height: AppSpacing.sm),
+              Text(err, textAlign: TextAlign.center),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                if (err != null)
+                  FilledButton.icon(
+                    onPressed: () {
+                      final e = _detailEdl;
+                      if (e != null) _chargerVueDetaillee(e);
+                    },
+                    icon: const Icon(Icons.refresh, size: 16),
+                    label: const Text('Réessayer'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: _retourResume,
+                  icon: const Icon(Icons.close, size: 16),
+                  label: const Text('Fermer'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   /// Construit la fiche complète pour la vue détaillée (même routage
@@ -1199,8 +1547,7 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
       // séparée. « Fermer » y ramène à la vue résumée (même barre pour les
       // deux vues, cf. `viewSelector` passé dans `_buildDetailFullView`).
       if (_detailVueDetaillee) {
-        return _detailFullView ??
-            const Center(child: CircularProgressIndicator());
+        return _detailFullView ?? _detailLoadingOrError();
       }
       final isFinalise = edl.situation == SituationEdl.finalise;
       // Avenant : uniquement depuis un EDL **individuel privatif** finalisé,
@@ -1293,7 +1640,8 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
     return FutureBuilder<_PageData>(
       future: _future,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !(_silentReload && snapshot.hasData)) {
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
@@ -1354,20 +1702,15 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
                       if (e.situation == SituationEdl.enCours) {
                         openForm(e.typeEdl, e);
                       } else {
-                        setState(() {
-                          _detailEdl = e;
-                          _showDetail = true;
-                        });
+                        _ouvrirDetail(e);
                       }
                     },
                     onEditer: (e) => openForm(e.typeEdl, e),
                     onDelete: (e) => _confirmDelete(e),
                     // Visualiser : ouvre la fiche en lecture seule (sans éditer).
-                    onVisualiser: (e) => setState(() {
-                      _detailEdl = e;
-                      _showDetail = true;
-                    }),
+                    onVisualiser: _ouvrirDetail,
                     onInviteChanged: _reload,
+                    onEdlChanged: _onEdlChanged,
                   ),
                   _EdlListTab(
                     edls: entrees,
@@ -1377,14 +1720,13 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
                       if (e.situation == SituationEdl.enCours) {
                         openForm('entree', e);
                       } else {
-                        setState(() {
-                          _detailEdl = e;
-                          _showDetail = true;
-                        });
+                        _ouvrirDetail(e);
                       }
                     },
                     onEditer: (e) => openForm('entree', e),
                     onDelete: (e) => _confirmDelete(e),
+                    onVisualiser: _ouvrirDetail,
+                    onEdlChanged: _onEdlChanged,
                   ),
                   _EdlListTab(
                     edls: sorties,
@@ -1394,14 +1736,13 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
                       if (e.situation == SituationEdl.enCours) {
                         openForm('sortie', e);
                       } else {
-                        setState(() {
-                          _detailEdl = e;
-                          _showDetail = true;
-                        });
+                        _ouvrirDetail(e);
                       }
                     },
                     onEditer: (e) => openForm('sortie', e),
                     onDelete: (e) => _confirmDelete(e),
+                    onVisualiser: _ouvrirDetail,
+                    onEdlChanged: _onEdlChanged,
                   ),
                   const VetustePage(),
                 ],
@@ -1428,6 +1769,8 @@ class _VisionGeneraleTab extends StatelessWidget {
   final ValueChanged<EtatDesLieuxModel>? onVisualiser;
   // Rechargement après suppression d'une invitation.
   final VoidCallback? onInviteChanged;
+  // Rechargement après une action de ligne (signature du bail…).
+  final VoidCallback? onEdlChanged;
 
   const _VisionGeneraleTab({
     required this.all,
@@ -1439,6 +1782,7 @@ class _VisionGeneraleTab extends StatelessWidget {
     this.onDelete,
     this.onVisualiser,
     this.onInviteChanged,
+    this.onEdlChanged,
   });
 
   @override
@@ -1510,6 +1854,7 @@ class _VisionGeneraleTab extends StatelessWidget {
             onEditer: onEditer,
             onDelete: onDelete,
             onVisualiser: onVisualiser,
+            onChanged: onEdlChanged,
             shrinkWrap: true,
           ),
         ],
@@ -1934,6 +2279,10 @@ class _SegmentedAvatarPainter extends CustomPainter {
         text: TextSpan(
           text: slices[i].label,
           style: TextStyle(
+            // Exception documentée : les parts utilisent la palette catégorielle
+            // fixe `_kContratColors` (pas un accent du thème), donc aucun token
+            // `on*` ne s'applique ; texte blanc. Limite connue : sur l'ambre/l'or
+            // (≈ 3:1 à 8-9 px) le contraste est sous AA.
             color: Colors.white,
             fontSize: fontSize,
             fontWeight: FontWeight.w700,
@@ -1960,6 +2309,8 @@ class _EdlListTab extends StatelessWidget {
   final ValueChanged<EtatDesLieuxModel> onVoir;
   final ValueChanged<EtatDesLieuxModel>? onEditer;
   final ValueChanged<EtatDesLieuxModel>? onDelete;
+  final ValueChanged<EtatDesLieuxModel>? onVisualiser;
+  final VoidCallback? onEdlChanged;
 
   const _EdlListTab({
     required this.edls,
@@ -1968,6 +2319,8 @@ class _EdlListTab extends StatelessWidget {
     required this.onVoir,
     this.onEditer,
     this.onDelete,
+    this.onVisualiser,
+    this.onEdlChanged,
   });
 
   @override
@@ -1981,6 +2334,8 @@ class _EdlListTab extends StatelessWidget {
         onVoir: onVoir,
         onEditer: onEditer,
         onDelete: onDelete,
+        onVisualiser: onVisualiser,
+        onChanged: onEdlChanged,
         shrinkWrap: false,
       ),
     );
@@ -2000,6 +2355,9 @@ class _EdlTableCard extends StatefulWidget {
   final ValueChanged<EtatDesLieuxModel>? onDelete;
   final ValueChanged<EtatDesLieuxModel>? onVisualiser;
 
+  /// Une action de ligne a modifié un EDL → le parent recharge la liste.
+  final VoidCallback? onChanged;
+
   /// true → shrinkWrap (pour SingleChildScrollView parent),
   /// false → Expanded (pour tab plein écran)
   final bool shrinkWrap;
@@ -2014,6 +2372,7 @@ class _EdlTableCard extends StatefulWidget {
     this.onEditer,
     this.onDelete,
     this.onVisualiser,
+    this.onChanged,
   });
 
   @override
@@ -2221,8 +2580,10 @@ class _EdlTableCardState extends State<_EdlTableCard> {
             itemCount: filtered.length,
             separatorBuilder: (_, _) => const Divider(height: 1),
             itemBuilder: (_, i) => _EdlRow(
+              key: ValueKey(filtered[i].id),
               edl: filtered[i],
               compact: isNarrow,
+              onChanged: widget.onChanged,
               contratColor: contratColorFor(filtered[i]),
               onVoir: () => widget.onVoir(filtered[i]),
               onEditer: widget.onEditer != null
@@ -2270,17 +2631,25 @@ class _EdlTableCardState extends State<_EdlTableCard> {
 /// - **non finalisé** → « Continuer » (édition).
 /// - **finalisé + non signé par le locataire** → « Demander signature »
 ///   (envoie une demande au locataire ; anti-spam 1 / 5 jours).
-/// - **finalisé + signé + éligible au bail** → « Générer bail » (ouvre le flux
-///   bail : vérification garant + signature bailleur + aperçu).
+/// - **finalisé + signé + éligible au bail** → « Signer le bail » (flux bail :
+///   vérification garant + signature bailleur + aperçu) tant que le bailleur
+///   n'a pas signé, puis « Voir le bail » (lecture seule) — cf.
+///   [edlBailActionLabel].
 class _EdlActionButton extends StatefulWidget {
   final EtatDesLieuxModel edl;
   final VoidCallback onContinuer;
   final bool compact;
 
+  /// Appelé quand une action de la ligne a modifié l'EDL (signature du bail,
+  /// demande de signature) : le parent recharge la liste pour que la pastille
+  /// SITUATION et les dates ne restent pas périmées.
+  final VoidCallback? onChanged;
+
   const _EdlActionButton({
     required this.edl,
     required this.onContinuer,
     this.compact = false,
+    this.onChanged,
   });
 
   @override
@@ -2293,6 +2662,18 @@ class _EdlActionButtonState extends State<_EdlActionButton> {
   // « Bail » bascule alors en « Visualiser le bail »).
   late EtatDesLieuxModel _edl = widget.edl;
   late DateTime? _lastReq = widget.edl.lastSignatureRequestAt;
+
+  /// La liste est réutilisée par position (ListView) et rechargée après une
+  /// action : on se resynchronise dès que le parent fournit un autre EDL, sinon
+  /// le bouton garderait l'état d'un EDL périmé (ou d'une autre ligne).
+  @override
+  void didUpdateWidget(covariant _EdlActionButton old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.edl, widget.edl)) {
+      _edl = widget.edl;
+      _lastReq = widget.edl.lastSignatureRequestAt;
+    }
+  }
 
   bool get _finalise => _edl.situation == SituationEdl.finalise;
   bool get _signed => _edl.locataireAccepte;
@@ -2336,22 +2717,28 @@ class _EdlActionButtonState extends State<_EdlActionButton> {
     }
 
     if (edl.isBailEligible) {
-      // Bail entièrement signé → verrouillé : le bouton devient « Visualiser ».
-      if (edl.bailFullySigned) {
+      final label = edlBailActionLabel(
+        edl,
+      ); // « Signer le bail » / « Voir le bail »
+      // Bailleur déjà signé (le locataire peut encore manquer) → rien à signer
+      // côté bailleur : le bouton ouvre le bail en lecture seule.
+      if (edl.bailSignedBy('proprietaire')) {
         return _btn(
           icon: Icons.visibility_outlined,
-          label: widget.compact ? 'Voir bail' : 'Visualiser le bail',
+          label: label,
           onPressed: _busy ? null : _visualiserBail,
-          tooltip: 'Consulter / imprimer le bail signé (lecture seule)',
+          tooltip: edl.bailFullySigned
+              ? 'Consulter / imprimer le bail signé (lecture seule)'
+              : 'Consulter le bail — en attente de la signature du locataire',
         );
       }
       return PermissionGate(
         permission: Perm.edlEdit,
         child: _btn(
-          icon: Icons.description_outlined,
-          label: widget.compact ? 'Bail' : 'Générer bail',
+          icon: Icons.draw_outlined,
+          label: label,
           onPressed: _busy ? null : _genererBail,
-          tooltip: 'Générer et signer le contrat de bail',
+          tooltip: 'Vérifier le bail et le signer en tant que bailleur',
         ),
       );
     }
@@ -2418,6 +2805,17 @@ class _EdlActionButtonState extends State<_EdlActionButton> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (signed == null) return;
+    // Signature tout juste posée → pas de réouverture du PDF : on rafraîchit et
+    // on revient à la liste.
+    if (bailJustSigned(
+      before: garantRes.edl,
+      after: signed,
+      role: 'proprietaire',
+    )) {
+      await _refreshEdl();
+      if (mounted) widget.onChanged?.call();
+      return;
+    }
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => BailPdfPreviewPage(edl: signed, role: 'proprietaire'),
@@ -2425,8 +2823,11 @@ class _EdlActionButtonState extends State<_EdlActionButton> {
       ),
     );
     // Au retour : la signature a pu être posée dans l'aperçu → rafraîchir pour
-    // basculer éventuellement en « Visualiser le bail ».
+    // basculer en « Voir le bail » ET prévenir le parent, qui recharge la liste
+    // (pastille SITUATION « Bail à signer / bailleur » et colonne DT SIG. BAIL
+    // restaient périmées : seul l'état local du bouton était remis à jour).
     await _refreshEdl();
+    if (mounted) widget.onChanged?.call();
   }
 
   Widget _btn({
@@ -2472,8 +2873,12 @@ class _EdlRow extends StatelessWidget {
   final bool compact;
   // Couleur du contrat (collectif ↔ privatifs). Non null = barre + icône lien.
   final Color? contratColor;
+  // Une action de la ligne a modifié l'EDL (signature du bail…).
+  final VoidCallback? onChanged;
 
   const _EdlRow({
+    super.key,
+    this.onChanged,
     required this.edl,
     required this.onVoir,
     this.onEditer,
@@ -2506,7 +2911,8 @@ class _EdlRow extends StatelessWidget {
 
   /// Pastille SITUATION ciente do parcours (EDL → bail) — widget partagé
   /// [EdlParcoursBadge] (même pastille dans la table du locataire).
-  Widget _situationCell() => EdlParcoursBadge(edl: edl);
+  Widget _situationCell() =>
+      EdlParcoursBadge(edl: edl, viewerRole: 'proprietaire');
 
   @override
   Widget build(BuildContext context) {
@@ -2630,7 +3036,7 @@ class _EdlRow extends StatelessWidget {
             children: [
               if (onVisualiser != null) ...[
                 Tooltip(
-                  message: "Visualiser l'état des lieux (lecture seule)",
+                  message: "Ouvrir l'EDL (lecture seule)",
                   child: OutlinedButton.icon(
                     onPressed: onVisualiser,
                     icon: const Icon(Icons.visibility_outlined, size: 16),
@@ -2643,7 +3049,11 @@ class _EdlRow extends StatelessWidget {
               // Demander signature (finalisé non signé) / Générer bail
               // (finalisé + signé + éligible).
               Expanded(
-                child: _EdlActionButton(edl: edl, onContinuer: onVoir),
+                child: _EdlActionButton(
+                  edl: edl,
+                  onContinuer: onVoir,
+                  onChanged: onChanged,
+                ),
               ),
               if (onDelete != null)
                 PermissionGate(
@@ -2881,7 +3291,7 @@ class _EdlRow extends StatelessWidget {
               child: onVisualiser == null
                   ? null
                   : Tooltip(
-                      message: "Visualiser l'état des lieux (lecture seule)",
+                      message: "Ouvrir l'EDL (lecture seule)",
                       child: OutlinedButton(
                         onPressed: onVisualiser,
                         style: OutlinedButton.styleFrom(
@@ -2918,6 +3328,7 @@ class _EdlRow extends StatelessWidget {
                 edl: edl,
                 onContinuer: onVoir,
                 compact: true,
+                onChanged: onChanged,
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -3611,11 +4022,22 @@ class _EdlFormOverlayState extends State<_EdlFormOverlay> {
 
   Future<void> _openCreerLocataireDialog() async {
     final uid = AuthService.currentUser?.id ?? '';
-    final result = await showDialog<UsersClient>(
+    final result = await showDialog<CreerLocataireResult>(
       context: context,
-      builder: (ctx) => _CreerLocataireDialog(proprietaireId: uid),
+      builder: (ctx) => _CreerLocataireDialog(
+        proprietaireId: uid,
+        initialName: _locataire == null ? _locataireSearchCtrl.text : null,
+        immeubleNom: _immeuble?.name,
+        chambreNom: _chambre?.roomName,
+        dateEntree: invitationDateEntree(
+          typeEdl: widget.typeEdl,
+          edlDate: _dateEdl,
+        ),
+      ),
     );
-    if (result != null && mounted) _selectLocataire(result);
+    if (result == null || !mounted) return;
+    _selectLocataire(result.user);
+    _showInvitationSnack(context, result);
   }
 
   Future<void> _deleteEdl() async {
@@ -3886,10 +4308,7 @@ class _EdlFormOverlayState extends State<_EdlFormOverlay> {
             ),
             child: Row(
               children: [
-                Icon(
-                  Icons.check_circle_outlined,
-                  color: AppColors.secondary,
-                ),
+                Icon(Icons.check_circle_outlined, color: AppColors.secondary),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
@@ -4253,7 +4672,7 @@ class _EdlFormOverlayState extends State<_EdlFormOverlay> {
         mk(
           'Remise des clés',
           'Badge, clés, dates de remise',
-          docOr(() => EdlClesSection(edlId: _currentEdlId!)),
+          docOr(() => EdlClesSection(edlId: _currentEdlId!, edlDate: _dateEdl)),
           enabled: saved,
         ),
         mk(
@@ -5032,6 +5451,22 @@ class _EdlDetailProprietairePageState
                 widget.vueSelector!,
                 const SizedBox(width: AppSpacing.md),
               ],
+              // Dossier du locataire (lecture seule) : aussi depuis la vue
+              // résumée d'un EDL individuel — pas seulement la détaillée.
+              if (edl.partie == PartieEdl.privative &&
+                  edl.locataireId != null) ...[
+                AppButton.document(
+                  label: 'Dossier du locataire',
+                  icon: Icons.folder_shared_outlined,
+                  size: AppButtonSize.compact,
+                  onPressed: () => showDossierLocataireDialog(
+                    context,
+                    locataireId: edl.locataireId!,
+                    locataireNom: edl.locataireNom,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+              ],
               DocumentPdfButton(
                 onPressed: () {
                   final edl = widget.edl;
@@ -5569,9 +6004,99 @@ class _StatCard extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Dialogue création locataire
 
+/// Nom proposé dans « Enregistrer un nouveau locataire » à partir de ce qui a
+/// été tapé dans la recherche : vide si la saisie ressemble à un e-mail (« @ »)
+/// ou ne contient aucune lettre ; sinon espaces réduits et initiale de chaque
+/// mot en majuscule (aussi après « - » et « ' »). Le reste n'est pas touché.
+@visibleForTesting
+String prepareLocataireName(String? typed) {
+  final t = (typed ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (t.isEmpty ||
+      t.contains('@') ||
+      !RegExp(r'\p{L}', unicode: true).hasMatch(t)) {
+    return '';
+  }
+  final out = StringBuffer();
+  var startOfWord = true;
+  for (final ch in t.runes.map(String.fromCharCode)) {
+    out.write(startOfWord ? ch.toUpperCase() : ch);
+    startOfWord = ch == ' ' || ch == '-' || ch == "'" || ch == '’';
+  }
+  return out.toString();
+}
+
+/// Résultat du dialogue de création : le locataire + l'e-mail d'invitation
+/// est-il réellement parti ?
+typedef CreerLocataireResult = ({UsersClient user, bool emailSent});
+
+/// Message affiché après « Créer et inviter » : succès si l'e-mail est parti,
+/// sinon avertissement (le compte existe, mais personne n'a été prévenu).
+@visibleForTesting
+({String message, bool isWarning}) invitationFeedback({
+  required String email,
+  required bool emailSent,
+}) => emailSent
+    ? (message: 'Invitation envoyée à $email.', isWarning: false)
+    : (
+        message:
+            'Compte créé mais l\'e-mail n\'a pas pu être envoyé : utilisez '
+            '« Renvoyer » dans Locataires invités.',
+        isWarning: true,
+      );
+
+/// Date d'entrée annoncée dans l'e-mail d'invitation : début du bail s'il est
+/// déjà connu, sinon date de l'EDL d'entrée ; rien pour une sortie.
+@visibleForTesting
+DateTime? invitationDateEntree({
+  required String typeEdl,
+  required DateTime edlDate,
+  DateTime? dateDebutBail,
+}) => typeEdl == 'entree' ? (dateDebutBail ?? edlDate) : null;
+
+/// Snackbar PERSISTANT (croix, ~10 s) de fin de création : remplace les
+/// messages en file (un snackbar « Enregistré » encore affiché retardait le
+/// nôtre de 4 s) et reste lisible assez longtemps pour un avertissement.
+void _showInvitationSnack(
+  BuildContext context,
+  CreerLocataireResult r, {
+  bool clearQueue = true,
+}) {
+  final f = invitationFeedback(email: r.user.email, emailSent: r.emailSent);
+  final messenger = ScaffoldMessenger.of(context);
+  if (clearQueue) messenger.clearSnackBars();
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        f.message,
+        style: f.isWarning ? TextStyle(color: AppColors.onError) : null,
+      ),
+      backgroundColor: f.isWarning ? AppColors.error : null,
+      duration: Duration(seconds: f.isWarning ? 15 : 10),
+      showCloseIcon: true,
+      closeIconColor: f.isWarning ? AppColors.onError : null,
+    ),
+  );
+}
+
 class _CreerLocataireDialog extends StatefulWidget {
   final String proprietaireId;
-  const _CreerLocataireDialog({required this.proprietaireId});
+
+  /// Texte tapé dans la recherche (prérempli dans « Nom complet » s'il n'est
+  /// pas un e-mail — voir [prepareLocataireName]).
+  final String? initialName;
+
+  /// Contexte transmis à l'e-mail d'invitation (le logement concerné).
+  final String? immeubleNom;
+  final String? chambreNom;
+  final DateTime? dateEntree;
+
+  const _CreerLocataireDialog({
+    required this.proprietaireId,
+    this.initialName,
+    this.immeubleNom,
+    this.chambreNom,
+    this.dateEntree,
+  });
 
   @override
   State<_CreerLocataireDialog> createState() => _CreerLocataireDialogState();
@@ -5579,7 +6104,9 @@ class _CreerLocataireDialog extends StatefulWidget {
 
 class _CreerLocataireDialogState extends State<_CreerLocataireDialog> {
   final _formKey = GlobalKey<FormBuilderState>();
-  final _nameCtrl = TextEditingController();
+  late final _nameCtrl = TextEditingController(
+    text: prepareLocataireName(widget.initialName),
+  );
   final _emailCtrl = TextEditingController();
 
   bool _isSaving = false;
@@ -5616,7 +6143,9 @@ class _CreerLocataireDialogState extends State<_CreerLocataireDialog> {
     try {
       if (await EtatDesLieuxDatasource.emailExists(email)) {
         setState(() {
-          _emailError = 'Cet e-mail est déjà enregistré dans le système.';
+          _emailError =
+              'Cet e-mail est déjà enregistré. Recherchez ce locataire par son '
+              'e-mail complet dans le champ de recherche.';
           _isSaving = false;
         });
         return;
@@ -5630,23 +6159,27 @@ class _CreerLocataireDialogState extends State<_CreerLocataireDialog> {
         return;
       }
 
-      final userId = await EtatDesLieuxDatasource.inviteLocataire(
+      final invited = await EtatDesLieuxDatasource.inviteLocataireWithStatus(
         fullName: name,
         email: email,
         proprietaireId: widget.proprietaireId,
         phone: phone.isEmpty ? null : phone,
+        immeubleNom: widget.immeubleNom,
+        chambreNom: widget.chambreNom,
+        dateEntree: widget.dateEntree,
       );
 
       if (mounted) {
-        Navigator.of(context).pop(
-          UsersClient(
-            id: userId,
+        Navigator.of(context).pop<CreerLocataireResult>((
+          user: UsersClient(
+            id: invited.userId,
             createdAt: DateTime.now(),
             email: email,
             fullName: name,
             phone: phone.isEmpty ? null : phone,
           ),
-        );
+          emailSent: invited.emailSent,
+        ));
       }
     } catch (e) {
       final msg = e.toString();
@@ -5763,6 +6296,11 @@ class _RoomDiagram extends StatelessWidget {
   final void Function(String wallKey) onEditWall;
   // Lecture seule (locataire ou EDL finalisé) : les murs ne sont plus éditables.
   final bool readOnly;
+  // Lecture seule : aide sous le titre + message au toucher d'un mur + lien
+  // éventuel vers l'onglet « Réserves » (locataire). Null = textes par défaut.
+  final String? readOnlyHelp;
+  final String? readOnlyTapMessage;
+  final VoidCallback? onOpenReserves;
 
   const _RoomDiagram({
     required this.chambreName,
@@ -5772,7 +6310,25 @@ class _RoomDiagram extends StatelessWidget {
     this.entreeObservations = const [],
     required this.onEditWall,
     this.readOnly = false,
+    this.readOnlyHelp,
+    this.readOnlyTapMessage,
+    this.onOpenReserves,
   });
+
+  /// Toucher un mur en lecture seule ne doit jamais « ne rien faire » : on dit
+  /// pourquoi (snackbar).
+  void _tapReadOnly(BuildContext context) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          readOnlyTapMessage ??
+              "Lecture seule : l'état des lieux n'est plus modifiable ici.",
+        ),
+      ),
+    );
+  }
 
   int _obsCount(String key) =>
       observations.where((o) => o.wallKey == key).length;
@@ -5798,12 +6354,23 @@ class _RoomDiagram extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         Text(
           readOnly
-              ? 'Appuyez sur chaque mur pour consulter les observations.'
+              ? (readOnlyHelp ??
+                    'Lecture seule : les observations de chaque mur sont '
+                        'listées sous le plan.')
               : 'Appuyez sur chaque mur pour ajouter des observations et photos.',
           style: AppTypography.labelSm.copyWith(
             color: AppColors.onSurfaceVariant,
           ),
         ),
+        if (readOnly && onOpenReserves != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: onOpenReserves,
+              icon: const Icon(Icons.rate_review_outlined, size: 16),
+              label: const Text('Ouvrir « Réserves »'),
+            ),
+          ),
         const SizedBox(height: AppSpacing.lg),
         Center(
           child: SizedBox(
@@ -5821,7 +6388,8 @@ class _RoomDiagram extends StatelessWidget {
                     label: 'Mur du fond',
                     icon: Icons.crop_square,
                     obsCount: _obsCount('fond'),
-                    onTap: () => readOnly ? null : onEditWall('fond'),
+                    onTap: () =>
+                        readOnly ? _tapReadOnly(context) : onEditWall('fond'),
                   ),
                 ),
                 // Mur gauche
@@ -5834,7 +6402,8 @@ class _RoomDiagram extends StatelessWidget {
                     label: 'Mur gauche',
                     icon: Icons.crop_square,
                     obsCount: _obsCount('gauche'),
-                    onTap: () => readOnly ? null : onEditWall('gauche'),
+                    onTap: () =>
+                        readOnly ? _tapReadOnly(context) : onEditWall('gauche'),
                     vertical: true,
                   ),
                 ),
@@ -5897,8 +6466,9 @@ class _RoomDiagram extends StatelessWidget {
                                 label: 'Plafond',
                                 icon: Icons.expand_less,
                                 obsCount: _obsCount('plafond'),
-                                onTap: () =>
-                                    readOnly ? null : onEditWall('plafond'),
+                                onTap: () => readOnly
+                                    ? _tapReadOnly(context)
+                                    : onEditWall('plafond'),
                                 alignTop: true,
                               ),
                             ),
@@ -5907,8 +6477,9 @@ class _RoomDiagram extends StatelessWidget {
                                 label: 'Sol',
                                 icon: Icons.expand_more,
                                 obsCount: _obsCount('sol'),
-                                onTap: () =>
-                                    readOnly ? null : onEditWall('sol'),
+                                onTap: () => readOnly
+                                    ? _tapReadOnly(context)
+                                    : onEditWall('sol'),
                                 alignTop: false,
                               ),
                             ),
@@ -5928,7 +6499,8 @@ class _RoomDiagram extends StatelessWidget {
                     label: 'Mur droit',
                     icon: Icons.crop_square,
                     obsCount: _obsCount('droit'),
-                    onTap: () => readOnly ? null : onEditWall('droit'),
+                    onTap: () =>
+                        readOnly ? _tapReadOnly(context) : onEditWall('droit'),
                     vertical: true,
                   ),
                 ),
@@ -5942,7 +6514,8 @@ class _RoomDiagram extends StatelessWidget {
                     label: "Mur d'entrée\n+ Porte",
                     icon: Icons.door_front_door_outlined,
                     obsCount: _obsCount('porte'),
-                    onTap: () => readOnly ? null : onEditWall('porte'),
+                    onTap: () =>
+                        readOnly ? _tapReadOnly(context) : onEditWall('porte'),
                     isDoor: true,
                   ),
                 ),
@@ -5979,11 +6552,7 @@ class _EntreeContrepoint extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.login,
-                size: 16,
-                color: AppColors.onSurfaceVariant,
-              ),
+              Icon(Icons.login, size: 16, color: AppColors.onSurfaceVariant),
               const SizedBox(width: AppSpacing.xs),
               Text(
                 "Contrepoint — état d'entrée",
@@ -6307,7 +6876,7 @@ class _ObservationsList extends StatelessWidget {
         // empilhado no mobile (< 600px).
         LayoutBuilder(
           builder: (context, constraints) {
-            if (constraints.maxWidth < 600) {
+            if (constraints.maxWidth < AppBreakpoints.compact) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: blocks,
@@ -6651,9 +7220,9 @@ class _GeneralObsDialogState extends State<_GeneralObsDialog> {
   }
 }
 
-/// Dialog d'ajout d'une **addition** (post-finalisation) : choix du comodo
-/// (la chambre ou une pièce commune) + observation + photo. La date/heure est
-/// enregistrée automatiquement (created_at).
+/// Dialog d'ajout d'une **réserve** (« addition » en base, post-finalisation) :
+/// choix de la pièce ou chambre + du mur (`wall_key`) + observation + photo.
+/// La date/heure est enregistrée automatiquement (created_at).
 class _AdditionDialog extends StatefulWidget {
   final List<({String label, int? pieceId, int? chambreId})> comodos;
   final int edlId;
@@ -6667,6 +7236,7 @@ class _AdditionDialogState extends State<_AdditionDialog> {
   late final TextEditingController _descCtrl;
   List<String> _photos = [];
   int _comodoIndex = 0;
+  int _wallIndex = kReserveWalls.length - 1; // « Général » par défaut
 
   @override
   void initState() {
@@ -6683,7 +7253,7 @@ class _AdditionDialogState extends State<_AdditionDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Ajouter un avenant'),
+      title: const Text('Ajouter une réserve'),
       content: SizedBox(
         width: 480,
         child: SingleChildScrollView(
@@ -6692,7 +7262,7 @@ class _AdditionDialogState extends State<_AdditionDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'OÙ (comodo)',
+                'OÙ (PIÈCE OU CHAMBRE)',
                 style: AppTypography.labelSm.copyWith(
                   color: AppColors.onSurfaceVariant,
                   letterSpacing: 1.2,
@@ -6712,12 +7282,34 @@ class _AdditionDialogState extends State<_AdditionDialog> {
                 onChanged: (v) => setState(() => _comodoIndex = v ?? 0),
               ),
               const SizedBox(height: AppSpacing.md),
+              Text(
+                'MUR / ÉLÉMENT',
+                style: AppTypography.labelSm.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              DropdownButtonFormField<int>(
+                initialValue: _wallIndex,
+                decoration: const InputDecoration(isDense: true),
+                items: [
+                  for (var i = 0; i < kReserveWalls.length; i++)
+                    DropdownMenuItem(
+                      value: i,
+                      child: Text(kReserveWalls[i].label),
+                    ),
+                ],
+                onChanged: (v) =>
+                    setState(() => _wallIndex = v ?? kReserveWalls.length - 1),
+              ),
+              const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: _descCtrl,
                 maxLines: 4,
                 decoration: const InputDecoration(
                   labelText: 'Observation',
-                  hintText: 'Décrivez l\'élément non vérifié…',
+                  hintText: 'Décrivez ce que vous avez constaté…',
                   alignLabelWithHint: true,
                 ),
               ),
@@ -6756,6 +7348,7 @@ class _AdditionDialogState extends State<_AdditionDialog> {
               photos: _photos,
               pieceId: c.pieceId,
               chambreId: c.chambreId,
+              wallKey: kReserveWalls[_wallIndex].key,
             ));
           },
           child: const Text('Enregistrer'),
@@ -6868,12 +7461,56 @@ class EdlCollectifNonMeubleePage extends StatefulWidget {
 class _EdlCollectifNonMeubleePageState
     extends State<EdlCollectifNonMeubleePage> {
   int? _edlId;
-  DateTime _date = DateTime.now();
+  DateTime _date = defaultEdlDate();
   DateTime? _dateFinalisation;
   bool _isSaving = false;
   bool _isFinalising = false;
   SituationEdl _situation = SituationEdl.enCours;
   bool _locataireAccepte = false;
+
+  // Modification réelle (date, observation, ligne, locataire) depuis
+  // l'ouverture ou le dernier enregistrement. Pilote la question « enregistrer
+  // avant de quitter ? » ([shouldConfirmClose]). N'est mis à vrai QUE par une
+  // action de l'utilisateur — jamais par un chargement.
+  bool _dirty = false;
+
+  // Contenu réellement saisi (≠ simple choix du locataire) et « Enregistrer »
+  // explicite : pilotent la suppression du brouillon par « Quitter sans
+  // sauvegarder » ([shouldDeleteOnDiscard]).
+  bool _contentEdited = false;
+  bool _explicitSave = false;
+  void _markDirty({bool content = true}) {
+    _dirty = true;
+    if (content) _contentEdited = true;
+  }
+
+  // Dernier état serveur connu de l'EDL (rechargé après finalisation,
+  // acceptation du locataire et signature du bail). `widget.existingEdl` est
+  // figé à l'ouverture : les dates / signatures y seraient périmées.
+  EtatDesLieuxModel? _fresh;
+  EtatDesLieuxModel? get _edlModel => _fresh ?? widget.existingEdl;
+
+  /// Applique un EDL fraîchement relu : situation, acceptation, dates et
+  /// signatures du bail → bandeau, carte DATES et boutons se mettent à jour.
+  void _applyFresh(EtatDesLieuxModel e) {
+    _fresh = e;
+    if (e.situation == SituationEdl.finalise) _situation = e.situation;
+    _locataireAccepte = e.locataireAccepte;
+    _dateFinalisation = e.dateFinalisation;
+    _bailSignedProprio = e.bailSignedBy('proprietaire');
+    _bailSignedLocataire = e.bailSignedBy('locataire');
+    _bailSignedAt = e.bailSignedAt;
+    _avenantWindowSel = e.avenantWindowDays ?? _avenantWindowSel;
+  }
+
+  Future<void> _reloadFresh() async {
+    final id = _edlId;
+    if (id == null) return;
+    try {
+      final e = await EtatDesLieuxDatasource.findById(id);
+      if (e != null && mounted) setState(() => _applyFresh(e));
+    } catch (_) {}
+  }
 
   // Signature du BAIL (document distinct de l'EDL). État réactif local.
   bool _bailSignedProprio = false;
@@ -6912,6 +7549,70 @@ class _EdlCollectifNonMeubleePageState
   // Fallback local (locataireId → e-mail) caso le join Users_Client soit
   // bloqué par la RLS au moment du rechargement des preneurs.
   final Map<String, String> _emailByLocataire = {};
+
+  // Dernier texte tapé dans la recherche de locataire (le champ partagé
+  // n'expose pas son contrôleur) : sert à préremplir « Nom complet ».
+  String _lastLocataireQuery = '';
+
+  // ── F3 : pré-remplissage (adresse du profil, indicateur de dossier) ───────
+  final Set<String> _prefilledAdresseIds = {};
+  int? _dossierShared;
+
+  /// Reprend l'adresse du profil (si lisible) sur le preneur qui vient d'être
+  /// ajouté et lit l'indicateur de dossier. Best-effort, jamais bloquant.
+  Future<void> _applyPrefill(String locataireId, int edlId) async {
+    final matches = _preneurs.where((x) => x.locataireId == locataireId);
+    if (matches.isEmpty) return;
+    final out = await EdlPrefillDatasource.applyAddress(
+      edlId: edlId,
+      preneur: matches.first,
+    );
+    final n = await EdlPrefillDatasource.sharedDocsCount(
+      locataireId: locataireId,
+      immeubleId: widget.immeuble.id,
+      chambreId: null,
+    );
+    if (out.filled != null) {
+      _prefilledAdresseIds.add(locataireId);
+      await _loadPreneurs();
+    }
+    if (mounted) setState(() => _dossierShared = n);
+  }
+
+  Future<void> _editPreneurAdresseField(PrefilledField f) async {
+    final p = _preneurs.where((x) => x.id == f.preneurId);
+    if (p.isEmpty) return;
+    if (await editPreneurAdresse(context, p.first)) {
+      _markDirty();
+      _prefilledAdresseIds.remove(p.first.locataireId);
+      await _loadPreneurs();
+    }
+  }
+
+  Widget _prefillBanner(String? locataireId) {
+    if (_isLocataire || _preneurs.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: EdlPrefillBanner(
+        fields: preneurFields(_preneurs, prefilledIds: _prefilledAdresseIds),
+        dossierLabel: _dossierShared == null
+            ? null
+            : dossierIndicator(_dossierShared!),
+        onDossier: locataireId == null
+            ? null
+            : () => showDossierLocataireDialog(
+                context,
+                locataireId: locataireId,
+                locataireNom: _preneurs.first.nom,
+              ),
+        onEdit: _readOnly ? null : _editPreneurAdresseField,
+      ),
+    );
+  }
+  Future<List<UsersClient>> _searchLocataires(String q) {
+    _lastLocataireQuery = q;
+    return EtatDesLieuxDatasource.searchLocataires(q);
+  }
 
   @override
   void initState() {
@@ -6980,17 +7681,79 @@ class _EdlCollectifNonMeubleePageState
         ordre: nextOrdre,
       ),
     );
+    _markDirty();
     await _loadSections();
   }
 
   Future<void> _saveLigne(EdlLigne ligne) async {
     if (ligne.id == null) return;
+    if (_ligneDiffers(_sections, ligne)) _markDirty();
     await EdlDetailsDatasource.updateLigne(ligne.id!, ligne);
+    // Garde l'état en mémoire à jour (compteur « sans état », récapitulatif).
+    if (mounted) {
+      setState(() => _sections = withLigneRemplacee(_sections, ligne));
+    }
   }
 
   Future<void> _deleteLigne(int id) async {
     await EdlDetailsDatasource.deleteLigne(id);
+    _markDirty();
     await _loadSections();
+  }
+
+  /// « Tout en bon état » : une requête groupée côté serveur, puis rechargement.
+  Future<void> _markAllBon(EdlSection s) async {
+    if (s.id == null) return;
+    try {
+      final n = await EdlDetailsDatasource.setBonEtatPourLignesSansEtat(s.id!);
+      if (n > 0) _markDirty();
+      await _loadSections();
+      _snack(
+        n == 0
+            ? 'Aucune ligne modifiée.'
+            : n == 1
+            ? '1 ligne mise en bon état.'
+            : '$n lignes mises en bon état.',
+      );
+    } catch (e) {
+      _snack('Erreur : $e');
+    }
+  }
+
+  /// Lignes sans état d'usure, par pièce/chambre (vide si non meublée).
+  List<EdlEtatManquant> get _etatsManquants =>
+      lignesSansEtatParSection(_sections);
+
+  /// Dépôt de garantie (en mois) : immeuble → défaut légal. UNE seule règle,
+  /// partagée par le récapitulatif de finalisation et la vue locataire.
+  double get _depotMois =>
+      widget.immeuble.depotGarantieMois ?? (widget.meublee ? 2 : 1);
+
+  /// Récapitulatif du bail pour le locataire (lecture seule) — construit avec
+  /// le MÊME helper que le récapitulatif de finalisation du propriétaire.
+  EdlFinalisationResume _conditionsBailResume() {
+    final edl = _edlModel;
+    final uid = AuthService.currentUser?.id;
+    return buildEdlFinalisationResume(
+      individuel: false,
+      entree: true,
+      locataires: [for (final p in _preneurs) p.nom ?? p.email ?? 'Locataire'],
+      immeuble: widget.immeuble.name,
+      loyer: widget.immeuble.prixLoyer,
+      depotMois: _depotMois,
+      dateDebut: edl?.dateDebutBail,
+      dateFin: edl?.dateFinBail,
+      dureeMois: edl?.dureeBailMois,
+      cautionMode: edlCautionLabel(_cautionMode?.label, _cautionDetails),
+      avenantWindowDays: _avenantWindowSel,
+      avecGarant: _bailAvecGarant,
+      // La RLS ne laisse lire au locataire que SES garants.
+      garantNoms: [
+        for (final g in _linkedGarants)
+          if (g.locataireId == uid) g.displayName,
+      ],
+      beneficiaire: edlBeneficiaire(edl?.bailleurNom, edl?.proprietaireNom),
+    );
   }
 
   @override
@@ -7009,6 +7772,10 @@ class _EdlCollectifNonMeubleePageState
   bool get _readOnly =>
       !widget.superAdmin &&
       (_isLocataire || _situation == SituationEdl.finalise);
+
+  /// Fiche verrouillée pour le propriétaire (finalisée, hors super admin) :
+  /// « Enregistrer » est grisé et « Fermer » ne pose plus de question.
+  bool get _locked => !widget.superAdmin && _situation == SituationEdl.finalise;
 
   /// Contenu structurel (pièces/chambres, murs, observations) figé une fois
   /// le collectif finalisé — pour les DEUX parties, seul le super admin y
@@ -7147,7 +7914,11 @@ class _EdlCollectifNonMeubleePageState
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (picked != null && mounted) setState(() => _date = picked);
+    if (picked != null && mounted) {
+      final changed = !isSameEdlDay(picked, _date);
+      setState(() => _date = picked);
+      if (changed) _markDirty();
+    }
   }
 
   Future<bool> _saveEdl() async {
@@ -7173,6 +7944,26 @@ class _EdlCollectifNonMeubleePageState
         final created = await EtatDesLieuxDatasource.create(model);
         if (!mounted) return false;
         setState(() => _edlId = created.id);
+        // F4 : dernier état connu de chaque pièce/chambre (entrée seulement),
+        // avant l'auto-seed qui ne comble que les pièces restées sans section.
+        if (widget.typeEdl == 'entree') {
+          await EdlHistoriqueDatasource.apply(
+            targetEdlId: created.id,
+            immeubleId: widget.immeuble.id,
+            seedSection: widget.meublee,
+            targets: [
+              for (final p in _pieces)
+                HistoriqueTarget(HistoriqueKind.piece, p.id, p.nom),
+              for (final c in _chambres)
+                HistoriqueTarget(
+                  HistoriqueKind.chambre,
+                  c.id,
+                  c.roomName,
+                  plainChambreSection: true,
+                ),
+            ],
+          );
+        }
         // Meublée : importe l'inventaire des pièces communes (sections/lignes).
         if (widget.meublee) await _autoSeedInventaire();
       } else {
@@ -7181,6 +7972,7 @@ class _EdlCollectifNonMeubleePageState
           'situation': situation.raw,
         });
       }
+      _dirty = false; // la date (seul champ propre à l'EDL) est enregistrée
       return true;
     } catch (e) {
       _snack('Erreur : $e');
@@ -7197,12 +7989,18 @@ class _EdlCollectifNonMeubleePageState
     if (id == null) return;
     try {
       final existing = await EdlDetailsDatasource.listSections(id);
-      if (existing.isNotEmpty) return;
       final items = await InventaireDatasource.listByImmeuble(
         widget.immeuble.id,
       );
       for (var pi = 0; pi < _pieces.length; pi++) {
         final p = _pieces[pi];
+        // Par pièce (et non « EDL vide ») : une pièce déjà rechargée depuis
+        // l'historique (F4) n'est pas re-semée.
+        if (existing.any(
+          (s) => s.nom.trim().toUpperCase() == p.nom.trim().toUpperCase(),
+        )) {
+          continue;
+        }
         final lignes = items
             .where((it) => it.pieceId == p.id)
             .toList()
@@ -7232,6 +8030,7 @@ class _EdlCollectifNonMeubleePageState
   Future<void> _onSavePressed() async {
     final ok = await _saveEdl();
     if (ok) {
+      _explicitSave = true;
       if (widget.meublee) await _loadSections();
       _snack('Enregistré.');
     }
@@ -7243,16 +8042,58 @@ class _EdlCollectifNonMeubleePageState
       widget.onClose(_saved);
       return;
     }
+    // Fiche verrouillée ou aucune modification : on ferme directement.
+    if (!shouldConfirmClose(finalise: _locked, dirty: _dirty)) {
+      widget.onClose(_saved);
+      return;
+    }
+    // EDL créé PENDANT cette session (nouvel EDL) et jamais enregistré : le
+    // créer en base était un détail d'implémentation — « Quitter sans
+    // sauvegarder » doit le défaire (ou dire qu'il reste, s'il a du contenu).
+    final createdNow = widget.existingEdl == null && _edlId != null;
+    final willDelete =
+        createdNow &&
+        shouldDeleteOnDiscard(
+          createdThisSession: true,
+          explicitlySaved: _explicitSave,
+          finalise: _situation == SituationEdl.finalise,
+          hasContent:
+              _contentEdited ||
+              _observations.isNotEmpty ||
+              _avenantWindowSel != null ||
+              _bailAvecGarant != null ||
+              _cautionMode != null,
+        );
+    final keepsDraft = createdNow && !_explicitSave && !willDelete;
     final choice = await showUnsavedChangesDialog(
       context,
-      message: 'Voulez-vous enregistrer les modifications avant de quitter ?',
+      message: willDelete
+          ? kEdlDraftDiscardMessage
+          : keepsDraft
+          ? kEdlDraftKeptMessage
+          : 'Voulez-vous enregistrer les modifications avant de quitter ?',
+      discardLabel: keepsDraft
+          ? kEdlDraftKeptLabel
+          : 'Quitter sans sauvegarder',
     );
     if (!mounted) return;
     switch (choice) {
       case UnsavedChoice.cancel:
         return;
       case UnsavedChoice.discard:
-        widget.onClose(_saved);
+        if (willDelete) {
+          try {
+            await EtatDesLieuxDatasource.delete(_edlId!);
+          } catch (e) {
+            // On reste sur la fiche : fermer en laissant l'EDL ferait mentir
+            // le libellé « sans sauvegarder ».
+            _snack('Suppression impossible : $e');
+            return;
+          }
+          if (mounted) widget.onClose(true);
+        } else {
+          widget.onClose(_saved);
+        }
       case UnsavedChoice.save:
         final ok = await _saveEdl();
         if (ok && mounted) widget.onClose(true);
@@ -7278,7 +8119,9 @@ class _EdlCollectifNonMeubleePageState
           ordre: _preneurs.length,
         ),
       );
+      _markDirty(content: false);
       await _loadPreneurs();
+      await _applyPrefill(user.id, _edlId!);
     } catch (e) {
       _snack('Erreur : $e');
     }
@@ -7287,6 +8130,7 @@ class _EdlCollectifNonMeubleePageState
   Future<void> _deletePreneur(int id) async {
     try {
       await EdlDetailsDatasource.deletePreneur(id);
+      _markDirty(content: false);
       await _loadPreneurs();
     } catch (e) {
       _snack('Erreur : $e');
@@ -7298,13 +8142,27 @@ class _EdlCollectifNonMeubleePageState
   /// d'activation ; le locataire est ensuite ajouté comme preneur de l'EDL.
   Future<void> _openCreerLocataireDialog() async {
     final uid = AuthService.currentUser?.id ?? '';
-    final created = await showDialog<UsersClient>(
+    final created = await showDialog<CreerLocataireResult>(
       context: context,
-      builder: (_) => _CreerLocataireDialog(proprietaireId: uid),
+      builder: (_) => _CreerLocataireDialog(
+        proprietaireId: uid,
+        initialName: _lastLocataireQuery,
+        immeubleNom: widget.immeuble.name,
+        dateEntree: invitationDateEntree(
+          typeEdl: widget.typeEdl,
+          edlDate: _date,
+          dateDebutBail: _edlModel?.dateDebutBail,
+        ),
+      ),
     );
+    _lastLocataireQuery = '';
     if (created == null || !mounted) return;
-    await _addPreneur(created);
-    _snack('Locataire enregistré — un e-mail d\'activation a été envoyé.');
+    await _addPreneur(created.user);
+    if (!mounted) return;
+    // Le locataire a-t-il bien été ajouté ? Sinon un « Erreur : … » est déjà
+    // à l'écran : on le laisse passer avant notre message (file d'attente).
+    final added = _preneurs.any((p) => p.locataireId == created.user.id);
+    _showInvitationSnack(context, created, clearQueue: added);
   }
 
   Future<void> _openWall(
@@ -7342,6 +8200,7 @@ class _EdlCollectifNonMeubleePageState
       } else {
         await ObservationsEdlDatasource.insertWall(obs);
       }
+      _markDirty();
       await _loadObservations();
     } catch (e) {
       _snack('Erreur : $e');
@@ -7378,6 +8237,7 @@ class _EdlCollectifNonMeubleePageState
       } else {
         await ObservationsEdlDatasource.insertGeneral(obs);
       }
+      _markDirty();
       await _loadObservations();
     } catch (e) {
       _snack('Erreur : $e');
@@ -7387,6 +8247,7 @@ class _EdlCollectifNonMeubleePageState
   Future<void> _deleteObservation(int id) async {
     try {
       await ObservationsEdlDatasource.deleteById(id);
+      _markDirty();
       await _loadObservations();
     } catch (e) {
       _snack('Erreur : $e');
@@ -7399,6 +8260,10 @@ class _EdlCollectifNonMeubleePageState
     if (_edlId == null) {
       final ok = await _saveEdl();
       if (!ok || !mounted) return;
+    }
+    if (_preneurs.isEmpty) {
+      _snack("Ajoutez d'abord au moins un locataire à cet état des lieux.");
+      return;
     }
     // Verrou : champs obligatoires du bail (avenant + caution) avant finalisation.
     if (widget.typeEdl == 'entree') {
@@ -7416,40 +8281,58 @@ class _EdlCollectifNonMeubleePageState
         return;
       }
     }
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text("Finaliser l'état des lieux"),
-        content: const Text(
-          "Cette action finalisera l'état des lieux. La date de finalisation "
-          "sera enregistrée uniquement lorsque le locataire l'aura accepté. "
-          "Voulez-vous continuer ?",
-        ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(context, false),
-            style: AppTheme.cancelButtonStyle,
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Finaliser'),
-          ),
-        ],
-      ),
-    );
-    if (confirm != true || !mounted) return;
+    // (La confirmation se fait dans le récapitulatif « Finaliser et signer »,
+    // après le choix des dates — plus de double confirmation.)
 
     // Demander les dates du bail avant de finaliser (bail location = commune)
     final bailResult = await showDialog<_BailDialogResult>(
       context: context,
-      builder: (_) => const _FinaliserBailDialog(),
+      builder: (_) => _FinaliserBailDialog(
+        edlDate: _date,
+        typeEdl: widget.typeEdl,
+        immeubleDureeMois: widget.immeuble.dureeBailMois,
+        existingDebut: widget.existingEdl?.dateDebutBail,
+        existingDuree: widget.existingEdl?.dureeBailMois,
+      ),
     );
     if (bailResult == null || !mounted) return;
 
-    // Le propriétaire signe l'EDL avant de finaliser.
-    final sig = await showSignatureDialog(context);
-    if (sig == null || !mounted) return;
+    // Récapitulatif obligatoire (verrouillage + notification) puis signature :
+    // la signature enregistrée est réutilisée sans pad (cf. flux du bail).
+    final notifies = [
+      for (final p in _preneurs)
+        if (p.locataireId != null) p.nom ?? p.email ?? 'Locataire',
+    ];
+    // Relit l'inventaire avant de compter les lignes sans état : l'alerte doit
+    // refléter exactement ce qui sera signé (sans inventaire si non meublée).
+    if (widget.meublee) await _loadSections();
+    // Comptes invités pas encore activés : précisé dans le récapitulatif.
+    final nonActives = await _edlPreneursNonActives(_preneurs);
+    if (!mounted) return;
+    final avert = edlEtatsManquantsAvertissement(_etatsManquants);
+    final sigRef = await runProprietaireFinalisationFlow(
+      context,
+      resume: buildEdlFinalisationResume(
+        individuel: false,
+        nonActives: nonActives,
+        avertissements: [?avert],
+        entree: widget.typeEdl == 'entree',
+        locataires: [
+          for (final p in _preneurs) p.nom ?? p.email ?? 'Locataire',
+        ],
+        notifies: notifies,
+        immeuble: widget.immeuble.name,
+        loyer: widget.immeuble.prixLoyer,
+        depotMois: _depotMois,
+        dateDebut: bailResult.dateDebut,
+        dateFin: bailResult.dateFin,
+        dureeMois: bailResult.dureeMois,
+        cautionMode: _cautionMode?.label,
+        avenantWindowDays: _avenantWindowSel,
+        avecGarant: _bailAvecGarant,
+      ),
+    );
+    if (sigRef == null || !mounted) return;
 
     setState(() => _isFinalising = true);
     try {
@@ -7458,10 +8341,19 @@ class _EdlCollectifNonMeubleePageState
         dateDebutBail: bailResult.dateDebut,
         dateFinBail: bailResult.dateFin,
         dureeBailMois: bailResult.dureeMois,
-        proprietaireSignatureUrl: sig.url,
+        proprietaireSignatureUrl: sigRef,
       );
       if (mounted) setState(() => _situation = SituationEdl.finalise);
-      _snack('État des lieux finalisé.');
+      await _reloadFresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(edlFinalisationConfirmation(notifies)),
+            duration: const Duration(seconds: 12),
+            showCloseIcon: true,
+          ),
+        );
+      }
       // Sortie : proposer un décompte de vétusté si dégradations.
       if (widget.typeEdl == 'sortie' && _edlId != null && mounted) {
         await proposerVetusteSiDegradation(context, _edlId!);
@@ -7476,8 +8368,13 @@ class _EdlCollectifNonMeubleePageState
   /// Accepter et signer (locataire) : grave `locataire_accepte` + date.
   Future<void> _accepter() async {
     if (_edlId == null) return;
+    // Avertissement non bloquant : lignes sans état d'usure (« — » au PDF).
+    if (!await showConfirmSignerAvecEtatsManquants(context, _etatsManquants)) {
+      return;
+    }
+    if (!mounted) return;
     // Le locataire vérifie/crée sa signature, voit le PDF, puis signe.
-    final edlModel = widget.existingEdl;
+    final edlModel = _edlModel;
     String? sigUrl;
     if (edlModel != null) {
       sigUrl = await runLocataireSignatureFlow(context, edlModel);
@@ -7499,6 +8396,9 @@ class _EdlCollectifNonMeubleePageState
       // Vérifie que la signature est bien enregistrée sur l'EDL.
       final ok = await EtatDesLieuxDatasource.isLocataireSigned(_edlId!);
       if (mounted) setState(() => _locataireAccepte = true);
+      // Relit l'EDL : « Date signature de l'EDL », « Date limite d'avenant »,
+      // bandeau et boutons (Signer bail…) dépendent de l'état serveur.
+      await _reloadFresh();
       _snack(
         ok
             ? 'État des lieux accepté et signé ✓'
@@ -7526,18 +8426,21 @@ class _EdlCollectifNonMeubleePageState
   /// parties. Réutilise la signature du profil (aperçu + apposition bail_).
   /// Une fois signé des deux côtés → échéances générées (à recevoir / à payer).
   Future<void> _signerBail() async {
-    if (widget.existingEdl == null || _edlId == null) return;
+    if (_edlModel == null || _edlId == null) return;
     setState(() => _isSigningBail = true);
     try {
       final signed = await runSignerBailFlow(
         context,
         edlId: _edlId!,
-        fallback: widget.existingEdl!,
+        fallback: _edlModel!,
         role: _myRole,
       );
       if (signed == null || !mounted) return;
       if (signed.bailSignedBy(_myRole)) {
+        // `signed` est l'EDL relu par le flux : on l'applique en entier (dates,
+        // signatures des deux parties) plutôt que de ne cocher qu'un drapeau.
         setState(() {
+          _applyFresh(signed);
           if (_isLocataire) {
             _bailSignedLocataire = true;
           } else {
@@ -7564,7 +8467,7 @@ class _EdlCollectifNonMeubleePageState
   /// Bouton « Document » avec choix EDL / Bail (popover). Le bail n'est proposé
   /// qu'une fois l'EDL signé des deux parties.
   Widget _documentButton() {
-    final edl = widget.existingEdl;
+    final edl = _edlModel;
     final canBail =
         edl != null && widget.typeEdl == 'entree' && _edlFullySigned;
     return DocumentChoiceButton(
@@ -7655,11 +8558,25 @@ class _EdlCollectifNonMeubleePageState
       if (showSignEdl)
         PermissionGate(
           permission: signPerm,
-          child: FilledButton.icon(
-            onPressed: _isFinalising ? null : signEdlAction,
-            style: AppTheme.saveButtonStyle,
-            icon: _isFinalising ? spinner() : const Icon(Icons.draw_outlined),
-            label: const Text('Signer EDL'),
+          child: Tooltip(
+            // Propriétaire : finaliser exige au moins un locataire.
+            message: (!_isLocataire && _preneurs.isEmpty)
+                ? "Choisissez d'abord le locataire de cet état des lieux."
+                : '',
+            child: FilledButton.icon(
+              onPressed: (_isFinalising || (!_isLocataire && _preneurs.isEmpty))
+                  ? null
+                  : signEdlAction,
+              style: AppTheme.saveButtonStyle,
+              icon: _isFinalising ? spinner() : const Icon(Icons.draw_outlined),
+              // Propriétaire : l'action FINALISE (verrouille + notifie).
+              // Locataire : « Accepter et signer l'EDL » (libellé unifié).
+              label: Text(
+                _isLocataire
+                    ? "Accepter et signer l'EDL"
+                    : 'Finaliser et signer',
+              ),
+            ),
           ),
         ),
       if (showSignBail)
@@ -7690,6 +8607,14 @@ class _EdlCollectifNonMeubleePageState
         extraActions: actions,
       );
     }
+    // Fiche verrouillée (finalisée) : « Enregistrer » grisé + infobulle.
+    if (_locked) {
+      return _lockedHeaderActions(
+        onClose: _handleClose,
+        isSaving: _isSaving,
+        extraActions: actions,
+      );
+    }
     return FormHeaderActions(
       onSave: _onSavePressed,
       onClose: _handleClose,
@@ -7712,7 +8637,7 @@ class _EdlCollectifNonMeubleePageState
           leading: _headerLeading(),
           // Plus de bouton X : la fermeture se fait via le bouton « Fermer »
           // dans les actions (à côté de « Finaliser »).
-          trailing: _headerAction(),
+          trailing: _edlHeaderTrailing(_headerAction()),
         ),
         Expanded(
           child: SingleChildScrollView(
@@ -7722,6 +8647,12 @@ class _EdlCollectifNonMeubleePageState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (_saved) _statusBanner(),
+                // Locataire, avant « Accepter et signer » : pièces non
+                // renseignées par le propriétaire (non bloquant).
+                if (_isLocataire &&
+                    _situation == SituationEdl.finalise &&
+                    !_locataireAccepte)
+                  EdlEtatsManquantsBanner(manquants: _etatsManquants),
                 _buildTopRow(),
                 const SizedBox(height: AppSpacing.md),
                 _buildLocatairesSection(),
@@ -7847,6 +8778,16 @@ class _EdlCollectifNonMeubleePageState
 
   Future<void> _unlinkGarantLoc(int garantId) async {
     if (_edlId == null) return;
+    final nom = _linkedGarants
+        .where((g) => g.id == garantId)
+        .map((g) => g.displayName)
+        .firstOrNull;
+    final ok = await showConfirmUnlinkGarant(
+      context,
+      garantNom: nom ?? 'ce garant',
+      avecGarant: _bailAvecGarant == true,
+    );
+    if (!ok || !mounted) return;
     try {
       await EtatDesLieuxDatasource.unlinkGarant(_edlId!, garantId);
       await _loadGarantsLoc();
@@ -7882,25 +8823,48 @@ class _EdlCollectifNonMeubleePageState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Configuration du bail', style: AppTypography.titleLg),
+        Text(
+          _isLocataire ? 'Bail' : 'Configuration du bail',
+          style: AppTypography.titleLg,
+        ),
         const SizedBox(height: AppSpacing.sm),
         _EcheanceDiagBanner(reason: _echeanceDiag),
-        _edlAvenantWindowCard(
-          context,
-          selected: _avenantWindowSel,
-          canEdit: !_readOnly,
-          onSelect: _setAvenantLoc,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _edlCautionCard(
-          context,
-          mode: _cautionMode,
-          details: _cautionDetails,
-          readOnly: _readOnly,
-          onChanged: _setCautionLoc,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _garantChoiceSectionLoc(),
+        if (_isLocataire) ...[
+          // Locataire : récapitulatif en lecture seule (aucun contrôle de
+          // configuration du propriétaire) + SON garant.
+          _edlConditionsBailCard(_conditionsBailResume()),
+          if (_bailAvecGarant == true) ...[
+            const SizedBox(height: AppSpacing.md),
+            _garantChoiceSectionLoc(),
+          ],
+        ] else ...[
+          if (widget.typeEdl == 'entree') ...[
+            _edlConditionsFinancieresCard(
+              _conditionsBailResume(),
+              dureeMois:
+                  _edlModel?.dureeBailMois ?? widget.immeuble.dureeBailMois,
+              finalise: _situation == SituationEdl.finalise,
+              individuel: false,
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          _edlAvenantWindowCard(
+            context,
+            selected: _avenantWindowSel,
+            canEdit: !_readOnly,
+            onSelect: _setAvenantLoc,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _edlCautionCard(
+            context,
+            mode: _cautionMode,
+            details: _cautionDetails,
+            readOnly: _readOnly,
+            onChanged: _setCautionLoc,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _garantChoiceSectionLoc(),
+        ],
       ],
     );
   }
@@ -7937,19 +8901,25 @@ class _EdlCollectifNonMeubleePageState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _edlReqHeader(context, 'Bail avec garant ?', garantDone),
-            const SizedBox(height: AppSpacing.sm),
-            _edlAvecSansGarantChips(
-              value: _bailAvecGarant,
-              canChoose: canChoose,
-              onSelect: _setAvecGarantLoc,
-            ),
+            // Le choix avec/sans appartient au propriétaire : le locataire le
+            // lit dans « Conditions du bail » et ne voit que le(s) garant(s).
+            if (!_isLocataire) ...[
+              _edlReqHeader(context, 'Bail avec garant ?', garantDone),
+              const SizedBox(height: AppSpacing.sm),
+              _edlAvecSansGarantChips(
+                value: _bailAvecGarant,
+                canChoose: canChoose,
+                onSelect: _setAvecGarantLoc,
+              ),
+            ],
             if (_bailAvecGarant == true) ...[
-              const SizedBox(height: AppSpacing.md),
-              const Divider(height: 1),
+              if (!_isLocataire) ...[
+                const SizedBox(height: AppSpacing.md),
+                const Divider(height: 1),
+              ],
               const SizedBox(height: AppSpacing.md),
               Text(
-                'Garant(s) par locataire',
+                _isLocataire ? 'Garant du bail' : 'Garant(s) par locataire',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: AppSpacing.xs),
@@ -8008,11 +8978,7 @@ class _EdlCollectifNonMeubleePageState
                 ),
               ),
               if (linked.isNotEmpty)
-                Icon(
-                  Icons.check_circle,
-                  color: AppColors.success,
-                  size: 18,
-                ),
+                Icon(Icons.check_circle, color: AppColors.success, size: 18),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -8142,13 +9108,28 @@ class _EdlCollectifNonMeubleePageState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        EdlCandidateSuggestions(
+          immeubleId: widget.immeuble.id,
+          selectedIds: _preneurs
+              .map((p) => p.locataireId)
+              .whereType<String>()
+              .toSet(),
+          onPick: (u) {
+            _lastLocataireQuery = '';
+            _addPreneur(u);
+          },
+        ),
         LocataireSearchField(
           multiSelect: true,
           selectedIds: _preneurs
               .map((p) => p.locataireId)
               .whereType<String>()
               .toSet(),
-          onSelect: _addPreneur,
+          onSelect: (u) {
+            _lastLocataireQuery = '';
+            _addPreneur(u);
+          },
+          search: _searchLocataires,
           onCreateNew: PermissionsService.instance.can(Perm.locatairesInvite)
               ? _openCreerLocataireDialog
               : null,
@@ -8233,7 +9214,10 @@ class _EdlCollectifNonMeubleePageState
 
     return _sectionCard(
       title: 'LOCATAIRES',
-      child: LayoutBuilder(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth >= 580) {
             return Row(
@@ -8254,6 +9238,11 @@ class _EdlCollectifNonMeubleePageState
             ],
           );
         },
+      ),
+          _prefillBanner(
+            _preneurs.isEmpty ? null : _preneurs.first.locataireId,
+          ),
+        ],
       ),
     );
   }
@@ -8340,7 +9329,9 @@ class _EdlCollectifNonMeubleePageState
               color: AppColors.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.xs),
+          _edlCompteurAide(),
+          const SizedBox(height: AppSpacing.xs),
           if (_pieces.isEmpty && _chambres.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
@@ -8421,21 +9412,24 @@ class _EdlCollectifNonMeubleePageState
     final color = done == 6
         ? AppColors.primary
         : (done > 0 ? AppColors.secondary : AppColors.onSurfaceVariant);
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 2,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: AppRadius.borderFull,
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Text(
-        '$done/6',
-        style: AppTypography.labelSm.copyWith(
-          color: color,
-          fontWeight: FontWeight.w700,
+    return Tooltip(
+      message: kCompteurMursAide,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: 2,
+        ),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: AppRadius.borderFull,
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Text(
+          '$done/6',
+          style: AppTypography.labelSm.copyWith(
+            color: color,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     );
@@ -8480,7 +9474,10 @@ class _EdlCollectifNonMeubleePageState
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: _wallProgressBadge(obs),
+          trailing: _edlRoomTrailing(
+            _wallProgressBadge(obs),
+            widget.meublee ? inventorySection : null,
+          ),
           onExpansionChanged: (expanded) {
             if (!expanded) return;
             // Attendre la fin de l'animation d'expansion (≈200 ms) avant de
@@ -8513,6 +9510,27 @@ class _EdlCollectifNonMeubleePageState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // F4 : dernier état connu (selo + Inchangée + Réinitialiser).
+                  if (_edlId != null)
+                    Builder(
+                      builder: (_) {
+                        final t = HistoriqueTarget.fromTileId(
+                          tileId,
+                          name,
+                          plainChambreSection: true,
+                        );
+                        if (t == null) return const SizedBox.shrink();
+                        return EdlHistoriqueBadge(
+                          edlId: _edlId!,
+                          target: t,
+                          readOnly: readOnly || _isLocataire,
+                          onChanged: () async {
+                            await _loadObservations();
+                            if (widget.meublee) await _loadSections();
+                          },
+                        );
+                      },
+                    ),
                   AbsorbPointer(
                     absorbing: !_saved,
                     child: Opacity(
@@ -8612,6 +9630,11 @@ class _EdlCollectifNonMeubleePageState
                       onAddLigne: () => _addLigneTo(inventorySection),
                       onSaveLigne: _saveLigne,
                       onDeleteLigne: _deleteLigne,
+                      // Pas d'action groupée une fois finalisé (le tableau
+                      // reste éditable pour le propriétaire — cf. rapport).
+                      onMarkAllBon: _situation == SituationEdl.finalise
+                          ? null
+                          : _markAllBon,
                     ),
                   ],
                 ],
@@ -8883,8 +9906,8 @@ class EdlIndividuelMeubleePage extends StatefulWidget {
   /// collectif ouvert existe déjà pour cet immeuble.
   final bool forceNewCollectif;
 
-  /// Índice da aba a exibir na abertura (padrão 0). Usar `4` para abrir
-  /// diretamente na aba Additions (atalho do locataire).
+  /// Índice da aba a exibir na abertura (padrão 0). Para abrir na aba
+  /// « Réserves » (atalho do locataire) usar [kReservesTabIndex].
   final int initialTabIndex;
 
   // Mode super admin : bypass des verrous (édition possible même finalisé).
@@ -8922,10 +9945,51 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
 
   int? _privatifId; // EDL privatif (cette chambre)
   int? _collectifId; // EDL collectif (parties communes de l'immeuble)
-  DateTime _date = DateTime.now();
+  DateTime _date = defaultEdlDate();
   DateTime? _dateFinalisation;
   bool _isSaving = false;
   bool _isFinalising = false;
+
+  // Modification réelle (date, observation, ligne, locataire…) depuis
+  // l'ouverture ou le dernier enregistrement — cf. la page collectif.
+  bool _dirty = false;
+
+  // Contenu réellement saisi (≠ simple choix du locataire) et « Enregistrer »
+  // explicite : pilotent la suppression du brouillon par « Quitter sans
+  // sauvegarder » ([shouldDeleteOnDiscard]).
+  bool _contentEdited = false;
+  bool _explicitSave = false;
+  void _markDirty({bool content = true}) {
+    _dirty = true;
+    if (content) _contentEdited = true;
+  }
+
+  // Dernier état serveur connu du PRIVATIF (relu après finalisation,
+  // acceptation du locataire et signature du bail) : `widget.existingEdl` est
+  // figé à l'ouverture.
+  EtatDesLieuxModel? _fresh;
+  EtatDesLieuxModel? get _edlModel => _fresh ?? widget.existingEdl;
+
+  void _applyFresh(EtatDesLieuxModel e) {
+    _fresh = e;
+    if (e.situation == SituationEdl.finalise) _situation = e.situation;
+    _locataireAccepte = e.locataireAccepte;
+    _dateFinalisation = e.dateFinalisation;
+    _bailSignedProprio = e.bailSignedBy('proprietaire');
+    _bailSignedLocataire = e.bailSignedBy('locataire');
+    _bailSignedAt = e.bailSignedAt;
+    _avenantWindowSel = e.avenantWindowDays ?? _avenantWindowSel;
+  }
+
+  Future<void> _reloadFresh() async {
+    final id = _privatifId;
+    if (id == null) return;
+    try {
+      final e = await EtatDesLieuxDatasource.findById(id);
+      if (e != null && mounted) setState(() => _applyFresh(e));
+    } catch (_) {}
+  }
+
   // Création automatique en cours (nouvel EDL) : on enregistre dès l'ouverture
   // pour que le propriétaire puisse éditer sans cliquer « Enregistrer ».
   bool _autoCreating = false;
@@ -8963,7 +10027,8 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
   String? _privatifLocataireId;
   List<ObservationEdl> _obsPrivatif = [];
   List<ObservationEdl> _obsCollectif = [];
-  // Ajouts (« additions ») faits après finalisation, dans la fenêtre d'1 mois.
+  // « Réserves » (colonne `is_addition`) faites après finalisation, dans la
+  // fenêtre `avenant_window_days`.
   List<ObservationEdl> _additions = [];
   // EDL de sortie : observations de l'entrée couplée (contrepoint, lecture seule).
   List<ObservationEdl> _entreePrivatifObs = [];
@@ -8971,6 +10036,70 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
 
   final _scrollCtrl = ScrollController();
   final Map<String, String> _emailByLocataire = {};
+
+  // Dernier texte tapé dans la recherche de locataire (le champ partagé
+  // n'expose pas son contrôleur) : sert à préremplir « Nom complet ».
+  String _lastLocataireQuery = '';
+
+  // ── F3 : pré-remplissage (adresse du profil, indicateur de dossier) ───────
+  final Set<String> _prefilledAdresseIds = {};
+  int? _dossierShared;
+
+  /// Reprend l'adresse du profil (si lisible) sur le preneur qui vient d'être
+  /// ajouté et lit l'indicateur de dossier. Best-effort, jamais bloquant.
+  Future<void> _applyPrefill(String locataireId, int edlId) async {
+    final matches = _preneurs.where((x) => x.locataireId == locataireId);
+    if (matches.isEmpty) return;
+    final out = await EdlPrefillDatasource.applyAddress(
+      edlId: edlId,
+      preneur: matches.first,
+    );
+    final n = await EdlPrefillDatasource.sharedDocsCount(
+      locataireId: locataireId,
+      immeubleId: widget.immeuble.id,
+      chambreId: widget.chambre.id,
+    );
+    if (out.filled != null) {
+      _prefilledAdresseIds.add(locataireId);
+      await _loadPreneurs();
+    }
+    if (mounted) setState(() => _dossierShared = n);
+  }
+
+  Future<void> _editPreneurAdresseField(PrefilledField f) async {
+    final p = _preneurs.where((x) => x.id == f.preneurId);
+    if (p.isEmpty) return;
+    if (await editPreneurAdresse(context, p.first)) {
+      _markDirty();
+      _prefilledAdresseIds.remove(p.first.locataireId);
+      await _loadPreneurs();
+    }
+  }
+
+  Widget _prefillBanner(String? locataireId) {
+    if (_isLocataire || _preneurs.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: EdlPrefillBanner(
+        fields: preneurFields(_preneurs, prefilledIds: _prefilledAdresseIds),
+        dossierLabel: _dossierShared == null
+            ? null
+            : dossierIndicator(_dossierShared!),
+        onDossier: locataireId == null
+            ? null
+            : () => showDossierLocataireDialog(
+                context,
+                locataireId: locataireId,
+                locataireNom: _preneurs.first.nom,
+              ),
+        onEdit: _readOnly ? null : _editPreneurAdresseField,
+      ),
+    );
+  }
+  Future<List<UsersClient>> _searchLocataires(String q) {
+    _lastLocataireQuery = q;
+    return EtatDesLieuxDatasource.searchLocataires(q);
+  }
 
   bool get _saved => _privatifId != null;
   bool get _isLocataire => widget.isLocataire;
@@ -8985,10 +10114,16 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
   bool get _readOnly =>
       !widget.superAdmin && (_isLocataire || _finalise || _resilie);
 
+  /// Fiche verrouillée pour le propriétaire (finalisée ou bail résilié, hors
+  /// super admin) : « Enregistrer » grisé et « Fermer » sans question.
+  bool get _locked => !widget.superAdmin && (_finalise || _resilie);
+
   /// Durée (jours) de la fenêtre avenant/additions, fixée à la finalisation
   /// depuis la préférence du propriétaire (Vision générale).
   int get _avenantWindowDays =>
-      widget.existingEdl?.avenantWindowDays ?? kDefaultAvenantWindowDays;
+      _avenantWindowSel ??
+      _edlModel?.avenantWindowDays ??
+      kDefaultAvenantWindowDays;
 
   /// Fenêtre d'ajout ouverte : EDL finalisé et avant `date_finalisation +
   /// fenêtre` (date_finalisation fixée à l'acceptation du locataire ; null =
@@ -9139,7 +10274,8 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
 
   // Badge de l'onglet Bail : depuis la fusion de l'onglet « Garant » dans
   // « Bail », TOUTES les conditions manquantes s'affichent là.
-  int get _bailBadge => _missingReq.length;
+  // (Le locataire ne configure rien : jamais de pastille rouge pour lui.)
+  int get _bailBadge => _isLocataire ? 0 : _missingReq.length;
 
   // Inventaire (sections + lignes), chargé une fois, intégré DANS les accordéons.
   List<EdlSection> _privatifSections = [];
@@ -9183,18 +10319,53 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         ordre: nextOrdre,
       ),
     );
+    _markDirty();
     await _loadSections();
   }
 
   Future<void> _saveLigne(EdlLigne ligne) async {
     if (ligne.id == null) return;
+    if (_ligneDiffers([..._privatifSections, ..._collectifSections], ligne)) {
+      _markDirty();
+    }
     await EdlDetailsDatasource.updateLigne(ligne.id!, ligne);
+    // Garde l'état en mémoire à jour (compteur « sans état », récapitulatif).
+    if (mounted) {
+      setState(() {
+        _privatifSections = withLigneRemplacee(_privatifSections, ligne);
+        _collectifSections = withLigneRemplacee(_collectifSections, ligne);
+      });
+    }
   }
 
   Future<void> _deleteLigne(int id) async {
     await EdlDetailsDatasource.deleteLigne(id);
+    _markDirty();
     await _loadSections();
   }
+
+  /// « Tout en bon état » : une requête groupée côté serveur, puis rechargement.
+  Future<void> _markAllBon(EdlSection s) async {
+    if (s.id == null) return;
+    try {
+      final n = await EdlDetailsDatasource.setBonEtatPourLignesSansEtat(s.id!);
+      if (n > 0) _markDirty();
+      await _loadSections();
+      _snack(
+        n == 0
+            ? 'Aucune ligne modifiée.'
+            : n == 1
+            ? '1 ligne mise en bon état.'
+            : '$n lignes mises en bon état.',
+      );
+    } catch (e) {
+      _snack('Erreur : $e');
+    }
+  }
+
+  /// Lignes sans état d'usure (chambre + parties communes), par pièce.
+  List<EdlEtatManquant> get _etatsManquants =>
+      lignesSansEtatParSection([..._privatifSections, ..._collectifSections]);
 
   Future<void> _loadObservations() async {
     try {
@@ -9278,7 +10449,11 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (picked != null && mounted) setState(() => _date = picked);
+    if (picked != null && mounted) {
+      final changed = !isSameEdlDay(picked, _date);
+      setState(() => _date = picked);
+      if (changed) _markDirty();
+    }
   }
 
   /// Crée (si besoin) le collectif + le privatif de la chambre, puis importe
@@ -9363,6 +10538,21 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         if (widget.isAvenant && !edl.isAvenant) {
           await EtatDesLieuxDatasource.markAvenant(edl.id, DateTime.now());
         }
+        // F4 : dernier état connu de la chambre (EDL finalisé le plus récent,
+        // entrée OU sortie d'un locataire précédent), avant l'auto-seed.
+        if (widget.typeEdl == 'entree') {
+          await EdlHistoriqueDatasource.apply(
+            targetEdlId: edl.id,
+            immeubleId: widget.immeuble.id,
+            targets: [
+              HistoriqueTarget(
+                HistoriqueKind.chambre,
+                widget.chambre.id,
+                widget.chambre.roomName,
+              ),
+            ],
+          );
+        }
         await _autoSeed();
       } else {
         await EtatDesLieuxDatasource.update(_privatifId!, {
@@ -9370,6 +10560,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
           'situation': situation.raw,
         });
       }
+      _dirty = false; // la date (seul champ propre à l'EDL) est enregistrée
       return true;
     } catch (e) {
       _snack('Erreur : $e');
@@ -9379,65 +10570,37 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     }
   }
 
-  /// Si [collectifId] est un **nouveau** collectif (encore vide) et qu'un état
-  /// des lieux antérieur existe pour cet immeuble, propose au propriétaire de
-  /// copier ses parties communes (pièces + inventaire AVEC état + observations +
-  /// relevés). Choix Oui/Non — « Non » ⇒ aucune copie (auto-seed vierge ensuite).
+  /// F4 — charge, pour CHAQUE pièce commune du collectif, le dernier état connu
+  /// (EDL finalisé le plus récent qui la couvre, indépendamment par pièce) :
+  /// lignes avec état + observations/photos, sans identité du locataire
+  /// précédent. Remplace l'ancienne question Oui/Non « Copier les parties
+  /// communes ? » : chaque pièce porte un selo + « Réinitialiser (vierge) ».
+  /// Les relevés (compteurs) du dernier collectif sont toujours recopiés.
   Future<void> _maybeCopyCommonParts(int collectifId) async {
-    // Ne copie que dans un collectif vierge (sinon parties communes déjà là).
-    final existing = await EdlDetailsDatasource.listSections(collectifId);
-    if (existing.isNotEmpty) return;
-    // Cherche le collectif le plus récent du même immeuble qui a du contenu.
+    // Entrée seulement ; avenant = collectif déjà finalisé (jamais réécrit).
+    if (widget.typeEdl != 'entree' || widget.isAvenant) return;
+    await EdlHistoriqueDatasource.apply(
+      targetEdlId: collectifId,
+      immeubleId: widget.immeuble.id,
+      targets: [
+        for (final p in _pieces)
+          HistoriqueTarget(HistoriqueKind.piece, p.id, p.nom),
+      ],
+    );
+    // Relevés : du collectif antérieur le plus récent ayant du contenu
+    // (idempotent : `copyReleves` ne copie que dans un collectif sans relevé).
     final all = await EtatDesLieuxDatasource.listAllCollectifs(
       immeubleId: widget.immeuble.id,
       typeEdl: widget.typeEdl,
     );
-    EtatDesLieuxModel? source;
     for (final c in all) {
       if (c.id == collectifId) continue;
       final secs = await EdlDetailsDatasource.listSections(c.id);
       if (secs.isNotEmpty) {
-        source = c;
+        await EdlDetailsDatasource.copyReleves(c.id, collectifId);
         break;
       }
     }
-    if (source == null || !mounted) return;
-    final copy = await _askCopyCommonParts(source);
-    if (copy != true) return;
-    await EdlDetailsDatasource.copyStructureWithState(source.id, collectifId);
-    await ObservationsEdlDatasource.copyCommonObservations(
-      source.id,
-      collectifId,
-    );
-    await EdlDetailsDatasource.copyReleves(source.id, collectifId);
-  }
-
-  /// Dialogue Oui/Non : copier les parties communes du dernier EDL.
-  Future<bool?> _askCopyCommonParts(EtatDesLieuxModel source) {
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Copier les parties communes ?'),
-        content: Text(
-          'Un état des lieux existe déjà pour cet immeuble '
-          '(${_dateFmt.format(source.dateEtatLieux)}). Voulez-vous copier ses '
-          'parties communes (pièces, inventaire et observations) dans ce nouvel '
-          'état des lieux ? Vous pourrez ensuite les modifier librement, sans '
-          'altérer l\'état des lieux précédent.',
-          style: AppTypography.bodyMd,
-        ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Non, repartir de zéro'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Oui, copier'),
-          ),
-        ],
-      ),
-    );
   }
 
   /// Importe l'inventaire : pièces communes → sections du collectif ;
@@ -9456,9 +10619,16 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
 
       if (_collectifId != null) {
         final existing = await EdlDetailsDatasource.listSections(_collectifId!);
-        if (existing.isEmpty) {
+        {
           for (var pi = 0; pi < _pieces.length; pi++) {
             final p = _pieces[pi];
+            // Par pièce : une pièce rechargée depuis l'historique (F4) a déjà
+            // sa section.
+            if (existing.any(
+              (s) => s.nom.trim().toUpperCase() == p.nom.trim().toUpperCase(),
+            )) {
+              continue;
+            }
             final lignes = items
                 .where((it) => it.pieceId == p.id)
                 .toList()
@@ -9505,6 +10675,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
   Future<void> _onSavePressed() async {
     final ok = await _saveEdl();
     if (ok) {
+      _explicitSave = true;
       await _loadAll();
       _snack('Enregistré.');
     }
@@ -9520,14 +10691,53 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       return;
     }
     final noLocataire = _preneurs.isEmpty;
+    // Fiche verrouillée ou rien à enregistrer : fermeture directe. Un EDL
+    // auto-créé encore SANS locataire garde sa boîte (« Annuler la création »,
+    // qui supprime l'EDL vide via _discardIfEmpty).
+    if (!shouldConfirmClose(
+      finalise: _locked,
+      dirty: _dirty,
+      pendingEmptyCreation: noLocataire,
+    )) {
+      widget.onClose(true);
+      return;
+    }
+    // EDL créé PENDANT cette session (créé à l'ouverture) et jamais enregistré,
+    // avec un locataire choisi : « Quitter sans sauvegarder » doit le défaire
+    // (ou dire qu'il reste, s'il a du contenu saisi).
+    final createdNow = widget.existingEdl == null && _privatifId != null;
+    final willDelete =
+        !noLocataire &&
+        createdNow &&
+        shouldDeleteOnDiscard(
+          createdThisSession: true,
+          explicitlySaved: _explicitSave,
+          finalise: _finalise,
+          hasContent:
+              _contentEdited ||
+              _obsPrivatif.isNotEmpty ||
+              _additions.isNotEmpty ||
+              _avenantWindowSel != null ||
+              _bailAvecGarant != null ||
+              _cautionMode != null ||
+              _garantIds.isNotEmpty,
+        );
+    final keepsDraft =
+        !noLocataire && createdNow && !_explicitSave && !willDelete;
     final choice = await showUnsavedChangesDialog(
       context,
       message: noLocataire
           ? "Aucun locataire n'a été sélectionné. Si vous quittez sans "
                 'sauvegarder, ce nouvel état des lieux sera annulé.'
+          : willDelete
+          ? kEdlDraftDiscardMessage
+          : keepsDraft
+          ? kEdlDraftKeptMessage
           : 'Voulez-vous enregistrer les modifications avant de quitter ?',
       discardLabel: noLocataire
           ? 'Annuler la création'
+          : keepsDraft
+          ? kEdlDraftKeptLabel
           : 'Quitter sans sauvegarder',
     );
     if (!mounted) return;
@@ -9535,7 +10745,18 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       case UnsavedChoice.cancel:
         return;
       case UnsavedChoice.discard:
-        await _discardIfEmpty();
+        if (willDelete) {
+          try {
+            await EtatDesLieuxDatasource.delete(_privatifId!);
+          } catch (e) {
+            // On reste sur la fiche : fermer en laissant l'EDL ferait mentir
+            // le libellé « sans sauvegarder ».
+            _snack('Suppression impossible : $e');
+            return;
+          }
+        } else {
+          await _discardIfEmpty();
+        }
         widget.onClose(true);
       case UnsavedChoice.save:
         if (noLocataire) {
@@ -9578,15 +10799,24 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         'locataire_id': user.id,
       });
       _privatifLocataireId = user.id;
-      await EdlDetailsDatasource.createPreneur(
-        EdlPreneur(
-          etatDesLieuxId: _collectifId!,
-          locataireId: user.id,
-          nom: user.fullName ?? user.email,
-          ordre: _preneurs.length,
-        ),
-      );
+      // Le collectif est partagé : le locataire peut déjà y figurer (il occupe
+      // une autre chambre du même contrat) — ne pas créer de doublon.
+      final dejaDansCollectif =
+          (await EdlDetailsDatasource.listPreneurs(_collectifId!))
+              .any((p) => p.locataireId == user.id);
+      if (!dejaDansCollectif) {
+        await EdlDetailsDatasource.createPreneur(
+          EdlPreneur(
+            etatDesLieuxId: _collectifId!,
+            locataireId: user.id,
+            nom: user.fullName ?? user.email,
+            ordre: _preneurs.length,
+          ),
+        );
+      }
+      _markDirty(content: false);
       await _loadPreneurs();
+      await _applyPrefill(user.id, _privatifId!);
     } catch (e) {
       _snack('Erreur : $e');
     }
@@ -9595,6 +10825,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
   Future<void> _deletePreneur(int id) async {
     try {
       await EdlDetailsDatasource.deletePreneur(id);
+      _markDirty(content: false);
       if (_privatifId != null) {
         await EtatDesLieuxDatasource.update(_privatifId!, {
           'locataire_id': null,
@@ -9609,13 +10840,26 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
 
   Future<void> _openCreerLocataireDialog() async {
     final uid = AuthService.currentUser?.id ?? '';
-    final created = await showDialog<UsersClient>(
+    final created = await showDialog<CreerLocataireResult>(
       context: context,
-      builder: (_) => _CreerLocataireDialog(proprietaireId: uid),
+      builder: (_) => _CreerLocataireDialog(
+        proprietaireId: uid,
+        initialName: _lastLocataireQuery,
+        immeubleNom: widget.immeuble.name,
+        chambreNom: widget.chambre.roomName,
+        dateEntree: invitationDateEntree(
+          typeEdl: widget.typeEdl,
+          edlDate: _date,
+          dateDebutBail: _edlModel?.dateDebutBail,
+        ),
+      ),
     );
+    _lastLocataireQuery = '';
     if (created == null || !mounted) return;
-    await _addPreneur(created);
-    _snack('Locataire enregistré — un e-mail d\'activation a été envoyé.');
+    await _addPreneur(created.user);
+    if (!mounted) return;
+    final added = _preneurs.any((p) => p.locataireId == created.user.id);
+    _showInvitationSnack(context, created, clearQueue: added);
   }
 
   // ── Observations (wall + générale) ─────────────────────────────────────────
@@ -9652,6 +10896,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       } else {
         await ObservationsEdlDatasource.insertWall(obs);
       }
+      _markDirty();
       await _loadObservations();
     } catch (e) {
       _snack('Erreur : $e');
@@ -9685,6 +10930,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       } else {
         await ObservationsEdlDatasource.insertGeneral(obs);
       }
+      _markDirty();
       await _loadObservations();
     } catch (e) {
       _snack('Erreur : $e');
@@ -9694,15 +10940,80 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
   Future<void> _deleteObservation(int id) async {
     try {
       await ObservationsEdlDatasource.deleteById(id);
+      _markDirty();
       await _loadObservations();
     } catch (e) {
       _snack('Erreur : $e');
     }
   }
 
+  /// Noms des locataires de cet EDL (récapitulatif de finalisation).
+  List<String> get _preneurNames => [
+    for (final p in _preneurs) p.nom ?? p.email ?? 'Locataire',
+  ];
+
+  /// Seuls les preneurs ayant un compte sont réellement notifiés.
+  List<String> get _notifiedNames => [
+    for (final p in _preneurs)
+      if (p.locataireId != null) p.nom ?? p.email ?? 'Locataire',
+  ];
+
+  /// Dépôt de garantie (en mois) : chambre → immeuble → défaut légal.
+  /// UNE seule règle, partagée par le récapitulatif de finalisation et la vue
+  /// locataire « Conditions du bail ».
+  double get _depotMois =>
+      widget.chambre.depotGarantieMois ??
+      widget.immeuble.depotGarantieMois ??
+      (widget.meublee ? 2 : 1);
+
+  /// Récapitulatif du bail pour le locataire (lecture seule) — construit avec
+  /// le MÊME helper que le récapitulatif de finalisation du propriétaire.
+  EdlFinalisationResume _conditionsBailResume() {
+    // `_edlModel` (version relue) : après la finalisation les dates du bail
+    // apparaissent sans devoir rouvrir la fiche.
+    final edl = _edlModel;
+    return buildEdlFinalisationResume(
+      individuel: true,
+      entree: true,
+      locataires: _preneurNames,
+      immeuble: widget.immeuble.name,
+      chambre: widget.chambre.roomName,
+      loyer: widget.chambre.prixLoyer,
+      depotMois: _depotMois,
+      dateDebut: edl?.dateDebutBail,
+      dateFin: edl?.dateFinBail,
+      dureeMois: edl?.dureeBailMois,
+      cautionMode: edlCautionLabel(_cautionMode?.label, _cautionDetails),
+      avenantWindowDays: _avenantWindowSel,
+      avecGarant: _bailAvecGarant,
+      garantNoms: [
+        for (final g in _activeGarants)
+          if (_garantIds.contains(g.id)) g.displayName,
+      ],
+      beneficiaire: edlBeneficiaire(edl?.bailleurNom, edl?.proprietaireNom),
+    );
+  }
+
+  /// Message qui reste affiché (fermeture manuelle) : une finalisation est un
+  /// acte important, il ne doit pas disparaître en 4 s.
+  void _snackPersistent(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(m),
+        duration: const Duration(seconds: 12),
+        showCloseIcon: true,
+      ),
+    );
+  }
+
   /// Finaliser (proprietaire) sur le privatif de la chambre.
   /// Ouvre le dialogue de bail pour saisir début, durée et date de fin.
   Future<void> _finaliser() async {
+    if (_preneurs.isEmpty) {
+      _snack("Choisissez d'abord le locataire de cet état des lieux.");
+      return;
+    }
     // Verrou : conditions obligatoires (avenant, garant, caution) avant de
     // pouvoir signer/finaliser. Ouvre l'onglet concerné si quelque chose manque.
     if (widget.typeEdl == 'entree') {
@@ -9717,18 +11028,56 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         return;
       }
     }
+    _explicitSave = true; // tentative de finalisation = intention explicite
     final ok = await _saveEdl();
     if (!ok || !mounted || _privatifId == null) return;
 
     final result = await showDialog<_BailDialogResult>(
       context: context,
-      builder: (_) => const _FinaliserBailDialog(),
+      builder: (_) => _FinaliserBailDialog(
+        edlDate: _date,
+        typeEdl: widget.typeEdl,
+        chambreDureeMois: widget.chambre.dureeBailMois,
+        immeubleDureeMois: widget.immeuble.dureeBailMois,
+        existingDebut: widget.existingEdl?.dateDebutBail,
+        existingDuree: widget.existingEdl?.dureeBailMois,
+      ),
     );
     if (result == null || !mounted) return;
 
-    // Le propriétaire signe l'EDL avant de finaliser.
-    final sig = await showSignatureDialog(context);
-    if (sig == null || !mounted) return;
+    // Récapitulatif obligatoire (verrouillage + notification) puis signature :
+    // la signature enregistrée est réutilisée sans pad (cf. flux du bail).
+    final notifies = _notifiedNames;
+    // Relit l'inventaire avant de compter les lignes sans état (le cache de
+    // lecture est invalidé à chaque écriture) : l'avertissement doit refléter
+    // exactement ce qui sera signé.
+    await _loadSections();
+    // Comptes invités pas encore activés : précisé dans le récapitulatif.
+    final nonActives = await _edlPreneursNonActives(_preneurs);
+    if (!mounted) return;
+    final avert = edlEtatsManquantsAvertissement(_etatsManquants);
+    final sigRef = await runProprietaireFinalisationFlow(
+      context,
+      resume: buildEdlFinalisationResume(
+        individuel: true,
+        nonActives: nonActives,
+        entree: widget.typeEdl == 'entree',
+        locataires: _preneurNames,
+        notifies: notifies,
+        immeuble: widget.immeuble.name,
+        chambre: widget.chambre.roomName,
+        loyer: widget.chambre.prixLoyer,
+        depotMois: _depotMois,
+        avertissements: [?avert],
+        dateDebut: result.dateDebut,
+        dateFin: result.dateFin,
+        dureeMois: result.dureeMois,
+        cautionMode: _cautionMode?.label,
+        avenantWindowDays: _avenantWindowSel,
+        avecGarant: _bailAvecGarant,
+      ),
+    );
+    if (sigRef == null || !mounted) return;
 
     setState(() => _isFinalising = true);
     try {
@@ -9739,10 +11088,10 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         dureeBailMois: result.dureeMois,
         chambreId: widget.chambre.id,
         typeEdl: widget.typeEdl,
-        proprietaireSignatureUrl: sig.url,
+        proprietaireSignatureUrl: sigRef,
       );
       if (mounted) setState(() => _situation = SituationEdl.finalise);
-      _snack('État des lieux finalisé.');
+      _snackPersistent(edlFinalisationConfirmation(notifies));
       // Sortie : proposer un décompte de vétusté si dégradations.
       if (widget.typeEdl == 'sortie' && _privatifId != null && mounted) {
         await proposerVetusteSiDegradation(context, _privatifId!);
@@ -9757,8 +11106,13 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
   /// Accepter et signer (locataire) sur le privatif.
   Future<void> _accepter() async {
     if (_privatifId == null) return;
+    // Avertissement non bloquant : lignes sans état d'usure (« — » au PDF).
+    if (!await showConfirmSignerAvecEtatsManquants(context, _etatsManquants)) {
+      return;
+    }
+    if (!mounted) return;
     // Le locataire vérifie/crée sa signature, voit le PDF, puis signe.
-    final edlModel = widget.existingEdl;
+    final edlModel = _edlModel;
     String? sigUrl;
     if (edlModel != null) {
       sigUrl = await runLocataireSignatureFlow(context, edlModel);
@@ -9777,6 +11131,9 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         lieuLabel: widget.chambre.roomName,
       );
       if (mounted) setState(() => _locataireAccepte = true);
+      // Relit l'EDL : « Date signature de l'EDL », « Date limite d'avenant »,
+      // bandeau et boutons (Signer bail…) dépendent de l'état serveur.
+      await _reloadFresh();
       _snack('État des lieux accepté.');
     } catch (e) {
       _snack('Erreur : $e');
@@ -9804,7 +11161,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
   /// signé des deux côtés. Réutilise la signature du profil (aperçu + apposition
   /// dans les colonnes bail_). Une fois signé des deux côtés → échéances générées.
   Future<void> _signerBail() async {
-    if (widget.existingEdl == null || _privatifId == null) return;
+    if (_edlModel == null || _privatifId == null) return;
     // Garant obligatoire (si « avec garant ») avant de signer le bail.
     if (_bailAvecGarant == true && _garantIds.isEmpty) {
       _snack('Rattachez un garant avant de signer le bail.');
@@ -9816,12 +11173,15 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       final signed = await runSignerBailFlow(
         context,
         edlId: _privatifId!,
-        fallback: widget.existingEdl!,
+        fallback: _edlModel!,
         role: _myRole,
       );
       if (signed == null || !mounted) return;
       if (signed.bailSignedBy(_myRole)) {
+        // `signed` est l'EDL relu par le flux : on l'applique en entier (dates,
+        // signatures des deux parties) plutôt que de ne cocher qu'un drapeau.
         setState(() {
+          _applyFresh(signed);
           if (_isLocataire) {
             _bailSignedLocataire = true;
           } else {
@@ -9847,7 +11207,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
   /// Bouton « Document » avec choix EDL / Bail (popover). Le bail n'est
   /// proposé qu'une fois l'EDL signé des deux parties (annexe complète).
   Widget _documentButton() {
-    final edl = widget.existingEdl;
+    final edl = _edlModel;
     final canBail =
         edl != null && widget.typeEdl == 'entree' && _edlFullySigned;
     return DocumentChoiceButton(
@@ -9970,14 +11330,40 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     final actions = <Widget>[
       if (widget.viewSelector != null) widget.viewSelector!,
       if (canDocument) _documentButton(),
+      // Coffre de documents du locataire (lecture seule, le serveur décide).
+      if (!_isLocataire && _privatifLocataireId != null)
+        AppButton.document(
+          label: 'Dossier du locataire',
+          icon: Icons.folder_shared_outlined,
+          size: AppButtonSize.compact,
+          onPressed: () => showDossierLocataireDialog(
+            context,
+            locataireId: _privatifLocataireId!,
+            locataireNom: _preneurs.isEmpty ? null : _preneurs.first.nom,
+          ),
+        ),
       if (showSignEdl)
         PermissionGate(
           permission: signPerm,
-          child: FilledButton.icon(
-            onPressed: _isFinalising ? null : signEdlAction,
-            style: AppTheme.saveButtonStyle,
-            icon: _isFinalising ? spinner() : const Icon(Icons.draw_outlined),
-            label: const Text('Signer EDL'),
+          child: Tooltip(
+            // Propriétaire : finaliser exige au moins un locataire.
+            message: (!_isLocataire && _preneurs.isEmpty)
+                ? "Choisissez d'abord le locataire de cet état des lieux."
+                : '',
+            child: FilledButton.icon(
+              onPressed: (_isFinalising || (!_isLocataire && _preneurs.isEmpty))
+                  ? null
+                  : signEdlAction,
+              style: AppTheme.saveButtonStyle,
+              icon: _isFinalising ? spinner() : const Icon(Icons.draw_outlined),
+              // Propriétaire : l'action FINALISE (verrouille + notifie).
+              // Locataire : « Accepter et signer l'EDL » (libellé unifié).
+              label: Text(
+                _isLocataire
+                    ? "Accepter et signer l'EDL"
+                    : 'Finaliser et signer',
+              ),
+            ),
           ),
         ),
       if (showSignBail)
@@ -10008,6 +11394,14 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         extraActions: actions,
       );
     }
+    // Fiche verrouillée (finalisée / bail résilié) : « Enregistrer » grisé.
+    if (_locked) {
+      return _lockedHeaderActions(
+        onClose: _handleClose,
+        isSaving: _isSaving,
+        extraActions: actions,
+      );
+    }
     return FormHeaderActions(
       onSave: _onSavePressed,
       onClose: _handleClose,
@@ -10032,7 +11426,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
           leading: _headerLeading(),
           // Plus de bouton X : la fermeture se fait via le bouton « Fermer »
           // dans les actions (à côté de « Finaliser »).
-          trailing: _headerAction(),
+          trailing: _edlHeaderTrailing(_headerAction()),
         ),
         Expanded(
           child: SingleChildScrollView(
@@ -10043,6 +11437,10 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
               children: [
                 if (widget.isAvenant) _avenantBanner(),
                 if (_saved) _statusBanner(),
+                // Locataire, avant « Accepter et signer » : pièces non
+                // renseignées par le propriétaire (non bloquant).
+                if (_isLocataire && _finalise && !_locataireAccepte)
+                  EdlEtatsManquantsBanner(manquants: _etatsManquants),
                 _buildTopRow(),
                 const SizedBox(height: AppSpacing.md),
                 if (!_saved)
@@ -10062,7 +11460,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
                       const Tab(text: 'Relevés'),
                       const Tab(text: 'Clés'),
                       const Tab(text: 'Divers'),
-                      const Tab(text: 'Avenants'),
+                      const Tab(text: 'Réserves'),
                       _tabWithBadge('Bail', _bailBadge),
                     ],
                   ),
@@ -10227,7 +11625,13 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
           );
 
     if (_isLocataire || _preneurs.isNotEmpty) {
-      return _sectionCard(title: 'LOCATAIRE', child: tenant);
+      return _sectionCard(
+        title: 'LOCATAIRE',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [tenant, _prefillBanner(_privatifLocataireId)],
+        ),
+      );
     }
 
     // Recherche réutilisable — individuel = UN SEUL locataire (multiSelect:false).
@@ -10236,13 +11640,29 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          EdlCandidateSuggestions(
+            immeubleId: widget.immeuble.id,
+            chambreId: widget.chambre.id,
+            selectedIds: _preneurs
+                .map((p) => p.locataireId)
+                .whereType<String>()
+                .toSet(),
+            onPick: (u) {
+              _lastLocataireQuery = '';
+              _addPreneur(u);
+            },
+          ),
           LocataireSearchField(
             multiSelect: false,
             selectedIds: _preneurs
                 .map((p) => p.locataireId)
                 .whereType<String>()
                 .toSet(),
-            onSelect: _addPreneur,
+            onSelect: (u) {
+              _lastLocataireQuery = '';
+              _addPreneur(u);
+            },
+            search: _searchLocataires,
             onCreateNew: PermissionsService.instance.can(Perm.locatairesInvite)
                 ? _openCreerLocataireDialog
                 : null,
@@ -10268,15 +11688,16 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     bailSignedAt: _bailSignedAt,
     onPickDate: _readOnly ? null : _pickDate,
     extra: [
-      // Date limite d'avenant : visible UNIQUEMENT après finalisation, et
-      // seulement si une fenêtre est configurée (> 0 jour).
+      // Date limite des réserves : visible UNIQUEMENT après finalisation, et
+      // seulement si une fenêtre est configurée (> 0 jour). Dernier jour
+      // INCLUS (même règle que le texte des bandeaux).
       if (_finalise && _avenantWindowDays > 0) ...[
         const SizedBox(height: AppSpacing.md),
         _edlDateBlock(
-          label: "Date limite d'avenant",
+          label: 'Date limite des réserves',
           value: _dateFinalisation != null
               ? _dateFmt.format(
-                  _dateFinalisation!.add(Duration(days: _avenantWindowDays)),
+                  reserveWindowLastDay(_dateFinalisation, _avenantWindowDays)!,
                 )
               : 'Dès la signature',
           icon: Icons.event_busy_outlined,
@@ -10293,6 +11714,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _edlCompteurAide(),
         _buildRoomBlock(
           tileId: 'chambre-${c.id}',
           name: c.roomName,
@@ -10318,8 +11740,9 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Avenant du locataire sur les parties communes (fenêtre de 30 jours).
+        // Réserve du locataire sur les parties communes (fenêtre `avenant_window_days`).
         if (_isLocataire) _buildCommuneAvenantSection(),
+        if (_pieces.isNotEmpty) _edlCompteurAide(),
         if (_pieces.isEmpty)
           _emptyTab('Aucune pièce commune enregistrée pour cet immeuble.')
         else
@@ -10347,33 +11770,28 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     for (final p in _pieces) (label: p.nom, pieceId: p.id, chambreId: null),
   ];
 
-  /// Section « Avenant » dans l'onglet Parties communes (côté locataire).
+  /// Section « Réserves » dans l'onglet Parties communes (côté locataire).
   ///
-  /// Après finalisation et **pendant 30 jours** (`_additionsOpen`), le locataire
-  /// disposant de la permission `edl.avenant` peut ajouter un avenant à une pièce
-  /// commune. C'est enregistré comme une *addition* sur le privatif (pas sur le
-  /// collectif), avec notification au propriétaire — il visualise le collectif
-  /// mais n'y écrit pas directement.
+  /// Après finalisation et **pendant la fenêtre** (`_additionsOpen`), le
+  /// locataire disposant de la permission `edl.avenant` peut ajouter une réserve
+  /// sur une pièce commune. C'est enregistré comme une *addition* sur le
+  /// privatif (pas sur le collectif), avec notification au propriétaire — il
+  /// visualise le collectif mais n'y écrit pas directement.
   Widget _buildCommuneAvenantSection() {
-    // Tant que l'EDL n'est pas finalisé, aucun avenant/addition n'est possible →
-    // on n'affiche aucun message (la section n'apparaît qu'après finalisation).
+    // Tant que l'EDL n'est pas finalisé, aucune réserve n'est possible → on
+    // n'affiche aucun message (la section n'apparaît qu'après finalisation).
     if (!_finalise) return const SizedBox.shrink();
-    final avenants = _additions.where((a) => a.pieceId != null).toList();
-    final (icon, color, text) = switch (true) {
-      _ when _additionsOpen => (
-        Icons.edit_calendar_outlined,
-        AppColors.primary,
-        _dateFinalisation != null
-            ? 'Vous pouvez ajouter un avenant aux parties communes jusqu\'au '
-                  '${_dateFmt.format(DateTime(_dateFinalisation!.year, _dateFinalisation!.month + 1, _dateFinalisation!.day))}.'
-            : 'Vous pouvez ajouter un avenant aux parties communes (fenêtre de 30 jours).',
-      ),
-      _ => (
-        Icons.lock_clock_outlined,
-        AppColors.error,
-        'La période d\'avenant (30 jours après la finalisation) est terminée.',
-      ),
-    };
+    final reserves = _additions.where((a) => a.pieceId != null).toList();
+    final color = _additionsOpen ? AppColors.primary : AppColors.error;
+    final icon = _additionsOpen
+        ? Icons.edit_calendar_outlined
+        : Icons.lock_clock_outlined;
+    final text = reserveWindowText(
+      finalise: _finalise,
+      open: _additionsOpen,
+      windowDays: _avenantWindowDays,
+      dateFinalisation: _dateFinalisation,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -10407,19 +11825,19 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
                 child: FilledButton.icon(
                   onPressed: () => _addAddition(comodos: _communeComodos),
                   icon: const Icon(Icons.note_add_outlined, size: 18),
-                  label: const Text('Ajouter un avenant'),
+                  label: const Text('Ajouter une réserve'),
                 ),
               ),
             ),
           ),
-        if (avenants.isNotEmpty) ...[
+        if (reserves.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Avenants — parties communes',
+            'Réserves — parties communes',
             style: AppTypography.titleLg.copyWith(fontSize: 15),
           ),
           const SizedBox(height: AppSpacing.sm),
-          for (final a in avenants) _additionCard(a),
+          for (final a in reserves) _additionCard(a),
         ],
         const SizedBox(height: AppSpacing.md),
         const Divider(),
@@ -10432,14 +11850,8 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     // Compteurs de l'immeuble (partagés) → collectif ;
     // relevé d'entrée individuel (index à l'entrée de CE locataire) → privatif.
     if (_collectifId == null || _privatifId == null) return _emptyTab('—');
-    if (_isLocataire) {
-      return _emptyTab('Les relevés sont gérés par le propriétaire.');
-    }
-    if (_readOnly) {
-      return _emptyTab(
-        'État des lieux finalisé — les relevés sont verrouillés.',
-      );
-    }
+    // Locataire ou EDL finalisé : les relevés restent CONSULTABLES (lecture
+    // seule) — le locataire doit pouvoir vérifier ses index d'entrée.
     // Deux sections en cartes distinctes (même présentation que l'onglet Bail
     // / Clés) : compteurs partagés de l'immeuble + relevé d'entrée individuel.
     return SingleChildScrollView(
@@ -10451,7 +11863,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
             title: "Compteurs de l'immeuble",
             subtitle:
                 'Partagés entre les colocataires (eau, gaz, électricité, chauffage…).',
-            child: EdlRelevesSection(edlId: _collectifId!),
+            child: EdlRelevesSection(edlId: _collectifId!, readOnly: _readOnly),
           ),
           const SizedBox(height: AppSpacing.md),
           _relevesCard(
@@ -10459,7 +11871,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
             subtitle:
                 "Index des compteurs à l'entrée de ce locataire — peut différer "
                 "d'un colocataire entré à une autre date.",
-            child: EdlRelevesSection(edlId: _privatifId!),
+            child: EdlRelevesSection(edlId: _privatifId!, readOnly: _readOnly),
           ),
         ],
       ),
@@ -10496,15 +11908,13 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
   Widget _buildClesTab() {
     // Remise des clés → privatif (la chambre louée).
     if (_privatifId == null) return _emptyTab('—');
-    if (_isLocataire) {
-      return _emptyTab('La remise des clés est gérée par le propriétaire.');
-    }
-    if (_readOnly) {
-      return _emptyTab(
-        'État des lieux finalisé — la remise des clés est verrouillée.',
-      );
-    }
-    return EdlClesSection(edlId: _privatifId!);
+    // Lecture seule (locataire / EDL finalisé) : la liste des clés remises
+    // reste visible pour être vérifiée.
+    return EdlClesSection(
+      edlId: _privatifId!,
+      edlDate: _date,
+      readOnly: _readOnly,
+    );
   }
 
   // ── Onglet Divers (observations libres, rattachées au privatif) ─────────────
@@ -10512,6 +11922,10 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     if (_privatifId == null) {
       return _emptyTab('Enregistrez d\'abord l\'état des lieux.');
     }
+    // Locataire : « Divers » = notes libres du propriétaire (lecture seule).
+    // Sa propre voie pour signaler quelque chose est « Réserves » — on la lui
+    // indique ici (au lieu d'un onglet sans aucun bouton d'ajout).
+    if (_isLocataire) return _buildDiversLocataire();
     return EdlDiversSection(
       edlId: _privatifId!,
       readOnly: _readOnly,
@@ -10519,7 +11933,66 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     );
   }
 
-  // ── Onglet Additions (ajouts post-finalisation, fenêtre d'1 mois) ───────────
+  /// Vue locataire de l'onglet « Divers » : notes libres du propriétaire en
+  /// lecture seule (si elles existent) + renvoi clair vers « Réserves ».
+  Widget _buildDiversLocataire() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceContainerLow,
+            borderRadius: AppRadius.borderMd,
+            border: Border.all(color: AppColors.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Notes libres du propriétaire (lecture seule).',
+                style: AppTypography.bodyMd,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Une remarque de votre part ? Ajoutez-la dans l\'onglet '
+                '« Réserves ».',
+                style: AppTypography.bodyMd.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              OutlinedButton.icon(
+                onPressed: () => _tabCtrl.animateTo(kReservesTabIndex),
+                icon: const Icon(Icons.rate_review_outlined, size: 16),
+                label: Text(
+                  _additionsOpen ? 'Ouvrir « Réserves »' : 'Voir « Réserves »',
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        // Les notes existantes (s'il y en a) ; sinon rien — le message vide de
+        // la section invite à « ajouter une note », ce que le locataire ne
+        // peut pas faire ici.
+        FutureBuilder<List<ObservationEdl>>(
+          future: ObservationsEdlDatasource.listByEdl(_privatifId!),
+          builder: (context, snap) {
+            final hasDivers = (snap.data ?? const []).any((o) => o.isDivers);
+            if (!hasDivers) return const SizedBox.shrink();
+            return EdlDiversSection(
+              edlId: _privatifId!,
+              readOnly: true,
+              authorRole: 'locataire',
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  // ── Onglet Réserves (ajouts post-finalisation, fenêtre `avenant_window_days`)
 
   /// Comodos sélectionnables pour une addition : la chambre + les pièces communes.
   List<({String label, int? pieceId, int? chambreId})> get _comodos => [
@@ -10533,7 +12006,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
 
   String _comodoLabel(ObservationEdl a) {
     if (a.chambreId != null) return widget.chambre.roomName;
-    return _pieces.where((p) => p.id == a.pieceId).firstOrNull?.nom ?? 'Comodo';
+    return _pieces.where((p) => p.id == a.pieceId).firstOrNull?.nom ?? 'Pièce';
   }
 
   Widget _buildAdditionsTab() {
@@ -10551,14 +12024,14 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
               child: FilledButton.icon(
                 onPressed: _addAddition,
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('Ajouter un avenant'),
+                label: const Text('Ajouter une réserve'),
               ),
             ),
           ),
         ],
         const SizedBox(height: AppSpacing.md),
         if (_additions.isEmpty)
-          _emptyTab('Aucun avenant pour le moment.')
+          _emptyTab('Aucune réserve pour le moment.')
         else
           for (final a in _additions) _additionCard(a),
       ],
@@ -10566,27 +12039,24 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
   }
 
   Widget _additionsBanner() {
-    final (icon, color, text) = switch (true) {
-      _ when !_finalise => (
-        Icons.info_outline,
-        AppColors.onSurfaceVariant,
-        "Les avenants seront possibles une fois l'état des lieux finalisé "
-            '(pendant 1 mois), pour signaler un élément non vérifié.',
-      ),
-      _ when _additionsOpen => (
-        Icons.edit_calendar_outlined,
-        AppColors.primary,
-        _dateFinalisation != null
-            ? 'Vous pouvez ajouter des éléments jusqu\'au '
-                  '${_dateFmt.format(DateTime(_dateFinalisation!.year, _dateFinalisation!.month + 1, _dateFinalisation!.day))}.'
-            : 'Vous pouvez ajouter des éléments non vérifiés (fenêtre d\'1 mois).',
-      ),
-      _ => (
-        Icons.lock_clock_outlined,
-        AppColors.error,
-        'La période d\'ajout (1 mois après la finalisation) est terminée.',
-      ),
-    };
+    final color = !_finalise
+        ? AppColors.onSurfaceVariant
+        : (_additionsOpen ? AppColors.primary : AppColors.error);
+    final icon = !_finalise
+        ? Icons.info_outline
+        : (_additionsOpen
+              ? Icons.edit_calendar_outlined
+              : Icons.lock_clock_outlined);
+    // Réserves « après entrée » : la fenêtre est ouverte.
+    final heading = _additionsOpen && widget.typeEdl == 'entree'
+        ? 'Réserves après entrée'
+        : null;
+    final text = reserveWindowText(
+      finalise: _finalise,
+      open: _additionsOpen,
+      windowDays: _avenantWindowDays,
+      dateFinalisation: _dateFinalisation,
+    );
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
@@ -10595,13 +12065,24 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, size: 18, color: color),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: Text(
-              text,
-              style: AppTypography.bodyMd.copyWith(color: color),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (heading != null)
+                  Text(
+                    heading,
+                    style: AppTypography.bodyMd.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                Text(text, style: AppTypography.bodyMd.copyWith(color: color)),
+              ],
             ),
           ),
         ],
@@ -10658,6 +12139,16 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
               ),
             ],
           ),
+          if (a.wallKey != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              a.wallLabel,
+              style: AppTypography.labelSm.copyWith(
+                color: AppColors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           if (stamp != null) ...[
             const SizedBox(height: 2),
             Text(
@@ -10705,6 +12196,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
             List<String> photos,
             int? pieceId,
             int? chambreId,
+            String? wallKey,
           })
         >(
           context: context,
@@ -10723,6 +12215,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       await ObservationsEdlDatasource.insertAddition(
         ObservationEdl(
           etatDesLieuxId: _privatifId!,
+          wallKey: res.wallKey,
           pieceId: res.pieceId,
           chambreId: res.chambreId,
           description: res.description,
@@ -10731,33 +12224,44 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
           isAddition: true,
         ),
       );
-      // Locataire → prévenir le propriétaire (notification in-app + e-mail).
-      if (_isLocataire) {
-        final comodo = res.chambreId != null
-            ? widget.chambre.roomName
-            : (_pieces.where((p) => p.id == res.pieceId).firstOrNull?.nom ??
-                  'comodo');
-        final nom =
-            AuthService.currentUser?.userMetadata?['full_name'] as String?;
-        await NotificationsDatasource.notifyEdlProprietaire(
-          edlId: _privatifId!,
+    } catch (e) {
+      _snack('Erreur : $e');
+      return;
+    }
+    // Retour immédiat à l'utilisateur : la liste est rechargée et le succès
+    // annoncé AVANT les notifications (l'e-mail passe par une edge function
+    // dont la réponse peut tarder — on ne la fait pas attendre).
+    await _loadObservations();
+    if (mounted) _snack('Réserve enregistrée.');
+    // Locataire → prévenir le propriétaire (notification in-app + e-mail),
+    // en tâche de fond (best-effort, les deux appels absorbent leurs erreurs).
+    if (_isLocataire) {
+      final comodo = res.chambreId != null
+          ? widget.chambre.roomName
+          : (_pieces.where((p) => p.id == res.pieceId).firstOrNull?.nom ??
+                'comodo');
+      final nom =
+          AuthService.currentUser?.userMetadata?['full_name'] as String?;
+      final edlId = _privatifId!;
+      final chambreNom = widget.chambre.roomName;
+      unawaited(
+        NotificationsDatasource.notifyEdlProprietaire(
+          edlId: edlId,
           type: 'edl_addition',
-          title: 'Nouvel avenant',
+          title: 'Nouvelle réserve',
           body:
-              '${nom ?? 'Le locataire'} a ajouté un élément ($comodo) à '
-              "l'état des lieux de ${widget.chambre.roomName}.",
-        );
-        await EtatDesLieuxDatasource.notifyAddition(
-          edlId: _privatifId!,
+              '${nom ?? 'Le locataire'} a ajouté une réserve ($comodo) à '
+              "l'état des lieux de $chambreNom.",
+        ),
+      );
+      unawaited(
+        EtatDesLieuxDatasource.notifyAddition(
+          edlId: edlId,
           locataireNom: nom,
           comodo: comodo,
           texte: res.description,
-        );
-      }
-      await _loadObservations();
-      if (mounted) _snack('Avenant enregistré.');
-    } catch (e) {
-      _snack('Erreur : $e');
+        ),
+      );
     }
   }
 
@@ -11047,6 +12551,53 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     );
   }
 
+  /// Vue locataire du garant : uniquement quand le bail est « avec garant »
+  /// (le choix avec/sans est au propriétaire et figure dans « Conditions du
+  /// bail »). Le locataire gère SES garants ; le retrait demande confirmation.
+  Widget _garantLocataireSection() {
+    if (_bailAvecGarant != true) return const SizedBox.shrink();
+    final canManage = widget.superAdmin || (!_bailFullySigned && !_resilie);
+    final linked = _activeGarants
+        .where((g) => _garantIds.contains(g.id))
+        .toList();
+    final unlinked = _activeGarants
+        .where((g) => !_garantIds.contains(g.id))
+        .toList();
+    return Card(
+      key: const ValueKey('garant-locataire'),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Garant du bail', style: AppTypography.titleLg),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Votre garant est rattaché à ce bail. Obligatoire pour signer le '
+              'bail.',
+              style: AppTypography.labelSm.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (_activeGarants.isEmpty)
+              _garantRequisBanner()
+            else ...[
+              ..._edlGarantCards(
+                linked: linked,
+                unlinked: unlinked,
+                canManage: canManage,
+                onLink: _linkGarant,
+                onUnlink: _unlinkGarant,
+              ),
+              if (linked.isEmpty && unlinked.isEmpty) _garantRequisBanner(),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Bandeau d'alerte « garant requis » (aucun garant actif du locataire).
   Widget _garantRequisBanner() => _edlGarantRequisBanner(
     _edlGarantRequisMessage(isLocataire: _isLocataire),
@@ -11144,19 +12695,40 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _EcheanceDiagBanner(reason: _echeanceDiag),
-        // Conditions obligatoires (avenant, garant, caution, signature).
-        _avenantSection(),
-        const SizedBox(height: AppSpacing.md),
-        // Bloc unique : choix « avec garant » + garant(s) (petites cartes).
-        _garantChoiceSection(),
-        const SizedBox(height: AppSpacing.md),
-        _edlCautionCard(
-          context,
-          mode: _cautionMode,
-          details: _cautionDetails,
-          readOnly: _readOnly,
-          onChanged: _setCautionMode,
-        ),
+        if (_isLocataire) ...[
+          // Locataire : récapitulatif en lecture seule (loyer, dépôt, durée,
+          // dates, caution, avenant, garant) + SES garants. Aucun contrôle de
+          // configuration du propriétaire.
+          _edlConditionsBailCard(_conditionsBailResume()),
+          const SizedBox(height: AppSpacing.md),
+          _garantLocataireSection(),
+        ] else ...[
+          if (widget.typeEdl == 'entree') ...[
+            _edlConditionsFinancieresCard(
+              _conditionsBailResume(),
+              dureeMois:
+                  _edlModel?.dureeBailMois ??
+                  widget.chambre.dureeBailMois ??
+                  widget.immeuble.dureeBailMois,
+              finalise: _finalise,
+              individuel: true,
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          // Conditions obligatoires (avenant, garant, caution, signature).
+          _avenantSection(),
+          const SizedBox(height: AppSpacing.md),
+          // Bloc unique : choix « avec garant » + garant(s) (petites cartes).
+          _garantChoiceSection(),
+          const SizedBox(height: AppSpacing.md),
+          _edlCautionCard(
+            context,
+            mode: _cautionMode,
+            details: _cautionDetails,
+            readOnly: _readOnly,
+            onChanged: _setCautionMode,
+          ),
+        ],
         const SizedBox(height: AppSpacing.md),
         _signatureSection(),
         const SizedBox(height: AppSpacing.md),
@@ -11326,6 +12898,17 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
 
   Future<void> _unlinkGarant(int id) async {
     if (_privatifId == null) return;
+    // Confirmation : un clic accidentel sur la corbeille ne doit pas délier.
+    final nom = _activeGarants
+        .where((g) => g.id == id)
+        .map((g) => g.displayName)
+        .firstOrNull;
+    final ok = await showConfirmUnlinkGarant(
+      context,
+      garantNom: nom ?? 'ce garant',
+      avecGarant: _bailAvecGarant == true,
+    );
+    if (!ok || !mounted) return;
     setState(() => _garantIds = _garantIds.where((x) => x != id).toList());
     try {
       await EtatDesLieuxDatasource.unlinkGarant(_privatifId!, id);
@@ -11386,21 +12969,24 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     final color = done == 6
         ? AppColors.primary
         : (done > 0 ? AppColors.secondary : AppColors.onSurfaceVariant);
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 2,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: AppRadius.borderFull,
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Text(
-        '$done/6',
-        style: AppTypography.labelSm.copyWith(
-          color: color,
-          fontWeight: FontWeight.w700,
+    return Tooltip(
+      message: kCompteurMursAide,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: 2,
+        ),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: AppRadius.borderFull,
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Text(
+          '$done/6',
+          style: AppTypography.labelSm.copyWith(
+            color: color,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     );
@@ -11408,6 +12994,15 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
 
   /// Bloc accordéon (comme le collectif) : en-tête cliquable + plan de murs
   /// (6 zones) + observations dans le corps dépliable.
+  /// Aide du plan en lecture seule (voir [roomReadOnlyHint]) : renvoie le
+  /// locataire vers « Réserves » seulement quand on peut y ajouter quelque chose.
+  RoomReadOnlyHint get _planHint => roomReadOnlyHint(
+    isLocataire: _isLocataire,
+    finalise: _finalise,
+    reservesOpen: _additionsOpen,
+    signed: _locataireAccepte,
+  );
+
   Widget _buildRoomBlock({
     required String tileId,
     required String name,
@@ -11449,7 +13044,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: _obsBadge(obs),
+          trailing: _edlRoomTrailing(_obsBadge(obs), inventorySection),
           childrenPadding: EdgeInsets.zero,
           children: [
             Container(
@@ -11463,6 +13058,19 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // F4 : dernier état connu (selo + Inchangée + Réinitialiser).
+                  Builder(
+                    builder: (_) {
+                      final t = HistoriqueTarget.fromTileId(tileId, name);
+                      if (t == null) return const SizedBox.shrink();
+                      return EdlHistoriqueBadge(
+                        edlId: edlId,
+                        target: t,
+                        readOnly: _readOnly,
+                        onChanged: _loadAll,
+                      );
+                    },
+                  ),
                   RepaintBoundary(
                     child: _RoomDiagram(
                       chambreName: name,
@@ -11471,6 +13079,11 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
                       observations: obs,
                       entreeObservations: entreeObs,
                       readOnly: _readOnly,
+                      readOnlyHelp: _planHint.help,
+                      readOnlyTapMessage: _planHint.tapMessage,
+                      onOpenReserves: _planHint.canOpenReserves
+                          ? () => _tabCtrl.animateTo(kReservesTabIndex)
+                          : null,
                       onEditWall: (k) => _openWall(
                         k,
                         edlId: edlId,
@@ -11550,6 +13163,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
                       onAddLigne: () => _addLigneTo(inventorySection),
                       onSaveLigne: _saveLigne,
                       onDeleteLigne: _deleteLigne,
+                      onMarkAllBon: _markAllBon,
                     ),
                   ],
                 ],
@@ -11653,7 +13267,28 @@ class _BailDialogResult {
 }
 
 class _FinaliserBailDialog extends StatefulWidget {
-  const _FinaliserBailDialog();
+  /// Date de l'EDL en cours (celle affichée dans la fiche à l'ouverture).
+  final DateTime? edlDate;
+
+  /// `entree` | `sortie` : seul un EDL d'entrée fixe le début de bail par défaut.
+  final String typeEdl;
+
+  /// Durées héritées (chambre d'abord, puis immeuble) ; repli 12 mois.
+  final int? chambreDureeMois;
+  final int? immeubleDureeMois;
+
+  /// Valeurs déjà enregistrées sur l'EDL (prioritaires sur les défauts).
+  final DateTime? existingDebut;
+  final int? existingDuree;
+
+  const _FinaliserBailDialog({
+    this.edlDate,
+    this.typeEdl = 'entree',
+    this.chambreDureeMois,
+    this.immeubleDureeMois,
+    this.existingDebut,
+    this.existingDuree,
+  });
 
   @override
   State<_FinaliserBailDialog> createState() => _FinaliserBailDialogState();
@@ -11664,18 +13299,31 @@ class _FinaliserBailDialogState extends State<_FinaliserBailDialog> {
   static final _fmt = DateFormat('dd/MM/yyyy');
 
   final DateTime _dateFinalisation = DateTime.now();
-  late DateTime _dateDebut = DateTime.now();
-  int _dureeMois = 12;
-  // _dateFin est recalculé quand l'utilisateur change le début ou la durée,
-  // mais il peut aussi être modifié manuellement via le date picker.
-  late DateTime _dateFin = _calcDateFin(DateTime.now(), 12);
+  late DateTime _dateDebut;
+  late int _dureeMois;
+  // _dateFin est recalculé quand l'utilisateur change le début ou la durée
+  // (toujours, même après une saisie manuelle), mais il peut aussi être
+  // modifié manuellement via le date picker.
+  late DateTime _dateFin;
 
-  static DateTime _calcDateFin(DateTime debut, int mois) {
-    final m = debut.month - 1 + mois;
-    final year = debut.year + m ~/ 12;
-    final month = m % 12 + 1;
-    final maxDay = DateUtils.getDaysInMonth(year, month);
-    return DateTime(year, month, math.min(debut.day, maxDay));
+  bool get _isEntree => widget.typeEdl == 'entree';
+
+  /// Chips de durée : les standards + la durée héritée si elle n'en fait pas partie.
+  List<int> get _dureesChips => ({..._durees, _dureeMois}.toList()..sort());
+
+  @override
+  void initState() {
+    super.initState();
+    _dureeMois =
+        widget.existingDuree ??
+        defaultBailDuree(
+          chambre: widget.chambreDureeMois,
+          immeuble: widget.immeubleDureeMois,
+        );
+    _dateDebut =
+        widget.existingDebut ??
+        defaultBailStart(edlEntreeDate: _isEntree ? widget.edlDate : null);
+    _dateFin = bailEndDate(_dateDebut, _dureeMois);
   }
 
   Future<void> _pickDateDebut() async {
@@ -11688,7 +13336,7 @@ class _FinaliserBailDialogState extends State<_FinaliserBailDialog> {
     if (picked != null) {
       setState(() {
         _dateDebut = picked;
-        _dateFin = _calcDateFin(picked, _dureeMois);
+        _dateFin = bailEndDate(picked, _dureeMois);
       });
     }
   }
@@ -11706,7 +13354,7 @@ class _FinaliserBailDialogState extends State<_FinaliserBailDialog> {
   void _onDureeChanged(int d) {
     setState(() {
       _dureeMois = d;
-      _dateFin = _calcDateFin(_dateDebut, d);
+      _dateFin = bailEndDate(_dateDebut, d);
     });
   }
 
@@ -11781,7 +13429,7 @@ class _FinaliserBailDialogState extends State<_FinaliserBailDialog> {
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
-                children: _durees
+                children: _dureesChips
                     .map(
                       (d) => ChoiceChip(
                         label: Text('$d mois'),
@@ -11803,6 +13451,36 @@ class _FinaliserBailDialogState extends State<_FinaliserBailDialog> {
                   fontSize: 12,
                 ),
               ),
+              // Avertissements non bloquants (dates incohérentes avec l'EDL).
+              for (final w in bailDateWarnings(
+                edlDate: widget.edlDate,
+                dateFinalisation: _dateFinalisation,
+                dateDebut: _dateDebut,
+                isEntree: _isEntree,
+              ))
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 18,
+                        color: AppColors.error,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          w,
+                          style: AppTypography.bodyMd.copyWith(
+                            color: AppColors.error,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),

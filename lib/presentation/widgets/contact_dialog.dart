@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/demandes_contact.dart';
+import 'package:habitafrance/data/models/candidature.dart';
+import 'package:habitafrance/presentation/widgets/candidature_dialog.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/theme/app_button_sizes.dart';
@@ -32,7 +34,7 @@ Future<void> showContactDialog(
       immeubleId: immeubleId,
       immeubleName: immeubleName,
       chambreName: chambreName,
-      onConfirm: (message) async {
+      onConfirm: (message, documentIds) async {
         Navigator.of(ctx).pop();
         try {
           await DemandesContactDatasource.createWithMessage(
@@ -40,12 +42,27 @@ Future<void> showContactDialog(
             immeubleId: immeubleId,
             chambreId: chambreId,
             message: message,
+            documentIds: documentIds,
           );
           onSent?.call();
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(documentIds.isEmpty
+                    ? 'Votre message a été envoyé au propriétaire.'
+                    : 'Votre candidature a été envoyée avec ${documentIds.length} '
+                        'document${documentIds.length > 1 ? 's' : ''}.'),
+              ),
+            );
+          }
+        } on CandidatureShareException {
+          // Le message est parti, aucun document n'est partagé (sans risque).
+          onSent?.call();
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('Votre message a été envoyé au propriétaire.'),
+                content: Text('Message envoyé, mais votre dossier n\'a pas pu '
+                    'être partagé. Aucun document n\'a été transmis.'),
               ),
             );
           }
@@ -65,7 +82,7 @@ class _ContactDialog extends StatefulWidget {
   final int immeubleId;
   final String immeubleName;
   final String? chambreName;
-  final Future<void> Function(String message) onConfirm;
+  final Future<void> Function(String message, List<int> documentIds) onConfirm;
 
   const _ContactDialog({
     required this.profile,
@@ -83,6 +100,26 @@ class _ContactDialogState extends State<_ContactDialog> {
   bool _loading = false;
   final _msgCtrl = TextEditingController();
   String? _proprioNom;
+  CandidatureSelection _candidature = const CandidatureSelection();
+
+  /// Dernier texte pré-rempli par la candidature : on ne l'écrase/retire que
+  /// s'il n'a pas été modifié par le locataire.
+  String? _prefill;
+
+  void _onCandidature(CandidatureSelection sel) {
+    final msg = candidatureDefaultMessage(
+        chambreName: widget.chambreName, immeubleName: widget.immeubleName);
+    setState(() {
+      if (sel.enabled && _msgCtrl.text.trim().isEmpty) {
+        _msgCtrl.text = msg;
+        _prefill = msg;
+      } else if (!sel.enabled && _prefill != null && _msgCtrl.text == _prefill) {
+        _msgCtrl.clear();
+        _prefill = null;
+      }
+      _candidature = sel;
+    });
+  }
 
   @override
   void initState() {
@@ -198,6 +235,11 @@ class _ContactDialogState extends State<_ContactDialog> {
                     ],
                   ),
                 ),
+                const SizedBox(height: AppSpacing.md),
+                CandidatureDossierSection(
+                  locataireId: p.id,
+                  onChanged: _onCandidature,
+                ),
                 const SizedBox(height: AppSpacing.lg),
                 Text('Votre message',
                     style: AppTypography.labelMd
@@ -234,13 +276,14 @@ class _ContactDialogState extends State<_ContactDialog> {
                     AppButton.primary(
                       size: AppButtonSize.compact,
                       icon: Icons.send_outlined,
-                      label: 'Envoyer',
+                      label: _candidature.enabled ? 'Envoyer ma candidature' : 'Envoyer',
                       isBusy: _loading,
                       onPressed: (_loading || _msgCtrl.text.trim().isEmpty)
                           ? null
                           : () async {
                               setState(() => _loading = true);
-                              await widget.onConfirm(_msgCtrl.text);
+                              await widget.onConfirm(
+                                  _msgCtrl.text, _candidature.documentIds);
                             },
                     ),
                   ],

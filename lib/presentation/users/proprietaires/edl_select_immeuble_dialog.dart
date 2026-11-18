@@ -1,5 +1,5 @@
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/public_photo.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
@@ -274,10 +274,9 @@ class _Thumb extends StatelessWidget {
                 child: Icon(Icons.apartment_outlined,
                     color: AppColors.onSurfaceVariant),
               )
-            : CachedNetworkImage(
-                imageUrl: url!.trim(),
-                fit: BoxFit.cover,
-                placeholder: (_, _) => Container(
+            : PublicPhoto(
+                url: url!.trim(),
+                placeholder: (_) => Container(
                   color: AppColors.surfaceContainerHighest,
                   child: const Center(
                     child: SizedBox(
@@ -287,7 +286,7 @@ class _Thumb extends StatelessWidget {
                     ),
                   ),
                 ),
-                errorWidget: (_, _, _) => Container(
+                errorWidget: (_) => Container(
                   color: AppColors.surfaceContainerHighest,
                   child: Icon(Icons.apartment_outlined,
                       color: AppColors.onSurfaceVariant),

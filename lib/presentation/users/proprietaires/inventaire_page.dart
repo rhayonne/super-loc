@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/presentation/widgets/app_date_picker.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:habitafrance/data/datasources/auth_service.dart';
@@ -28,6 +28,7 @@ import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/currency.dart';
+import 'package:habitafrance/utils/meuble_search.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Liste principale
@@ -42,11 +43,18 @@ class InventairePage extends StatefulWidget {
   /// Ouvre directement le formulaire d'ajout.
   final bool initialShowForm;
 
+  /// Si fourni, la barre de titre affiche un bouton « Retour » (page ouverte
+  /// depuis une fiche, ex. détail d'immeuble) et [subtitle] sous le titre.
+  final VoidCallback? onBack;
+  final String? subtitle;
+
   const InventairePage({
     super.key,
     this.prefilledImmeubleId,
     this.prefilledChambreId,
     this.initialShowForm = false,
+    this.onBack,
+    this.subtitle,
   });
 
   @override
@@ -100,7 +108,7 @@ class _InventairePageState extends State<InventairePage> {
   @override
   Widget build(BuildContext context) {
     if (_showForm) {
-      return _InventaireForm(
+      return InventaireArticleForm(
         existing: _editing,
         prefilledImmeubleId: widget.prefilledImmeubleId,
         prefilledChambreId: widget.prefilledChambreId,
@@ -130,6 +138,14 @@ class _InventairePageState extends State<InventairePage> {
           children: [
             AppTopBar(
               title: 'Inventaire',
+              subtitle: widget.subtitle,
+              leading: widget.onBack == null
+                  ? null
+                  : IconButton.outlined(
+                      icon: const Icon(Icons.arrow_back),
+                      tooltip: 'Retour',
+                      onPressed: widget.onBack,
+                    ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -925,27 +941,55 @@ class _InvFilterChip extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Formulaire
 
-class _InventaireForm extends StatefulWidget {
+/// Formulaire « Ajouter un article » / « Modifier l'article ».
+///
+/// En création, deux actions dans une **barre collante** en bas (toujours
+/// visible, sans défiler) :
+///  * **« Ajouter et continuer »** — enregistre, puis vide le formulaire en
+///    **gardant l'emplacement** (immeuble, chambre ou pièce) et la case
+///    « Afficher dans l'annonce », avec une confirmation discrète « Article
+///    ajouté ». Meubler une chambre de six articles ne demande plus six
+///    allers-retours par la liste (constat P-10).
+///  * **« Enregistrer »** — enregistre et revient à la liste.
+///
+/// Public (et injectable) uniquement pour les tests de widget : [bundleLoader],
+/// [createArticle] et [existingLister] remplacent les accès Supabase.
+@visibleForTesting
+class InventaireArticleForm extends StatefulWidget {
   final InventaireModel? existing;
   final int? prefilledImmeubleId;
   final int? prefilledChambreId;
   final void Function(bool refresh) onClose;
 
-  const _InventaireForm({
+  /// Données du formulaire (défaut : lecture Supabase du propriétaire courant).
+  final Future<InventaireFormBundle> Function()? bundleLoader;
+
+  /// Création d'un article (défaut : `InventaireDatasource.create`).
+  final Future<void> Function(InventaireModel article)? createArticle;
+
+  /// Articles déjà présents dans l'immeuble, pour la détection de doublon
+  /// (défaut : `InventaireDatasource.listByImmeuble`).
+  final Future<List<InventaireModel>> Function(int immeubleId)? existingLister;
+
+  const InventaireArticleForm({
+    super.key,
     this.existing,
     this.prefilledImmeubleId,
     this.prefilledChambreId,
     required this.onClose,
+    this.bundleLoader,
+    this.createArticle,
+    this.existingLister,
   });
 
   bool get isEditing => existing != null;
 
   @override
-  State<_InventaireForm> createState() => _InventaireFormState();
+  State<InventaireArticleForm> createState() => _InventaireFormState();
 }
 
-class _InventaireFormState extends State<_InventaireForm> {
-  late Future<_FormBundle> _bundleFuture;
+class _InventaireFormState extends State<InventaireArticleForm> {
+  late Future<InventaireFormBundle> _bundleFuture;
 
   ImmeublesModel? _immeuble;
   ChambreModel? _chambre;
@@ -978,6 +1022,16 @@ class _InventaireFormState extends State<_InventaireForm> {
   bool _isSaving = false;
   bool _dirty = false;
 
+  /// Incrémenté à chaque « Ajouter et continuer » : re-clé les champs qui
+  /// gardent leur propre état (autocomplete du nom, photos) pour les vider.
+  int _generation = 0;
+
+  /// Articles créés pendant cette ouverture du formulaire — la liste doit
+  /// être rechargée à la fermeture même si le dernier formulaire est vide.
+  int _ajoutes = 0;
+
+  final _scrollCtrl = ScrollController();
+
   void _markDirty() {
     if (!_dirty) _dirty = true;
   }
@@ -998,13 +1052,15 @@ class _InventaireFormState extends State<_InventaireForm> {
     _qtCtrl.dispose();
     _descCtrl.dispose();
     _valeurAchatCtrl.dispose();
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
-  Future<_FormBundle> _loadBundle() async {
+  /// Lecture Supabase par défaut (remplacée par `bundleLoader` en test).
+  Future<InventaireFormBundle> _fetchBundle() async {
     final ownerId = AuthService.currentUser?.id;
     if (ownerId == null) {
-      return const _FormBundle(
+      return const InventaireFormBundle(
         immeubles: [],
         allChambres: [],
         allPieces: [],
@@ -1026,13 +1082,21 @@ class _InventaireFormState extends State<_InventaireForm> {
       pieces.addAll(await PiecesDatasource.listByImmeuble(id));
     }
 
-    final bundle = _FormBundle(
+    return InventaireFormBundle(
       immeubles: immeubles,
       allChambres: chambres,
       allPieces: pieces,
       refs: refs,
       categories: categories,
     );
+  }
+
+  Future<InventaireFormBundle> _loadBundle() async {
+    final bundle = await (widget.bundleLoader ?? _fetchBundle)();
+    final immeubles = bundle.immeubles;
+    final chambres = bundle.allChambres;
+    final pieces = bundle.allPieces;
+    final refs = bundle.refs;
 
     // Pre-fill immeuble/chambre after loading
     if (mounted) {
@@ -1095,7 +1159,10 @@ class _InventaireFormState extends State<_InventaireForm> {
   /// continuer (pas de doublon, ou l'utilisateur confirme malgré tout).
   Future<bool> _checkDuplicate(String nom) async {
     try {
-      final existing = await InventaireDatasource.listByImmeuble(_immeuble!.id);
+      final existing =
+          await (widget.existingLister ?? InventaireDatasource.listByImmeuble)(
+            _immeuble!.id,
+          );
       final n = nom.toLowerCase().trim();
       final dup = existing.where(
         (it) =>
@@ -1138,7 +1205,10 @@ class _InventaireFormState extends State<_InventaireForm> {
     }
   }
 
-  Future<void> _save() async {
+  /// Enregistre l'article. [continuer] (création seulement) : au lieu de
+  /// revenir à la liste, vide le formulaire en gardant l'emplacement.
+  Future<void> _save({bool continuer = false}) async {
+    if (_isSaving) return;
     if (_immeuble == null) {
       _snack('Sélectionnez un immeuble.');
       return;
@@ -1179,11 +1249,14 @@ class _InventaireFormState extends State<_InventaireForm> {
       if (widget.isEditing) {
         await InventaireDatasource.update(model.id, model);
       } else {
-        await InventaireDatasource.create(model);
+        await (widget.createArticle ?? InventaireDatasource.create)(model);
       }
 
-      if (mounted) {
-        _dirty = false;
+      if (!mounted) return;
+      _dirty = false;
+      if (continuer && !widget.isEditing) {
+        _resetPourArticleSuivant(nom);
+      } else {
         widget.onClose(true);
       }
     } catch (e) {
@@ -1193,10 +1266,46 @@ class _InventaireFormState extends State<_InventaireForm> {
     }
   }
 
+  /// Après « Ajouter et continuer » : vide l'article mais **garde
+  /// l'emplacement** (immeuble, chambre ou pièce) et la case « Afficher dans
+  /// l'annonce » — c'est ce qu'on re-saisissait à chaque meuble.
+  void _resetPourArticleSuivant(String nomAjoute) {
+    setState(() {
+      _ajoutes++;
+      _generation++;
+      _meubleRef = null;
+      _nomText = '';
+      _valeurCtrl.clear();
+      _qtCtrl.text = '1';
+      _descCtrl.clear();
+      _valeurAchatCtrl.clear();
+      _dateAcquisition = null;
+      _categorieVetuste = null;
+      _photos = [];
+    });
+    if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
+    final lieu = _chambre?.roomName ?? _piece?.nom;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(
+            lieu == null
+                ? 'Article ajouté : $nomAjoute'
+                : 'Article ajouté : $nomAjoute ($lieu)',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
+  }
+
   /// Fermeture avec garde « modifications non enregistrées ».
   Future<void> _handleClose() async {
     if (!_dirty) {
-      widget.onClose(false);
+      // Des articles ont pu être ajoutés via « Ajouter et continuer ».
+      widget.onClose(_ajoutes > 0);
       return;
     }
     final choice = await showUnsavedChangesDialog(context);
@@ -1205,10 +1314,70 @@ class _InventaireFormState extends State<_InventaireForm> {
       case UnsavedChoice.cancel:
         return;
       case UnsavedChoice.discard:
-        widget.onClose(false);
+        widget.onClose(_ajoutes > 0);
       case UnsavedChoice.save:
         await _save();
     }
+  }
+
+  /// Barre d'action **collante** : les boutons restent visibles sans défiler
+  /// jusqu'au bas du formulaire. En création : « Ajouter et continuer » +
+  /// « Enregistrer » ; en édition : « Enregistrer les modifications » seul.
+  Widget _buildActionBar() {
+    final save = AppButton.save(
+      key: const ValueKey('article_enregistrer'),
+      label: widget.isEditing ? 'Enregistrer les modifications' : 'Enregistrer',
+      isBusy: _isSaving,
+      fullWidth: true,
+      onPressed: _isSaving ? null : _save,
+    );
+    final continuer = AppButton.edit(
+      key: const ValueKey('article_ajouter_continuer'),
+      icon: Icons.playlist_add,
+      label: 'Ajouter et continuer',
+      fullWidth: true,
+      onPressed: _isSaving ? null : () => _save(continuer: true),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLowest,
+        border: Border(top: BorderSide(color: AppColors.outlineVariant)),
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.sm,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: widget.isEditing
+              ? save
+              : LayoutBuilder(
+                  builder: (context, c) {
+                    // Deux libellés côte à côte ne tiennent pas sous ~420 px.
+                    if (c.maxWidth < 420) {
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          continuer,
+                          const SizedBox(height: AppSpacing.sm),
+                          save,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: continuer),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: save),
+                      ],
+                    );
+                  },
+                ),
+        ),
+      ),
+    );
   }
 
   void _snack(String msg) =>
@@ -1239,7 +1408,7 @@ class _InventaireFormState extends State<_InventaireForm> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<_FormBundle>(
+    return FutureBuilder<InventaireFormBundle>(
       future: _bundleFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -1254,7 +1423,7 @@ class _InventaireFormState extends State<_InventaireForm> {
         }
         final bundle =
             snapshot.data ??
-            const _FormBundle(
+            const InventaireFormBundle(
               immeubles: [],
               allChambres: [],
               allPieces: [],
@@ -1294,6 +1463,7 @@ class _InventaireFormState extends State<_InventaireForm> {
             Expanded(
               child: Center(
                 child: SingleChildScrollView(
+                  controller: _scrollCtrl,
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),
@@ -1303,18 +1473,14 @@ class _InventaireFormState extends State<_InventaireForm> {
                         // ── Nom de l'article ──────────────────────────
                         _label("NOM DE L'ARTICLE"),
                         Autocomplete<MeubleReferenceModel>(
+                          key: ValueKey('article_nom_$_generation'),
                           initialValue: TextEditingValue(text: _nomText),
                           displayStringForOption: _meubleDisplayText,
-                          optionsBuilder: (tev) {
-                            final q = tev.text.toLowerCase().trim();
-                            if (q.isEmpty) return bundle.refs.take(30);
-                            return bundle.refs.where(
-                              (r) =>
-                                  r.nom.toLowerCase().contains(q) ||
-                                  (r.categorie?.toLowerCase().contains(q) ??
-                                      false),
-                            );
-                          },
+                          // Sans accents + synonymes (« frigo » →
+                          // Réfrigérateur) ; saisie vide = début du catalogue.
+                          optionsBuilder: (tev) => tev.text.trim().isEmpty
+                              ? bundle.refs.take(30)
+                              : filterMeubleRefs(bundle.refs, tev.text),
                           onSelected: (r) => setState(() {
                             _meubleRef = r;
                             _nomText = r.nom;
@@ -1351,13 +1517,7 @@ class _InventaireFormState extends State<_InventaireForm> {
                                 // Le texte saisi devient le nom ; s'il correspond
                                 // exactement à une référence du catalogue, on la lie
                                 // (meubleRefId), sinon c'est un nom libre (nomCustom).
-                                final match = bundle.refs
-                                    .where(
-                                      (r) =>
-                                          r.nom.toLowerCase() ==
-                                          v.toLowerCase().trim(),
-                                    )
-                                    .firstOrNull;
+                                final match = exactMeubleRef(bundle.refs, v);
                                 setState(() {
                                   _nomText = v;
                                   _meubleRef = match;
@@ -1390,6 +1550,14 @@ class _InventaireFormState extends State<_InventaireForm> {
                           onChanged: widget.prefilledImmeubleId != null
                               ? null
                               : (v) {
+                                  // Ne pas rendre le focus au champ « nom » : à la
+                                  // fermeture du menu, Flutter le restitue à
+                                  // l'ancien champ focalisé et ses suggestions
+                                  // (saisie vide = catalogue) se rouvraient par-dessus
+                                  // le champ Immeuble (W4-14).
+                                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                                    if (mounted) FocusManager.instance.primaryFocus?.unfocus();
+                                  });
                                   setState(() {
                                     _markDirty();
                                     _immeuble = v;
@@ -1752,6 +1920,7 @@ class _InventaireFormState extends State<_InventaireForm> {
                         // ── Photos ────────────────────────────────────
                         _label('PHOTOS (optionnel)'),
                         PhotoPickerField(
+                          key: ValueKey('article_photos_$_generation'),
                           folder: 'inventaire',
                           initialPhotos: _photos,
                           onChanged: (urls) => setState(() {
@@ -1759,22 +1928,14 @@ class _InventaireFormState extends State<_InventaireForm> {
                             _markDirty();
                           }),
                         ),
-                        const SizedBox(height: AppSpacing.xl),
-
-                        AppButton.save(
-                          label: widget.isEditing
-                              ? 'Enregistrer les modifications'
-                              : 'Ajouter à l\'inventaire',
-                          isBusy: _isSaving,
-                          fullWidth: true,
-                          onPressed: _isSaving ? null : _save,
-                        ),
+                        const SizedBox(height: AppSpacing.md),
                       ],
                     ),
                   ),
                 ),
               ),
             ),
+            _buildActionBar(),
           ],
         );
       },
@@ -1791,14 +1952,16 @@ class _PageData {
   const _PageData({required this.immeubles, required this.items});
 }
 
-class _FormBundle {
+/// Données chargées une fois à l'ouverture du formulaire d'article.
+@visibleForTesting
+class InventaireFormBundle {
   final List<ImmeublesModel> immeubles;
   final List<ChambreModel> allChambres;
   final List<PieceModel> allPieces;
   final List<MeubleReferenceModel> refs;
   final List<String> categories;
 
-  const _FormBundle({
+  const InventaireFormBundle({
     required this.immeubles,
     required this.allChambres,
     required this.allPieces,

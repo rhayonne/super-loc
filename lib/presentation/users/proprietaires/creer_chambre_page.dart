@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
@@ -18,6 +18,32 @@ import 'package:habitafrance/utils/currency.dart';
 import 'package:habitafrance/utils/responsive_form_wrapper.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+
+/// Que faire une fois la chambre enregistrée ?
+@visibleForTesting
+enum ChambrePostSave {
+  /// Rendre la main à l'écran parent (retour à la fiche de l'immeuble / liste).
+  notifyParent,
+
+  /// Page utilisée seule : formulaire vierge, **immeuble conservé**, prêt pour
+  /// la chambre suivante.
+  resetKeepingImmeuble,
+}
+
+/// Décision pure (testée sans Supabase). Constat E2E : après « Créer la
+/// chambre », la page restait sur « Nouvelle chambre » avec immeuble vidé et
+/// champs bloqués — on croyait que rien n'avait été créé et on doublonnait.
+/// Un parent qui a fourni `onSaved` reprend toujours la main ; seule une page
+/// sans parent se réinitialise sur place.
+@visibleForTesting
+ChambrePostSave chambrePostSaveAction({
+  required bool isEditing,
+  required bool fromBack,
+  required bool hasOnSaved,
+}) {
+  if (isEditing || fromBack || hasOnSaved) return ChambrePostSave.notifyParent;
+  return ChambrePostSave.resetKeepingImmeuble;
+}
 
 class CreerChambrePage extends StatefulWidget {
   final ChambreModel? chambre;
@@ -41,7 +67,10 @@ class CreerChambrePage extends StatefulWidget {
 }
 
 class _CreerChambrePageState extends State<CreerChambrePage> {
-  final _formKey = GlobalKey<FormBuilderState>();
+  // Non `final` : une nouvelle clé recrée tout le formulaire (champs, stepper,
+  // sélecteur de photos) — c'est la remise à zéro après une création.
+  var _formKey = GlobalKey<FormBuilderState>();
+  final _scrollCtrl = ScrollController();
 
   late Future<_FormBundle> _bundleFuture;
   ImmeublesModel? _selectedImmeuble;
@@ -62,6 +91,12 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
   /// Le formulaire (hors sélecteur d'immeuble) reste bloqué tant qu'aucun
   /// immeuble n'est choisi (uniquement à la création).
   bool get _locked => !_isEditing && _selectedImmeuble == null;
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -266,16 +301,15 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
         ),
       );
 
-      if (_isEditing || fromBack) {
-        widget.onSaved?.call();
+      final action = chambrePostSaveAction(
+        isEditing: _isEditing,
+        fromBack: fromBack,
+        hasOnSaved: widget.onSaved != null,
+      );
+      if (action == ChambrePostSave.notifyParent) {
+        (widget.onSaved ?? (fromBack ? widget.onBack : null))?.call();
       } else {
-        _formKey.currentState?.reset();
-        setState(() {
-          _selectedImmeuble = null;
-          _roomPhotos = [];
-          _mainPhoto = null;
-          _pricePreview = null;
-        });
+        _resetKeepingImmeuble();
       }
     } catch (e) {
       if (!mounted) return;
@@ -285,6 +319,22 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  /// Formulaire vierge pour une autre chambre, **dans le même immeuble** : le
+  /// choix d'immeuble reste (le formulaire n'est donc jamais bloqué sans
+  /// raison) et les photos de la chambre précédente disparaissent — le
+  /// `PhotoPickerField` garde son état interne, d'où la nouvelle clé de formulaire.
+  void _resetKeepingImmeuble() {
+    setState(() {
+      _formKey = GlobalKey<FormBuilderState>();
+      _roomPhotos = [];
+      _mainPhoto = null;
+      _pricePreview = null;
+      _loyer = null;
+      _cautionMois = _selectedImmeuble?.depotGarantieMois;
+    });
+    if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
   }
 
   Widget _sectionLabel(String text) => Padding(
@@ -460,6 +510,7 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
               }
 
               return SingleChildScrollView(
+                controller: _scrollCtrl,
                 child: ResponsiveFormWrapper(
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpacing.lg),
@@ -755,7 +806,9 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
           : 'Max légal : 1 mois (non meublé) · hérité de l\'immeuble',
       prefixIcon: Icons.lock_outline,
       min: 0,
-      max: 3,
+      // Plafond légal : 2 mois (meublé) / 1 mois (non meublé), comme l'aide
+      // ci-dessus et le formulaire d'immeuble.
+      max: meuble ? 2 : 1,
       onValue: (v) => setState(() => _cautionMois = v),
     );
     final duree = NumberStepperField(

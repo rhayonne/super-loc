@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/models/chambre.dart';
 import 'package:habitafrance/presentation/login_dialog.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/theme/app_breakpoints.dart';
 import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
@@ -15,6 +16,11 @@ class AppSearchBar extends StatefulWidget implements PreferredSizeWidget {
   final VoidCallback onTap;
   final Widget? leading;
 
+  /// Force l'état connecté/déconnecté (tests : évite `Supabase.instance`).
+  /// `null` = lit `AuthService.isLoggedIn`.
+  @visibleForTesting
+  final bool? loggedInOverride;
+
   const AppSearchBar({
     super.key,
     required this.listCache,
@@ -22,6 +28,7 @@ class AppSearchBar extends StatefulWidget implements PreferredSizeWidget {
     required this.isExpanded,
     required this.onTap,
     this.leading,
+    this.loggedInOverride,
   });
 
   @override
@@ -61,7 +68,7 @@ class _AppSearchBarState extends State<AppSearchBar> {
 
   @override
   Widget build(BuildContext context) {
-    final isLogged = AuthService.isLoggedIn;
+    final isLogged = widget.loggedInOverride ?? AuthService.isLoggedIn;
 
     // O tamanho é dirigido pelo foco do campo (clique dentro → grande,
     // clique fora → padrão).
@@ -69,6 +76,12 @@ class _AppSearchBarState extends State<AppSearchBar> {
 
     return AppBar(
       leading: widget.leading,
+      // L'accueil est une racine : jamais de flèche « ← » implicite. Au
+      // rechargement de /profile sans session, la pile web est ['/', '/profile']
+      // (AuthGate rend l'accueil) : `canPop` est vrai, et l'AppBar ajoutait une
+      // flèche qui ramenait… à ce même accueil. Sur mobile, le bouton menu est
+      // passé explicitement via [leading].
+      automaticallyImplyLeading: false,
       toolbarHeight: AppSearchBar.barHeight,
       elevation: 3,
       scrolledUnderElevation: 0,
@@ -80,7 +93,7 @@ class _AppSearchBarState extends State<AppSearchBar> {
       // superestimaria o espaço disponível.
       title: LayoutBuilder(
         builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 600;
+          final isWide = constraints.maxWidth >= AppBreakpoints.compact;
           final expandedWidth = isWide ? 560.0 : 400.0;
           final collapsedWidth = isWide ? 320.0 : 220.0;
           final maxAvailable = constraints.maxWidth.isFinite

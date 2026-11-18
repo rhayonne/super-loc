@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/etat_de_lieux.dart';
 import 'package:habitafrance/data/datasources/notifications.dart';
 import 'package:habitafrance/data/datasources/signatures.dart';
 import 'package:habitafrance/data/models/etat_de_lieux.dart';
 import 'package:habitafrance/presentation/users/proprietaires/bail_pdf_data.dart';
+import 'package:habitafrance/presentation/users/proprietaires/bail_pdf_preview_page.dart';
+import 'package:habitafrance/data/models/bail_notifications.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_theme.dart';
 import 'package:habitafrance/utils/signature_pad.dart';
@@ -108,6 +110,26 @@ Future<BailGarantResult?> ensureBailGarant(
   return (edl: current, blocked: false);
 }
 
+/// Ouvre l'aperçu du bail en mode « confirmation de signature » : le
+/// signataire relit le contrat, puis confirme (`true`) ou annule (`false`/`null`
+/// — bouton « Annuler », retour système). **Aucune écriture** n'a lieu ici.
+Future<bool?> openBailSignaturePreview(
+  BuildContext context,
+  EtatDesLieuxModel edl, {
+  required String role,
+}) {
+  return Navigator.of(context).push<bool>(
+    MaterialPageRoute<bool>(
+      builder: (_) => BailPdfPreviewPage(
+        edl: edl,
+        role: role,
+        confirmSignatureMode: true,
+      ),
+      fullscreenDialog: true,
+    ),
+  );
+}
+
 /// Vérifie qu'une signature est apposée sur le bail [edl] **avant** de l'ouvrir
 /// (aperçu / impression), pour le [role] indiqué (`proprietaire` = bailleur,
 /// `locataire`). Flux :
@@ -115,15 +137,30 @@ Future<BailGarantResult?> ensureBailGarant(
 /// 2. Sinon, propose dans un pop-up d'y apposer sa signature.
 ///    - « Continuer sans signer » → retourne l'EDL inchangé (consultation).
 ///    - « Signer » → récupère la signature sauvegardée ; à défaut, ouvre le
-///      pop-up de création de signature ; puis l'enregistre sur le bail et
-///      retourne l'EDL mis à jour (avec l'URL de signature).
+///      pop-up de création de signature ; **puis ouvre l'aperçu du bail**
+///      (« Confirmer ma signature » / « Annuler ») : celui qui signe doit
+///      relire le contrat. Ce n'est qu'à la confirmation que la signature est
+///      enregistrée sur le bail (+ audit) ; annuler n'écrit **rien** et
+///      retourne `null`.
 ///
-/// Retourne `null` uniquement si l'utilisateur ferme/annule entièrement le flux
-/// (l'appelant n'ouvre alors pas le document).
+/// Retourne `null` si l'utilisateur ferme/annule le flux (l'appelant n'ouvre
+/// alors pas le document).
+///
+/// Les paramètres `…Override` n'existent que pour les tests (sans Supabase ni
+/// PDF) ; en production, les implémentations réelles sont utilisées.
 Future<EtatDesLieuxModel?> ensureBailSignature(
   BuildContext context,
   EtatDesLieuxModel edl, {
   required String role,
+  VoidCallback? onVoirFinances,
+  @visibleForTesting Future<String?> Function()? savedSignatureOverride,
+  @visibleForTesting
+  Future<bool?> Function(BuildContext, EtatDesLieuxModel)? previewOverride,
+  @visibleForTesting
+  Future<void> Function(int id, String role, String url)? saveOverride,
+  @visibleForTesting
+  Future<void> Function(BuildContext, int id, String role)? outcomeOverride,
+  @visibleForTesting Future<EtatDesLieuxModel?> Function(int id)? reloadOverride,
 }) async {
   final bool isLocataire = role == 'locataire';
 
@@ -163,7 +200,7 @@ Future<EtatDesLieuxModel?> ensureBailSignature(
   if (choice == _SignChoice.skip) return edl; // consultation sans signature
 
   // 3) Récupérer la signature sauvegardée, sinon proposer d'en créer une.
-  String? sigUrl = await SignaturesDatasource.getSavedUrl();
+  String? sigUrl = await (savedSignatureOverride ?? SignaturesDatasource.getSavedUrl)();
   if (!context.mounted) return null;
   if (sigUrl == null) {
     final res = await showSignatureDialog(context);
@@ -171,15 +208,34 @@ Future<EtatDesLieuxModel?> ensureBailSignature(
     sigUrl = res.url;
   }
 
-  // 4) Apposer la signature sur le bail, puis relire l'EDL à jour (pour que
+  // 4) Relecture obligatoire : aperçu du bail AVANT toute écriture. Annuler
+  //    (ou revenir en arrière) n'enregistre rien.
+  final confirmed = await (previewOverride ??
+      (c, e) => openBailSignaturePreview(c, e, role: role))(context, edl);
+  if (confirmed != true || !context.mounted) return null;
+
+  // 5) Apposer la signature sur le bail, puis relire l'EDL à jour (pour que
   //    l'aperçu/PDF affiche bien la signature fraîchement enregistrée).
   try {
-    await EtatDesLieuxDatasource.setBailSignature(
-      id: edl.id,
-      role: role,
-      signatureUrl: sigUrl,
-    );
-    return await EtatDesLieuxDatasource.findById(edl.id) ?? edl;
+    await (saveOverride ??
+        (id, r, url) => EtatDesLieuxDatasource.setBailSignature(
+              id: id,
+              role: r,
+              signatureUrl: url,
+            ))(edl.id, role, sigUrl);
+    // Message clair sur la SUITE (au lieu d'un snackbar fugace) : qui doit
+    // encore signer, ou « dépôt + N loyers créés ».
+    if (context.mounted) {
+      await (outcomeOverride ??
+          (c, id, r) => showBailSignatureOutcomeDialog(
+                c,
+                edlId: id,
+                role: r,
+                onVoirFinances: onVoirFinances,
+              ))(context, edl.id, role);
+    }
+    return await (reloadOverride ?? EtatDesLieuxDatasource.findById)(edl.id) ??
+        edl;
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -200,6 +256,63 @@ Future<EtatDesLieuxModel?> ensureBailSignature(
 
 enum _SignChoice { sign, skip }
 
+/// `true` quand [after] vient d'être signé par [role] alors que [before] ne
+/// l'était pas : la signature vient d'être posée (l'aperçu de relecture a déjà
+/// été vu et le dialogue de succès fermé). Les appelants s'en servent pour ne
+/// **pas** rouvrir le PDF du bail et revenir à la liste. Une simple
+/// consultation (« Continuer sans signer ») ou un bail déjà signé → `false`.
+bool bailJustSigned({
+  required EtatDesLieuxModel before,
+  required EtatDesLieuxModel? after,
+  required String role,
+}) =>
+    after != null && !before.bailSignedBy(role) && after.bailSignedBy(role);
+
+/// Dialogue de confirmation affiché juste après la signature du bail par
+/// [role] : dit si l'autre partie doit encore signer, ou — bail signé des deux
+/// côtés — « dépôt de garantie + N loyers créés ». Le bouton « Voir mes
+/// échéances » n'apparaît que si des échéances existent ET que l'appelant
+/// fournit [onVoirFinances] (navigation propre à chaque écran). Le contenu est
+/// calculé par [bailSignatureOutcome] (Dart pur, testé).
+Future<void> showBailSignatureOutcomeDialog(
+  BuildContext context, {
+  required int edlId,
+  required String role,
+  VoidCallback? onVoirFinances,
+}) async {
+  final res = await EtatDesLieuxDatasource.bailSignatureOutcomeFor(edlId, role);
+  if (!context.mounted) return;
+  final o = res.outcome;
+  final voirFinances = o.offerFinances && onVoirFinances != null;
+  final goFinances = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      icon: Icon(
+        o.fullySigned ? Icons.task_alt : Icons.check_circle_outline,
+        color: o.fullySigned && !o.echeancesCreated
+            ? AppColors.error
+            : AppColors.success,
+        size: 36,
+      ),
+      title: Text(o.title),
+      content: Text(o.message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Fermer'),
+        ),
+        if (voirFinances)
+          FilledButton(
+            style: AppTheme.saveButtonStyle,
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Voir mes échéances'),
+          ),
+      ],
+    ),
+  );
+  if (goFinances == true) onVoirFinances?.call();
+}
+
 /// Flux complet « Signer bail », **partagé** par les deux pages d'EDL
 /// (collectif/location et individuel) :
 /// 1. relit l'EDL **frais** (les choix faits dans la page — `bail_avec_garant`,
@@ -217,6 +330,7 @@ Future<EtatDesLieuxModel?> runSignerBailFlow(
   required int edlId,
   required EtatDesLieuxModel fallback,
   required String role,
+  VoidCallback? onVoirFinances,
 }) async {
   var edl = await EtatDesLieuxDatasource.findById(edlId) ?? fallback;
   if (!context.mounted) return null;
@@ -226,5 +340,10 @@ Future<EtatDesLieuxModel?> runSignerBailFlow(
     if (garantRes.blocked) return null;
     edl = garantRes.edl;
   }
-  return ensureBailSignature(context, edl, role: role);
+  return ensureBailSignature(
+    context,
+    edl,
+    role: role,
+    onVoirFinances: onVoirFinances,
+  );
 }

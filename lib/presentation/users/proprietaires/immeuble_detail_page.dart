@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:habitafrance/data/datasources/factures.dart';
 import 'package:habitafrance/data/datasources/immeuble_lots.dart';
@@ -104,18 +104,14 @@ class _ImmeubleDetailPageState extends State<ImmeubleDetailPage> {
     });
   }
 
-  Future<void> _ouvrirInventaire() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => Scaffold(
-          appBar: AppBar(
-            title: Text('Inventaire — ${widget.immeuble.name}'),
-          ),
-          body: InventairePage(prefilledImmeubleId: widget.immeuble.id),
-        ),
-      ),
-    );
+  /// Inventaire de l'immeuble affiché **dans le cadre** (sidebar conservée),
+  /// à la place de la fiche — pas de nouvelle route (règle « fiches au cadre »).
+  bool _showInventaire = false;
+
+  void _ouvrirInventaire() => setState(() => _showInventaire = true);
+
+  void _fermerInventaire() {
+    setState(() => _showInventaire = false);
     _reloadInventaire();
   }
 
@@ -170,6 +166,13 @@ class _ImmeubleDetailPageState extends State<ImmeubleDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_showInventaire) {
+      return InventairePage(
+        prefilledImmeubleId: widget.immeuble.id,
+        subtitle: widget.immeuble.name,
+        onBack: _fermerInventaire,
+      );
+    }
     final totalLoue = widget.chambres.where((c) => c.estLoue).length;
     final totalLibre = widget.chambres.length - totalLoue;
 
@@ -1316,7 +1319,7 @@ class _InventaireDetailTableState extends State<_InventaireDetailTable> {
               runSpacing: AppSpacing.xs,
               children: chips,
             );
-            if (constraints.maxWidth < 600) {
+            if (constraints.maxWidth < AppBreakpoints.compact) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

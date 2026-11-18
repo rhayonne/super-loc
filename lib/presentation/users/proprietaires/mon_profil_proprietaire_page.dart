@@ -1,12 +1,15 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/utils/auth_error.dart';
 import 'package:habitafrance/data/models/users_client.dart';
+import 'package:habitafrance/presentation/widgets/change_password_section.dart';
 import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
 import 'package:habitafrance/presentation/widgets/payment_methods_section.dart';
+import 'package:habitafrance/presentation/widgets/profile_address_section.dart';
 import 'package:habitafrance/presentation/widgets/profile_section_card.dart';
 import 'package:habitafrance/presentation/widgets/profile_visibility_section.dart';
+import 'package:habitafrance/presentation/widgets/relances_auto_section.dart';
 import 'package:habitafrance/presentation/widgets/theme_picker.dart';
 import 'package:habitafrance/utils/phone_field.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
@@ -296,9 +299,10 @@ class _ProfilFormState extends State<_ProfilForm> {
                                 const SizedBox(width: AppSpacing.sm),
                                 Expanded(
                                   child: Text(
-                                    "Pour modifier votre adresse e-mail ou "
-                                    "votre mot de passe, contactez "
-                                    "l'administrateur de la plateforme.",
+                                    "Pour modifier votre adresse e-mail, "
+                                    "contactez l'administrateur de la "
+                                    "plateforme. Votre mot de passe se change "
+                                    "plus bas, dans « Mot de passe ».",
                                     style: AppTypography.bodyMd.copyWith(
                                       color: AppColors.onSurfaceVariant,
                                     ),
@@ -309,6 +313,12 @@ class _ProfilFormState extends State<_ProfilForm> {
                           ),
                         ],
                       ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // ── Mon adresse (imprimée dans le bail) ───────────────
+                    ProfileSectionCard(
+                      child: ProfileAddressSection(profile: profile),
                     ),
                     const SizedBox(height: AppSpacing.lg),
 
@@ -323,6 +333,14 @@ class _ProfilFormState extends State<_ProfilForm> {
 
                     // ── Mes moyens de paiement (comment je reçois) ────────
                     const ProfileSectionCard(child: PaymentMethodsSection()),
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // ── Relances automatiques (activées par défaut) ───────
+                    const ProfileSectionCard(child: RelancesAutoSection()),
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // ── Mot de passe ──────────────────────────────────────
+                    const ProfileSectionCard(child: ChangePasswordSection()),
                     const SizedBox(height: AppSpacing.lg),
 
                     // ── Apparence ─────────────────────────────────────────

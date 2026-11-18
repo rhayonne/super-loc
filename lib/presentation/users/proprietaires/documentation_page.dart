@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:habitafrance/presentation/archives/contrat_archives_view.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/etat_de_lieux.dart';
 import 'package:habitafrance/data/models/etat_de_lieux.dart';
@@ -20,7 +21,18 @@ class DocumentationPage extends StatefulWidget {
   final int initialTab;
   /// Masque la barre d'onglets interne quand la navigation se fait par sous-menu.
   final bool showTabBar;
-  const DocumentationPage({super.key, this.initialTab = 0, this.showTabBar = true});
+
+  /// Navigation demandée par les « Raccourcis » de la Vue générale (index
+  /// d'onglet : 1 Baux · 2 Ma signature · 3 Archives). Quand la navigation est
+  /// pilotée par la sidebar, le parent la relaie au sous-menu ; sinon on
+  /// bascule simplement l'onglet interne.
+  final ValueChanged<int>? onNavigate;
+  const DocumentationPage({
+    super.key,
+    this.initialTab = 0,
+    this.showTabBar = true,
+    this.onNavigate,
+  });
 
   @override
   State<DocumentationPage> createState() => _DocumentationPageState();
@@ -34,13 +46,22 @@ class _DocumentationPageState extends State<DocumentationPage>
   void initState() {
     super.initState();
     _tabCtrl = TabController(
-        length: 3, vsync: this, initialIndex: widget.initialTab);
+        length: 4, vsync: this, initialIndex: widget.initialTab);
   }
 
   @override
   void dispose() {
     _tabCtrl.dispose();
     super.dispose();
+  }
+
+  void _goToTab(int i) {
+    final cb = widget.onNavigate;
+    if (cb != null) {
+      cb(i);
+    } else {
+      _tabCtrl.animateTo(i);
+    }
   }
 
   @override
@@ -62,6 +83,7 @@ class _DocumentationPageState extends State<DocumentationPage>
                 Tab(text: 'Vue générale'),
                 Tab(text: 'Baux'),
                 Tab(text: 'Ma signature'),
+                Tab(text: 'Archives'),
               ],
             ),
           ),
@@ -72,10 +94,11 @@ class _DocumentationPageState extends State<DocumentationPage>
             controller: _tabCtrl,
             // Pas de balayage du contenu (changement d'onglet au tap seul).
             physics: const NeverScrollableScrollPhysics(),
-            children: const [
-              _VisionGeneralePage(),
-              _BauxPage(),
-              _SignaturePage(),
+            children: [
+              _VisionGeneralePage(onGoTo: _goToTab),
+              const _BauxPage(),
+              const _SignaturePage(),
+              const _ArchivesPage(),
             ],
           ),
         ),
@@ -88,7 +111,9 @@ class _DocumentationPageState extends State<DocumentationPage>
 // Tab : Vue générale
 
 class _VisionGeneralePage extends StatelessWidget {
-  const _VisionGeneralePage();
+  /// Ouvre l'onglet d'index donné (raccourcis).
+  final ValueChanged<int> onGoTo;
+  const _VisionGeneralePage({required this.onGoTo});
 
   @override
   Widget build(BuildContext context) {
@@ -137,14 +162,21 @@ class _VisionGeneralePage extends StatelessWidget {
           icon: Icons.description_outlined,
           title: 'Baux',
           subtitle: 'Consulter et télécharger vos contrats de location.',
-          onTap: () {},
+          onTap: () => onGoTo(1),
         ),
         const SizedBox(height: AppSpacing.sm),
         _QuickTile(
           icon: Icons.draw_outlined,
           title: 'Ma signature',
           subtitle: 'Configurer la signature utilisée dans les documents.',
-          onTap: () {},
+          onTap: () => onGoTo(2),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _QuickTile(
+          icon: Icons.inventory_2_outlined,
+          title: 'Archives',
+          subtitle: 'Retrouver les contrats archivés, en lecture seule.',
+          onTap: () => onGoTo(3),
         ),
         const SizedBox(height: AppSpacing.xl),
         const ESignatureNoticeCard(),
@@ -328,6 +360,16 @@ class _BauxPageState extends State<_BauxPage> {
       role: 'proprietaire',
     );
     if (signed == null || !mounted) return;
+    // Signature tout juste posée (aperçu déjà relu) → retour à la liste, sans
+    // rouvrir le PDF.
+    if (bailJustSigned(
+      before: garantRes.edl,
+      after: signed,
+      role: 'proprietaire',
+    )) {
+      _reload();
+      return;
+    }
     // 3) Aperçu (l'impression est auto-bloquée si un garant requis manque).
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -609,6 +651,25 @@ class _SignaturePage extends StatelessWidget {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tab : Archives (contrats archivés, lecture seule)
+// ─────────────────────────────────────────────────────────────────────────────
+class _ArchivesPage extends StatelessWidget {
+  const _ArchivesPage();
+
+  @override
+  Widget build(BuildContext context) {
+    // Barre de titre standard (AppTopBar) comme les autres onglets.
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppTopBar(title: 'Archives'),
+        Expanded(child: ContratArchivesView()),
       ],
     );
   }

@@ -1,13 +1,20 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/models/chambre.dart';
+import 'package:habitafrance/data/models/map_poi.dart';
 import 'package:habitafrance/presentation/app_search_bar.dart';
 import 'package:habitafrance/presentation/chambres/chambre_detail_page.dart';
 import 'package:habitafrance/presentation/home/home_listings_grid.dart';
+import 'package:habitafrance/presentation/home/listings_model.dart' show ListingKeys;
 import 'package:habitafrance/presentation/immeubles/immeuble_public_detail_page.dart';
 import 'package:habitafrance/presentation/login_dialog.dart';
+import 'package:habitafrance/presentation/messagerie/discussion_page.dart';
 import 'package:habitafrance/presentation/nav/app_sidebar.dart';
 import 'package:habitafrance/presentation/widgets/filter_panel.dart';
+import 'package:habitafrance/presentation/widgets/map_mode_toggle.dart';
+import 'package:habitafrance/presentation/widgets/map_poi_filter_button.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
@@ -34,6 +41,16 @@ class _HomePageState extends State<HomePage> {
   int? _detailChambreId;
   int? _detailImmeubleId;
 
+  /// Immeuble depuis la fiche duquel la chambre affichée a été ouverte (null =
+  /// chambre ouverte depuis la liste ou la carte). « Retour » de la chambre y
+  /// ramène, au lieu de sauter directement à la liste.
+  int? _chambreOrigineImmeubleId;
+
+  /// Fil de discussion ouvert depuis une annonce (« Discuter avec le
+  /// propriétaire ») : rendu DANS le cadre, par-dessus la fiche, menu conservé.
+  /// La fiche reste mémorisée — fermer le fil y ramène.
+  int? _discussionDemandeId;
+
   // La home affiche Location et Colocations en même temps (chacun togglable
   // indépendamment). Au moins un des deux doit rester actif (voir
   // [_toggleSection]) ; les filtres et ces deux toggles sont conservés tels
@@ -41,9 +58,33 @@ class _HomePageState extends State<HomePage> {
   bool _showLocation = true;
   bool _showColocation = true;
 
+  /// Résultats affichés sur une carte plutôt qu'en grille. C'est un mode
+  /// d'affichage, pas un filtre : les filtres et les deux bascules de
+  /// catégorie continuent de s'appliquer à l'identique.
+  bool _mapMode = false;
+
+  /// Points d'intérêt superposés sur la carte (« Filtres carte » — n'apparaît
+  /// que quand [_mapMode] est actif). Conservés même si on repasse en liste,
+  /// pour ne pas les faire redécocher au prochain aller-retour.
+  Set<MapPoiCategory> _poiCategories = const {};
+
+  /// Requête de focus explicite posée par « Voir sur la carte » (bouton d'une
+  /// fiche détail) : la clé (`ListingKeys.chambre/immeuble`) de l'annonce sur
+  /// laquelle centrer la carte et ouvrir la fiche, la prochaine fois qu'elle
+  /// se monte. `ListingsMapView` la consomme une seule fois (mémorise la
+  /// dernière traitée) — inutile de la remettre à null ici.
+  String? _mapFocusKey;
+
+  /// Reconstruit le menu (« Se connecter » ↔ « Mon espace ») quand la session
+  /// change sans quitter l'accueil — ex. connexion depuis « Entrer en contact ».
+  StreamSubscription<dynamic>? _authSub;
+
   @override
   void initState() {
     super.initState();
+    _authSub = AuthService.onAuthStateChange.listen((_) {
+      if (mounted) setState(() {});
+    });
     _navCtrl = SidebarXController(selectedIndex: 0, extended: true);
     // Seul item du menu = « Accueil » : un clic dessus notifie toujours
     // (même index), qu'on soit déjà sur la liste ou pas — on s'en sert pour
@@ -54,6 +95,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _navCtrl.removeListener(_onAccueilTapped);
     _navCtrl.dispose();
     super.dispose();
@@ -61,10 +103,16 @@ class _HomePageState extends State<HomePage> {
 
   void _onAccueilTapped() {
     if (!mounted) return;
-    if (_detailChambreId == null && _detailImmeubleId == null) return;
+    if (_detailChambreId == null &&
+        _detailImmeubleId == null &&
+        _discussionDemandeId == null) {
+      return;
+    }
     setState(() {
       _detailChambreId = null;
       _detailImmeubleId = null;
+      _chambreOrigineImmeubleId = null;
+      _discussionDemandeId = null;
     });
   }
 
@@ -140,16 +188,51 @@ class _HomePageState extends State<HomePage> {
     // Fiche immeuble/chambre rendue dans le cadre principal (menu conservé à
     // gauche). Prioritaire : « Retour » efface l'immeuble et, si on venait
     // d'une chambre (_detailChambreId encore défini), on retombe dessus.
+    // Discussion ouverte depuis une annonce : dans le cadre (jamais une
+    // nouvelle route). Une déconnexion la referme (plus rien à lire).
+    if (_discussionDemandeId != null && AuthService.isLoggedIn) {
+      return DiscussionView(
+        demandeId: _discussionDemandeId!,
+        onClose: () => setState(() => _discussionDemandeId = null),
+      );
+    }
     if (_detailImmeubleId != null) {
       return ImmeublePublicDetailView(
         immeubleId: _detailImmeubleId!,
         onBack: () => setState(() => _detailImmeubleId = null),
+        onOuvrirDiscussion: (id) => setState(() => _discussionDemandeId = id),
+        // La chambre s'ouvre dans le cadre (et non sur la route `/chambre`) ;
+        // « Retour » de la chambre ramène à CETTE fiche immeuble (mémorisée
+        // dans _chambreOrigineImmeubleId), pas à la liste.
+        onVoirChambre: (id) => setState(() {
+          _chambreOrigineImmeubleId = _detailImmeubleId;
+          _detailChambreId = id;
+          _detailImmeubleId = null;
+        }),
+        onVoirSurCarte: () => setState(() {
+          _mapMode = true;
+          _mapFocusKey = ListingKeys.immeuble(_detailImmeubleId!);
+          _detailImmeubleId = null;
+        }),
       );
     }
     if (_detailChambreId != null) {
       return ChambreDetailView(
+        onVoirSurCarte: () => setState(() {
+          _mapMode = true;
+          _mapFocusKey = ListingKeys.chambre(_detailChambreId!);
+          _detailChambreId = null;
+          _chambreOrigineImmeubleId = null;
+        }),
         chambreId: _detailChambreId!,
-        onBack: () => setState(() => _detailChambreId = null),
+        // Chambre ouverte depuis une fiche immeuble → retour à cet immeuble ;
+        // sinon retour à la liste.
+        onBack: () => setState(() {
+          _detailImmeubleId = _chambreOrigineImmeubleId;
+          _chambreOrigineImmeubleId = null;
+          _detailChambreId = null;
+        }),
+        onOuvrirDiscussion: (id) => setState(() => _discussionDemandeId = id),
         onVoirImmeuble: (id) => setState(() => _detailImmeubleId = id),
       );
     }
@@ -175,6 +258,25 @@ class _HomePageState extends State<HomePage> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              const SizedBox(width: AppSpacing.sm),
+              // Collée au bouton « Filtres » : chercher sur la carte est une
+              // autre façon de parcourir les mêmes résultats, pas une
+              // catégorie de bien — d'où sa place avant le séparateur.
+              MapModeToggle(
+                selected: _mapMode,
+                onTap: () => setState(() => _mapMode = !_mapMode),
+              ),
+              // « Filtres carte » — seulement quand la carte est affichée :
+              // superposer supermarchés/transports/vélos n'a pas de sens sur
+              // une grille de cartes.
+              if (_mapMode) ...[
+                const SizedBox(width: AppSpacing.sm),
+                MapPoiFilterButton(
+                  selected: _poiCategories,
+                  onChanged: (c) => setState(() => _poiCategories = c),
+                ),
+              ],
+              const SizedBox(width: AppSpacing.sm),
               const _FilterBarSeparator(),
               const SizedBox(width: AppSpacing.sm),
               _BienTypeToggleButton(
@@ -206,8 +308,14 @@ class _HomePageState extends State<HomePage> {
               searchQuery: _searchQuery,
               showLocation: _showLocation,
               showColocation: _showColocation,
+              showMap: _mapMode,
+              mapFocusKey: _mapFocusKey,
+              activePoiCategories: _poiCategories,
               onChambresLoaded: (data) => _listCache = data,
-              onTapChambre: (id) => setState(() => _detailChambreId = id),
+              onTapChambre: (id) => setState(() {
+                _chambreOrigineImmeubleId = null;
+                _detailChambreId = id;
+              }),
               onTapImmeuble: (id) => setState(() => _detailImmeubleId = id),
             ),
           ),

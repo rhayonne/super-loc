@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,6 +9,8 @@ import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/media_embed.dart';
+import 'package:habitafrance/utils/safe_link.dart';
+import 'package:habitafrance/theme/app_theme_legacy.dart';
 
 /// Carte de notification réutilisable (Interactions + Vue générale).
 class NotificationCard extends StatelessWidget {
@@ -22,6 +24,9 @@ class NotificationCard extends StatelessWidget {
         'admin_message' => Icons.campaign_outlined,
         'nouvelle_demande' => Icons.person_add_alt_outlined,
         'nouveau_proprietaire' => Icons.how_to_reg_outlined,
+        'bail_a_signer' => Icons.draw_outlined,
+        'bail_signe' => Icons.task_alt,
+        'echeances_creees' => Icons.event_available_outlined,
         _ => Icons.notifications_outlined,
       };
 
@@ -64,14 +69,22 @@ class NotificationCard extends StatelessWidget {
                       notification.body!.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     // Rendu Markdown (sans HTML brut → pas d'injection XSS).
-                    MarkdownBody(
-                      data: notification.body!,
-                      onTapLink: (text, href, title) {
-                        if (href != null) {
-                          launchUrl(Uri.parse(href),
-                              mode: LaunchMode.externalApplication);
-                        }
-                      },
+                    // flutter_markdown lit `flutter/material` : son style vient
+                    // du thème legacy de l'app (LegacyMaterialScope).
+                    LegacyMaterialScope(
+                      material: false,
+                      child: MarkdownBody(
+                        data: notification.body!,
+                        onTapLink: (text, href, title) {
+                          // Seuls http(s)/mailto : le corps peut venir d'un
+                          // autre utilisateur (jamais javascript:/data:/…).
+                          final uri = safeExternalUri(href);
+                          if (uri != null) {
+                            launchUrl(uri,
+                                mode: LaunchMode.externalApplication);
+                          }
+                        },
+                      ),
                     ),
                   ],
                   if (notification.mediaType != null &&

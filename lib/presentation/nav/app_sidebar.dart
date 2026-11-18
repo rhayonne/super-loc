@@ -1,11 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/presentation/widgets/theme_mode_toggle.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
+import 'package:habitafrance/theme/app_theme_legacy.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:sidebarx/sidebarx.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -102,73 +103,82 @@ class AppSidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SidebarX(
-      controller: controller,
-      // Bouton de repli natif désactivé : on en rend un personnalisé (libellé +
-      // bordure) dans le footer pour mieux le signaler.
-      showToggleButton: false,
-      animationDuration: const Duration(milliseconds: 220),
-      // Tema compacto (ícones apenas, 64 px)
-      theme: SidebarXTheme(
-        width: 64,
-        decoration: BoxDecoration(
-          color: AppColors.surfaceContainerLowest,
-          border: Border(right: BorderSide(color: AppColors.outlineVariant)),
+    // sidebarx lit encore `flutter/material` : thème + `Material` legacy
+    // fournis par [LegacyMaterialScope] (voir app_theme_legacy.dart).
+    return LegacyMaterialScope(
+      child: SidebarX(
+        controller: controller,
+        // Bouton de repli natif désactivé : on en rend un personnalisé (libellé +
+        // bordure) dans le footer pour mieux le signaler.
+        showToggleButton: false,
+        animationDuration: const Duration(milliseconds: 220),
+        // Tema compacto (ícones apenas, 64 px)
+        theme: SidebarXTheme(
+          width: 64,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceContainerLowest,
+            border: Border(right: BorderSide(color: AppColors.outlineVariant)),
+          ),
+          iconTheme: IconThemeData(
+            color: AppColors.onSurfaceVariant,
+            size: 20,
+          ),
+          selectedIconTheme: IconThemeData(
+            color: AppColors.primary,
+            size: 20,
+          ),
+          hoverColor: AppColors.surfaceContainerLow,
+          // Explicites : sinon sidebarx retombe sur `Theme.of(context)
+          // .primaryColor` (legacy), qui vaut `surface` en thème sombre — le
+          // libellé survolé devenait invisible dans « Sombre ».
+          hoverIconTheme: IconThemeData(color: AppColors.primary, size: 20),
+          hoverTextStyle: AppTypography.bodyMd.copyWith(color: AppColors.primary),
+          itemMargin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          itemDecoration: BoxDecoration(borderRadius: AppRadius.borderMd),
+          selectedItemDecoration: BoxDecoration(
+            color: AppColors.primaryFixed.withValues(alpha: 0.45),
+            borderRadius: AppRadius.borderMd,
+          ),
         ),
-        iconTheme: IconThemeData(
-          color: AppColors.onSurfaceVariant,
-          size: 20,
+        // Tema expandido (ícones + rótulos, 240 px) — funde com o tema compacto
+        extendedTheme: SidebarXTheme(
+          width: 240,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceContainerLowest,
+            border: Border(right: BorderSide(color: AppColors.outlineVariant)),
+          ),
+          textStyle: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
+          selectedTextStyle: AppTypography.bodyMd.copyWith(
+            color: AppColors.primary,
+            fontWeight: FontWeight.w600,
+          ),
+          itemTextPadding: const EdgeInsets.only(left: 12),
+          selectedItemTextPadding: const EdgeInsets.only(left: 12),
         ),
-        selectedIconTheme: IconThemeData(
-          color: AppColors.primary,
-          size: 20,
+        headerBuilder: (context, extended) => _SidebarHeader(
+          extended: extended,
+          email: userEmail,
+          typeLabel: userTypeLabel,
+          searchCtrl: searchController,
         ),
-        hoverColor: AppColors.surfaceContainerLow,
-        itemMargin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        itemDecoration: BoxDecoration(borderRadius: AppRadius.borderMd),
-        selectedItemDecoration: BoxDecoration(
-          color: AppColors.primaryFixed.withValues(alpha: 0.45),
-          borderRadius: AppRadius.borderMd,
-        ),
-      ),
-      // Tema expandido (ícones + rótulos, 240 px) — funde com o tema compacto
-      extendedTheme: SidebarXTheme(
-        width: 240,
-        decoration: BoxDecoration(
-          color: AppColors.surfaceContainerLowest,
-          border: Border(right: BorderSide(color: AppColors.outlineVariant)),
-        ),
-        textStyle: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
-        selectedTextStyle: AppTypography.bodyMd.copyWith(
-          color: AppColors.primary,
-          fontWeight: FontWeight.w600,
-        ),
-        itemTextPadding: const EdgeInsets.only(left: 12),
-        selectedItemTextPadding: const EdgeInsets.only(left: 12),
-      ),
-      headerBuilder: (context, extended) => _SidebarHeader(
-        extended: extended,
-        email: userEmail,
-        typeLabel: userTypeLabel,
-        searchCtrl: searchController,
-      ),
-      headerDivider: const Divider(height: 1),
-      footerDivider: const Divider(height: 1),
-      footerBuilder: (context, extended) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (footerBuilder != null) footerBuilder!(context, extended),
-          // La bascule clair/sombre n'est plus ici : elle vit dans l'en-tête
-          // partagé ([_SidebarHeader]), juste sous le logo.
-          if (showToggleButton) ...[
-            const Divider(height: 1, indent: 12, endIndent: 12),
-            const SizedBox(height: 4),
-            _SidebarCollapseButton(controller: controller, extended: extended),
-            const SizedBox(height: 4),
+        headerDivider: const Divider(height: 1),
+        footerDivider: const Divider(height: 1),
+        footerBuilder: (context, extended) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (footerBuilder != null) footerBuilder!(context, extended),
+            // La bascule clair/sombre n'est plus ici : elle vit dans l'en-tête
+            // partagé ([_SidebarHeader]), juste sous le logo.
+            if (showToggleButton) ...[
+              const Divider(height: 1, indent: 12, endIndent: 12),
+              const SizedBox(height: 4),
+              _SidebarCollapseButton(controller: controller, extended: extended),
+              const SizedBox(height: 4),
+            ],
           ],
-        ],
+        ),
+        items: items,
       ),
-      items: items,
     );
   }
 }

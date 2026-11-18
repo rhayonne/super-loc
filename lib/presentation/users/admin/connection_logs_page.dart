@@ -1,10 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:habitafrance/data/datasources/connection_logs.dart';
 import 'package:habitafrance/data/models/connection_log.dart';
 import 'package:habitafrance/presentation/widgets/edl_date_range_picker.dart';
+import 'package:habitafrance/theme/app_breakpoints.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
@@ -262,7 +263,7 @@ class _ConnectionLogsPageState extends State<ConnectionLogsPage> {
 
         return LayoutBuilder(
           builder: (context, constraints) {
-            final isNarrow = constraints.maxWidth < 900;
+            final isNarrow = constraints.maxWidth < AppBreakpoints.tableToCards;
             return isNarrow
                 ? _buildCardList(logs)
                 : _buildDataTable(logs);

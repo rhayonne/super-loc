@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 
 /// Petite icône « ? » (point d'interrogation) affichant une bulle d'aide au

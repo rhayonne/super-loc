@@ -5,6 +5,7 @@ import 'package:habitafrance/data/datasources/edl_details.dart';
 import 'package:habitafrance/data/datasources/etat_de_lieux.dart';
 import 'package:habitafrance/data/datasources/immeuble_charges.dart';
 import 'package:habitafrance/data/datasources/immeubles.dart';
+import 'package:habitafrance/data/datasources/payment_methods.dart';
 import 'package:habitafrance/data/datasources/pieces.dart';
 import 'package:habitafrance/data/datasources/vetuste.dart';
 import 'package:habitafrance/data/models/chambre.dart';
@@ -16,6 +17,7 @@ import 'package:habitafrance/data/models/etat_de_lieux.dart';
 import 'package:habitafrance/data/models/garant.dart';
 import 'package:habitafrance/data/models/immeuble_charge.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
+import 'package:habitafrance/data/models/payment_methods.dart';
 import 'package:habitafrance/data/models/vetuste.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -65,18 +67,161 @@ class BailUserInfo {
   final String? phone;
   final String? address;
 
+  /// Faux quand l'adresse de cette partie n'a pas pu être **lue** (compte que
+  /// la RLS cache à l'appelant, ex. un colocataire vu par un autre locataire) :
+  /// un champ illisible n'est pas un champ vide — on ne l'annonce donc ni
+  /// « non renseigné » dans le PDF ni « manquant » dans la bannière.
+  final bool adresseVerifiable;
+
   const BailUserInfo({
     required this.id,
     this.fullName,
     this.email,
     this.phone,
     this.address,
+    this.adresseVerifiable = true,
   });
 
   String get displayName => fullName ?? email ?? id;
+
+  /// Texte imprimé pour l'adresse de la partie : l'adresse, ou
+  /// [kAdresseNonRenseignee] si elle est lisible mais vide ; `null` (rien à
+  /// imprimer) si elle est illisible.
+  String? get adresseAffichee {
+    final a = address?.trim();
+    if (a != null && a.isNotEmpty) return a;
+    return adresseVerifiable ? kAdresseNonRenseignee : null;
+  }
+
+  /// Adresse lisible mais vide → la partie figure dans la bannière
+  /// « Adresse manquante ».
+  bool get adresseManquante {
+    if (!adresseVerifiable) return false;
+    return (address?.trim().isEmpty ?? true);
+  }
 }
 
+/// Texte imprimé à la place d'une adresse absente (identification incomplète).
+const kAdresseNonRenseignee = 'Adresse non renseignée';
+
+/// Domicile d'une partie, tel que lu en base (`Users_Client`) ou via la RPC
+/// `bail_parties_adresses`.
+class PartyAddress {
+  final String? adresse;
+  final String? codePostal;
+  final String? ville;
+  const PartyAddress({this.adresse, this.codePostal, this.ville});
+
+  factory PartyAddress.fromRow(Map<String, dynamic> row) => PartyAddress(
+        adresse: row['adresse'] as String?,
+        codePostal: row['code_postal'] as String?,
+        ville: row['ville'] as String?,
+      );
+}
+
+/// Adresse imprimable d'une partie : `Users_Client` (via [joinAddress], qui
+/// évite « …14000 Caen, 14000, Caen ») ou, à défaut, l'adresse saisie sur le
+/// preneur de l'EDL ([fallback], preneur sans compte). `null` si rien.
+String? composePartyAddress(PartyAddress? a, {String? fallback}) {
+  final j = joinAddress(a?.adresse, a?.codePostal, a?.ville);
+  if (j.isNotEmpty) return j;
+  final f = fallback?.trim();
+  return (f == null || f.isEmpty) ? null : f;
+}
+
+/// Parties du bail dont l'adresse est lisible mais absente — libellés prêts à
+/// afficher (« Bailleur (Camille Dubois) », nom du preneur…).
+List<String> adressesManquantes({
+  required BailUserInfo bailleur,
+  required List<BailUserInfo> preneurs,
+}) =>
+    [
+      if (bailleur.adresseManquante) 'Bailleur (${bailleur.displayName})',
+      for (final p in preneurs)
+        if (p.adresseManquante) p.displayName,
+    ];
+
+/// Message de la bannière d'aperçu du bail (non bloquante) ; `null` si rien
+/// ne manque.
+String? adresseManquanteMessage(List<String> parties) => parties.isEmpty
+    ? null
+    : 'Adresse manquante : ${parties.join(', ')} — à compléter dans Mon Profil';
+
 // ─────────────────────────────────────────────────────────────────────────────
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+const _accentFrom = 'àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæ';
+const _accentTo = 'aaaaaaceeeeiiiinooooouuuuyyoa';
+
+/// Minuscules, sans accents ni ponctuation, en mots séparés par un espace
+/// (`« Saint-Pierre, Évreux »` → `['saint','pierre','evreux']`).
+List<String> _addressTokens(String s) {
+  final b = StringBuffer();
+  for (final r in s.toLowerCase().runes) {
+    final ch = String.fromCharCode(r);
+    final i = _accentFrom.indexOf(ch);
+    b.write(i >= 0 ? _accentTo[i] : ch);
+  }
+  return b
+      .toString()
+      .replaceAll(RegExp(r'[\u0300-\u036f]'), '') // accents décomposés (NFD)
+      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+      .trim()
+      .split(' ')
+      .where((t) => t.isNotEmpty)
+      .toList();
+}
+
+bool _hasSeq(List<String> hay, List<String> needle, {required bool atEnd}) {
+  if (needle.isEmpty || needle.length > hay.length) return false;
+  final last = hay.length - needle.length;
+  for (var i = atEnd ? last : 0; i <= last; i++) {
+    var ok = true;
+    for (var j = 0; j < needle.length; j++) {
+      if (hay[i + j] != needle[j]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+/// Assemble `adresse` + code postal + ville sans répéter ce que l'adresse
+/// contient déjà. Le libellé de la BAN est déjà complet
+/// (« 24 Rue Saint-Pierre 14000 Caen ») : y rajouter le code postal et la ville
+/// donnait « …14000 Caen, 14000, Caen ». Comparaison insensible à la casse et
+/// aux accents.
+///
+/// - le **code postal** est omis s'il figure déjà (mot entier) dans l'adresse ;
+/// - la **ville** est omise si l'adresse s'y termine ET contient déjà un code
+///   postal (5 chiffres) — sans cette garde, « 12 rue de Caen » + ville « Caen »
+///   perdrait sa ville.
+///
+/// Résultat : `adresse[, CP Ville]` (le code postal et la ville restants sont
+/// séparés par une espace, pas une virgule).
+String joinAddress(String? address, String? codePostal, String? city) {
+  final addr = (address ?? '').trim();
+  final cp = (codePostal ?? '').trim();
+  final ville = (city ?? '').trim();
+
+  final addrTokens = _addressTokens(addr);
+  final hasCpInAddr = addrTokens.any((t) => RegExp(r'^\d{5}$').hasMatch(t));
+
+  final tail = <String>[];
+  if (cp.isNotEmpty && !_hasSeq(addrTokens, _addressTokens(cp), atEnd: false)) {
+    tail.add(cp);
+  }
+  if (ville.isNotEmpty &&
+      !(hasCpInAddr &&
+          _hasSeq(addrTokens, _addressTokens(ville), atEnd: true))) {
+    tail.add(ville);
+  }
+  return [if (addr.isNotEmpty) addr, if (tail.isNotEmpty) tail.join(' ')]
+      .join(', ');
+}
 
 class BailPdfData {
   final EtatDesLieuxModel edl;
@@ -98,6 +243,11 @@ class BailPdfData {
   /// la section « Parties communes » du bail (miroir de l'EDL collectif).
   final List<PieceModel> piecesCommunes;
 
+  /// Coordonnées de paiement du bailleur (RPC `bailleur_payment_methods`),
+  /// imprimées aux articles 4.1 et 4.4. `null` = non renseignées ou illisibles
+  /// (RPC absente, EDL non finalisé…) : le texte historique est alors conservé.
+  final PaymentMethods? bailleurPaiement;
+
   const BailPdfData({
     required this.edl,
     required this.immeuble,
@@ -111,6 +261,7 @@ class BailPdfData {
     required this.bailType,
     this.piecesCommunes = const [],
     this.baremeVetuste = const [],
+    this.bailleurPaiement,
   });
 
   /// Vrai si le bail comporte une partie « parties communes » imprimable
@@ -126,6 +277,12 @@ class BailPdfData {
 
   /// Le bail a été marqué comme nécessitant un garant par le propriétaire.
   bool get bailAvecGarant => edl.bailAvecGarant ?? false;
+
+  /// Parties dont l'adresse (obligatoire pour identifier les parties d'un bail)
+  /// est vide. **Non bloquant** : la bannière d'aperçu avertit, la signature
+  /// reste possible (des baux sont déjà signés sans adresse).
+  List<String> get adresseManquante =>
+      adressesManquantes(bailleur: bailleur, preneurs: preneurs);
 
   /// Un garant est requis mais aucun n'est encore enregistré → impression
   /// bloquée tant que le locataire n'a pas créé au moins un garant.
@@ -185,15 +342,8 @@ class BailPdfData {
   List<ChambreChargeModel> get chambreChargesFixes =>
       chambreCharges.where((c) => c.type == 'fixe').toList();
 
-  String get adresseBien {
-    final imm = immeuble;
-    final parts = [
-      imm.address,
-      imm.codePostal,
-      imm.city,
-    ].whereType<String>().where((s) => s.isNotEmpty).toList();
-    return parts.join(', ');
-  }
+  String get adresseBien =>
+      joinAddress(immeuble.address, immeuble.codePostal, immeuble.city);
 
   // ── Chargement ────────────────────────────────────────────────────────────
 
@@ -236,6 +386,47 @@ class BailPdfData {
     return out;
   }
 
+  /// Adresses des parties du bail, indexées par id de compte. Seuls les comptes
+  /// **lisibles** figurent dans la table (leur absence = illisible, pas vide).
+  ///
+  /// 1) RPC `bail_parties_adresses` (SECURITY DEFINER, gardée par
+  ///    `can_access_edl`) : un preneur de bail location lit l'adresse de son
+  ///    bailleur, ce que la RLS directe n'autorise pas ;
+  /// 2) repli sur une lecture directe si la RPC n'existe pas encore (base non
+  ///    migrée) ; 3) table vide si les colonnes n'existent pas non plus — le
+  ///    bail reste générable.
+  static Future<Map<String, PartyAddress>> loadPartyAddresses(
+    SupabaseClient db,
+    int edlId,
+    Iterable<String> userIds,
+  ) async {
+    try {
+      final rows = await db.rpc('bail_parties_adresses', params: {
+        'p_edl_id': edlId,
+      }) as List;
+      return {
+        for (final r in rows)
+          (r as Map<String, dynamic>)['user_id'] as String:
+              PartyAddress.fromRow(r),
+      };
+    } catch (_) {
+      // RPC absente / refusée → repli.
+    }
+    final ids = userIds.where((i) => i.isNotEmpty).toList();
+    if (ids.isEmpty) return const {};
+    try {
+      final rows = await db
+          .from('Users_Client')
+          .select('id, adresse, code_postal, ville')
+          .inFilter('id', ids);
+      return {
+        for (final r in rows) r['id'] as String: PartyAddress.fromRow(r),
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
   static Future<BailPdfData> fromEdl(EtatDesLieuxModel edl) async {
     final db = Supabase.instance.client;
 
@@ -255,7 +446,7 @@ class BailPdfData {
         .select('id, full_name, email, phone')
         .eq('id', edl.proprietaireId)
         .maybeSingle();
-    final bailleur = bailleurRow != null
+    final bailleurBase = bailleurRow != null
         ? BailUserInfo(
             id: edl.proprietaireId,
             fullName: bailleurRow['full_name'] as String?,
@@ -322,6 +513,40 @@ class BailPdfData {
       }
     }
 
+    // Adresses des parties (bloc « Les parties » du bail). Compte lisible →
+    // domicile de `Users_Client` ; à défaut, adresse saisie sur le preneur de
+    // l'EDL (preneur sans compte, ou compte sans adresse).
+    final addrMap = await loadPartyAddresses(db, edl.id, [
+      edl.proprietaireId,
+      ...preneurs.map((p) => p.id),
+    ]);
+    BailUserInfo withAddress(BailUserInfo u, {String? fallback}) {
+      final pa = addrMap[u.id];
+      final composed = composePartyAddress(pa, fallback: fallback ?? u.address);
+      return BailUserInfo(
+        id: u.id,
+        fullName: u.fullName,
+        email: u.email,
+        phone: u.phone,
+        address: composed,
+        // Sans compte (id vide) : l'adresse est celle de l'EDL, toujours
+        // lisible. Avec compte : lisible seulement si la RPC/RLS l'a renvoyée.
+        adresseVerifiable: u.id.isEmpty || pa != null || composed != null,
+      );
+    }
+
+    final bailleur = withAddress(bailleurBase);
+    final preneursAvecAdresse = [
+      for (final u in preneurs)
+        withAddress(
+          u,
+          fallback: preneurDetails
+              .where((d) => d.locataireId != null && d.locataireId == u.id)
+              .map((d) => d.adresse)
+              .firstOrNull,
+        ),
+    ];
+
     // Charges
     final immCharges = await ImmeubleChargesDatasource.listByImmeuble(immeuble.id);
     final chamCharges = chambre != null
@@ -331,13 +556,18 @@ class BailPdfData {
     // Garants actifs du bail (locataire + preneurs).
     final garants = await garantsForEdl(edl, preneurDetails: preneurDetails);
 
-    // Barème de vétusté du bailleur (pour l'article 8.4). Best-effort.
-    List<VetusteBaremeModel> baremeVetuste = const [];
-    try {
-      baremeVetuste = await VetusteDatasource.listBareme(edl.proprietaireId);
-    } catch (_) {
-      // best-effort : un bail reste imprimable sans barème.
-    }
+    // Barème de vétusté du bailleur (pour l'article 8.4). Best-effort : ne lève
+    // jamais et ne sème rien quand le lecteur n'est pas le bailleur (locataire
+    // qui ouvre son bail) — un bail reste imprimable sans barème.
+    final baremeVetuste =
+        await VetusteDatasource.baremeDuBailleur(edl.proprietaireId);
+
+    // Coordonnées de paiement du bailleur (art. 4.1 / 4.4). Best-effort : le
+    // datasource absorbe toute erreur et renvoie null.
+    final bailleurPaiement = await PaymentMethodsDatasource.forBail(
+      edl.id,
+      bailleurId: edl.proprietaireId,
+    );
 
     // Type de bail
     final meuble = immeuble.locationMeuble ?? false;
@@ -363,7 +593,7 @@ class BailPdfData {
       immeuble: immeuble,
       chambre: chambre,
       bailleur: bailleur,
-      preneurs: preneurs,
+      preneurs: preneursAvecAdresse,
       preneurDetails: preneurDetails,
       immeubleCharges: immCharges,
       chambreCharges: chamCharges,
@@ -371,6 +601,7 @@ class BailPdfData {
       bailType: bailType,
       piecesCommunes: piecesCommunes,
       baremeVetuste: baremeVetuste,
+      bailleurPaiement: bailleurPaiement,
     );
   }
 }

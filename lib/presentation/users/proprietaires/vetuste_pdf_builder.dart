@@ -1,21 +1,20 @@
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:habitafrance/utils/pdf_fonts.dart';
 import 'package:habitafrance/data/models/vetuste.dart';
 import 'package:habitafrance/utils/currency.dart';
+import 'package:habitafrance/theme/app_theme_legacy.dart';
 
 /// Génère le PDF « Décompte de réparations locatives » d'un décompte de vétusté.
 Future<Uint8List> buildVetustePdf(
   VetusteDecompteModel header,
   List<VetusteDecompteLigneModel> lignes,
 ) async {
-  final theme = pw.ThemeData.withFont(
-    base: await PdfGoogleFonts.notoSansRegular(),
-    bold: await PdfGoogleFonts.notoSansBold(),
-  );
+  final theme = (await loadPdfFonts()).theme;
   final primary = PdfColor.fromHex('006685');
   final border = pw.TableBorder.all(color: PdfColor.fromHex('D1D5DB'), width: 0.4);
   final dateFmt = DateFormat('dd/MM/yyyy');
@@ -126,11 +125,15 @@ class VetustePdfPreviewPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Décompte de réparations')),
-      body: PdfPreview(
-        build: (_) => buildVetustePdf(header, lignes),
-        canChangePageFormat: false,
-        canChangeOrientation: false,
-        canDebug: false,
+      // printing (PdfPreview) lit `flutter/material` : barre d'actions,
+      // fond et ombre des pages suivent le thème legacy de l'app.
+      body: LegacyMaterialScope(
+        child: PdfPreview(
+          build: (_) => buildVetustePdf(header, lignes),
+          canChangePageFormat: false,
+          canChangeOrientation: false,
+          canDebug: false,
+        ),
       ),
     );
   }

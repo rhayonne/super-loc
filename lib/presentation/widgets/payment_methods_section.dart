@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:habitafrance/data/datasources/payment_methods.dart';
 import 'package:habitafrance/data/models/payment_methods.dart';
@@ -285,7 +285,13 @@ class _PaymentMethodsSectionState extends State<PaymentMethodsSection> {
                   ],
                 ),
               ),
-              Switch(value: actif, onChanged: onChanged),
+              // Libellé d'accessibilité : sans lui, un lecteur d'écran annonce
+              // un « interrupteur » anonyme (W4-14).
+              Semantics(
+                label: titre,
+                toggled: actif,
+                child: Switch(value: actif, onChanged: onChanged),
+              ),
             ],
           ),
           if (actif) ...[const SizedBox(height: AppSpacing.md), champ],

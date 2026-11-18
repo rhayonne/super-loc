@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Choix de l'utilisateur dans la boîte « modifications non sauvegardées ».
 enum UnsavedChoice {

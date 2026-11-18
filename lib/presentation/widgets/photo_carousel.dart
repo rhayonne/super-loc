@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:carousel_slider/carousel_slider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/public_photo.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
@@ -18,11 +19,18 @@ class PhotoCarousel extends StatefulWidget {
   final double height;
   final IconData placeholderIcon;
 
+  /// Arrondi du cadre. Par défaut les quatre coins ; un parent qui pose le
+  /// carrousel **en tête d'une carte** (popup de la carte géographique) passe
+  /// seulement les coins hauts — sinon les coins bas arrondis laissent voir
+  /// deux coins du fond de la carte sous la photo.
+  final BorderRadius? borderRadius;
+
   const PhotoCarousel({
     super.key,
     required this.photos,
     this.height = 360,
     this.placeholderIcon = Icons.photo_library_outlined,
+    this.borderRadius,
   });
 
   @override
@@ -94,7 +102,7 @@ class _PhotoCarouselState extends State<PhotoCarousel>
     }
 
     return ClipRRect(
-      borderRadius: AppRadius.borderLg,
+      borderRadius: widget.borderRadius ?? AppRadius.borderLg,
       child: Stack(
         children: [
           CarouselSlider(
@@ -102,17 +110,27 @@ class _PhotoCarouselState extends State<PhotoCarousel>
             items: widget.photos.asMap().entries.map((entry) {
               return GestureDetector(
                 onTap: () => _openFullscreen(entry.key),
-                child: CachedNetworkImage(
-                  imageUrl: entry.value,
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  placeholder: (_, _) =>
-                      Container(color: AppColors.surfaceContainerLow),
-                  errorWidget: (_, _, _) => Container(
-                    color: AppColors.surfaceContainerLow,
-                    alignment: Alignment.center,
-                    child: Icon(widget.placeholderIcon,
-                        size: 56, color: AppColors.outline),
+                // Miniature calée sur la largeur du carrousel ; le plein écran
+                // (_FullscreenGallery) garde l'original, zoom oblige.
+                //
+                // `SizedBox.expand` : la photo remplit TOUTE la diapositive
+                // (largeur ET hauteur) et `BoxFit.cover` rogne le surplus.
+                // Avec la seule largeur imposée, l'image prenait sa hauteur
+                // naturelle : une photo un peu plus panoramique que le cadre
+                // laissait de fines bandes du fond au-dessus/en-dessous.
+                child: SizedBox.expand(
+                  child: PublicPhoto(
+                    url: entry.value,
+                    width: double.infinity,
+                    height: double.infinity,
+                    placeholder: (_) =>
+                        Container(color: AppColors.surfaceContainerLow),
+                    errorWidget: (_) => Container(
+                      color: AppColors.surfaceContainerLow,
+                      alignment: Alignment.center,
+                      child: Icon(widget.placeholderIcon,
+                          size: 56, color: AppColors.outline),
+                    ),
                   ),
                 ),
               );

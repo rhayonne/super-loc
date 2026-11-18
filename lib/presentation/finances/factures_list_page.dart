@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/factures.dart';
@@ -6,10 +6,18 @@ import 'package:habitafrance/data/datasources/recettes.dart';
 import 'package:habitafrance/data/models/facture.dart';
 import 'package:habitafrance/data/models/recette.dart';
 import 'package:habitafrance/data/permissions/permissions_service.dart';
+import 'package:habitafrance/presentation/finances/finances_summary.dart';
 import 'package:habitafrance/presentation/finances/nouvelle_facture_page.dart';
+import 'package:habitafrance/presentation/finances/quittance_adresse_gate.dart';
+import 'package:habitafrance/presentation/finances/quittance_model.dart';
 import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
 import 'package:habitafrance/presentation/widgets/permission_gate.dart';
 import 'package:habitafrance/presentation/widgets/app_list_search_field.dart';
+import 'package:habitafrance/presentation/widgets/document_pdf_button.dart';
+import 'package:habitafrance/presentation/widgets/recette_nature_badge.dart';
+import 'package:habitafrance/presentation/widgets/recette_row_widgets.dart';
+import 'package:habitafrance/presentation/widgets/recette_paiement_dialog.dart';
+import 'package:habitafrance/presentation/widgets/recette_selection.dart';
 import 'package:habitafrance/theme/app_breakpoints.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
@@ -22,6 +30,9 @@ class FacturesListPage extends StatefulWidget {
   final void Function(FactureModel, {required bool readOnly}) onOuvrir;
   final VoidCallback onAjouterRecette;
 
+  /// Va à « Mon Profil » (adresse du bailleur obligatoire sur une quittance).
+  final VoidCallback? onOuvrirProfil;
+
   final int initialTab;
   final bool showTabBar;
 
@@ -30,6 +41,7 @@ class FacturesListPage extends StatefulWidget {
     required this.onAjouter,
     required this.onOuvrir,
     required this.onAjouterRecette,
+    this.onOuvrirProfil,
     this.initialTab = 0,
     this.showTabBar = true,
   });
@@ -154,7 +166,7 @@ class _FacturesListPageState extends State<FacturesListPage>
               if (snap.hasError) {
                 return Center(child: Text('Erreur : ${snap.error}'));
               }
-              return _FinancesVisionGenerale(recettes: snap.data ?? []);
+              return FinancesVisionGenerale(recettes: snap.data ?? []);
             },
           ),
         ),
@@ -234,17 +246,21 @@ class _FacturesListPageState extends State<FacturesListPage>
     return FutureBuilder<List<RecetteModel>>(
       future: _futureRecettes,
       builder: (context, snap) {
-        if (snap.connectionState == ConnectionState.waiting) {
+        // Spinner seulement au PREMIER chargement : pendant un rafraîchissement
+        // (après « Marquer reçu »…) FutureBuilder garde les données précédentes ;
+        // démonter l'onglet effaçait la recherche, les filtres et le tri.
+        if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
           return Center(child: Text('Erreur : ${snap.error}'));
         }
         final all = snap.data ?? [];
-        return _RecettesTab(
+        return RecettesTab(
           recettes: all,
           onAjouter: widget.onAjouterRecette,
           onRefresh: _refreshRecettes,
+          onOuvrirProfil: widget.onOuvrirProfil,
         );
       },
     );
@@ -252,96 +268,114 @@ class _FacturesListPageState extends State<FacturesListPage>
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Aba Vue générale — résumé du jour / du mois / en retard
+// Aba Vue générale — prochaines échéances / total / retard / reçu (ticket W4-5)
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _FinancesVisionGenerale extends StatelessWidget {
+/// Résumé des recettes. Public uniquement pour les tests de widget
+/// (`test/presentation/finances_vue_generale_test.dart`) ; [today] injectable.
+///
+/// Les quatre cartes sont **toujours affichées**, même à 0 € : un tableau vide
+/// ne dit pas si « rien n'est dû » ou « rien n'est chargé », le sous-texte le dit.
+@visibleForTesting
+class FinancesVisionGenerale extends StatelessWidget {
   final List<RecetteModel> recettes;
-  const _FinancesVisionGenerale({required this.recettes});
+  final DateTime? today;
+  const FinancesVisionGenerale({super.key, required this.recettes, this.today});
 
   static final _currFmt =
       NumberFormat.currency(locale: 'fr_FR', symbol: '€', decimalDigits: 2);
 
-  bool _isSameMonth(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month;
+  static String _plural(int n, String un, String plusieurs) =>
+      n == 1 ? '1 $un' : '$n $plusieurs';
+
+  static String _dont(double depot) => depot > 0
+      ? ' · dont dépôt de garantie ${_currFmt.format(depot)}'
+      : '';
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-
-    final aRecevoir =
-        recettes.where((r) => r.sens == 'recevoir' && r.statut == 'a_recevoir');
-    final aPayer =
-        recettes.where((r) => r.sens == 'payer' && r.statut != 'recu');
-    final enRetard = recettes.where((r) => r.statut == 'en_retard');
-
-    final dueToday = aRecevoir.where((r) =>
-        r.dateEcheance.year == today.year &&
-        r.dateEcheance.month == today.month &&
-        r.dateEcheance.day == today.day);
-    final dueThisMonth =
-        aRecevoir.where((r) => _isSameMonth(r.dateEcheance, today));
-
-    double sum(Iterable<RecetteModel> l) =>
-        l.fold(0.0, (s, r) => s + r.montant);
-
-    if (recettes.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.bar_chart_outlined,
-                  size: 64, color: AppColors.outline),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                'Aucune recette enregistrée pour le moment.',
-                style: AppTypography.bodyMd
-                    .copyWith(color: AppColors.onSurfaceVariant),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+    final now = today ?? DateTime.now();
+    final s = FinancesSummary.compute(recettes, today: now);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Wrap(
-        spacing: AppSpacing.md,
-        runSpacing: AppSpacing.md,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _StatCard(
-            label: "Aujourd'hui",
-            amount: sum(dueToday),
-            count: dueToday.length,
-            color: AppColors.primary,
-            icon: Icons.today_outlined,
+          Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.md,
+            children: [
+              _StatCard(
+                key: const Key('carte_prochaines'),
+                label: 'Prochaines échéances ($kProchainesEcheancesJours jours)',
+                amount: s.prochaines,
+                color: AppColors.primary,
+                icon: Icons.event_outlined,
+                detail: s.prochainesCount == 0
+                    ? 'Aucune échéance à recevoir d\'ici le '
+                        '${quittanceDate(s.horizon)}.'
+                    : '${_plural(s.prochainesCount, 'échéance', 'échéances')} '
+                        'd\'ici le ${quittanceDate(s.horizon)}'
+                        '${_dont(s.prochainesDepot)}',
+              ),
+              _StatCard(
+                key: const Key('carte_total'),
+                label: 'Total à recevoir',
+                amount: s.total,
+                color: AppColors.tertiary,
+                icon: Icons.account_balance_wallet_outlined,
+                detail: s.totalCount == 0
+                    ? 'Rien à recevoir : les échéances apparaissent à la '
+                        'signature du bail par les deux parties.'
+                    : '${_plural(s.totalCount, 'échéance restante', 'échéances restantes')} '
+                        'sur l\'ensemble du bail${_dont(s.totalDepot)}',
+              ),
+              _StatCard(
+                key: const Key('carte_retard'),
+                label: 'En retard',
+                amount: s.enRetard,
+                color: AppColors.error,
+                icon: Icons.warning_amber_outlined,
+                detail: s.enRetardCount == 0
+                    ? 'Aucun retard : toutes les échéances échues sont réglées.'
+                    : '${_plural(s.enRetardCount, 'échéance échue non réglée', 'échéances échues non réglées')}'
+                        '${_dont(s.enRetardDepot)}',
+              ),
+              _StatCard(
+                key: const Key('carte_recu'),
+                label: 'Reçu ce mois-ci',
+                amount: s.recuCeMois,
+                color: AppColors.success,
+                icon: Icons.check_circle_outline,
+                detail: s.recuCeMoisCount == 0
+                    ? 'Aucun paiement reçu en ${quittanceMoisLabel(now)}.'
+                    : '${_plural(s.recuCeMoisCount, 'paiement reçu', 'paiements reçus')} '
+                        'en ${quittanceMoisLabel(now)}',
+              ),
+              if (s.aPayerCount > 0)
+                _StatCard(
+                  key: const Key('carte_a_payer'),
+                  label: 'À payer (remboursements)',
+                  amount: s.aPayer,
+                  color: AppColors.secondary,
+                  icon: Icons.undo,
+                  detail: _plural(
+                      s.aPayerCount, 'remboursement à effectuer', 'remboursements à effectuer'),
+                ),
+            ],
           ),
-          _StatCard(
-            label: 'Ce mois-ci',
-            amount: sum(dueThisMonth),
-            count: dueThisMonth.length,
-            color: AppColors.tertiary,
-            icon: Icons.calendar_month_outlined,
-          ),
-          _StatCard(
-            label: 'En retard',
-            amount: sum(enRetard),
-            count: enRetard.length,
-            color: AppColors.error,
-            icon: Icons.warning_amber_outlined,
-          ),
-          _StatCard(
-            label: 'À payer (remboursements)',
-            amount: sum(aPayer),
-            count: aPayer.length,
-            color: AppColors.secondary,
-            icon: Icons.undo,
-          ),
+          if (recettes.isEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'Aucune recette enregistrée pour le moment. Les échéances '
+              '(dépôt de garantie et loyers) sont créées quand le locataire et '
+              'vous avez signé le bail.',
+              key: const Key('vue_generale_vide'),
+              style: AppTypography.bodyMd
+                  .copyWith(color: AppColors.onSurfaceVariant),
+            ),
+          ],
         ],
       ),
     );
@@ -351,14 +385,15 @@ class _FinancesVisionGenerale extends StatelessWidget {
 class _StatCard extends StatelessWidget {
   final String label;
   final double amount;
-  final int count;
+  final String detail;
   final Color color;
   final IconData icon;
 
   const _StatCard({
+    super.key,
     required this.label,
     required this.amount,
-    required this.count,
+    required this.detail,
     required this.color,
     required this.icon,
   });
@@ -366,7 +401,7 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 220,
+      width: 260,
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
@@ -378,26 +413,30 @@ class _StatCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 18, color: color),
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Icon(icon, size: 18, color: color),
+              ),
               const SizedBox(width: AppSpacing.xs),
+              // Libellé COMPLET : plusieurs lignes plutôt qu'une troncature.
               Expanded(
                 child: Text(label,
                     style: AppTypography.labelMd
-                        .copyWith(color: AppColors.onSurfaceVariant),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
+                        .copyWith(color: AppColors.onSurfaceVariant)),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            _FinancesVisionGenerale._currFmt.format(amount),
+            FinancesVisionGenerale._currFmt.format(amount),
             style: AppTypography.titleLg
                 .copyWith(color: color, fontWeight: FontWeight.w700),
           ),
+          const SizedBox(height: 2),
           Text(
-            count == 1 ? '1 ligne' : '$count lignes',
+            detail,
             style: AppTypography.labelSm
                 .copyWith(color: AppColors.onSurfaceVariant),
           ),
@@ -411,37 +450,54 @@ class _StatCard extends StatelessWidget {
 // Aba Recettes
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _RecettesTab extends StatefulWidget {
+/// Onglet « Recettes » du propriétaire. Public uniquement pour les tests de
+/// widget (`test/presentation/recettes_tab_test.dart`).
+@visibleForTesting
+class RecettesTab extends StatefulWidget {
   final List<RecetteModel> recettes;
   final VoidCallback onAjouter;
   final Future<void> Function() onRefresh;
 
-  const _RecettesTab({
+  /// Va à « Mon Profil » (adresse du bailleur : mention obligatoire d'une
+  /// quittance — voir `openQuittanceBailleur`).
+  final VoidCallback? onOuvrirProfil;
+
+  const RecettesTab({
+    super.key,
     required this.recettes,
     required this.onAjouter,
     required this.onRefresh,
+    this.onOuvrirProfil,
   });
 
   @override
-  State<_RecettesTab> createState() => _RecettesTabState();
+  State<RecettesTab> createState() => _RecettesTabState();
 }
 
-class _RecettesTabState extends State<_RecettesTab> {
-  // Filtre actif : null = tous
-  String? _filtreStatut;
-  bool _saving = false;
+class _RecettesTabState extends State<RecettesTab> {
+  RecetteFilter _filter = const RecetteFilter();
+  RecetteSortField _sortField = RecetteSortField.echeance;
+  bool _sortAsc = true;
+  int? _busyId;
+
+  /// Recettes dont le locataire a déjà été prévenu pendant cette session.
+  final Set<int> _notifiedIds = {};
   final _searchCtrl = TextEditingController();
-  String _query = '';
 
   static final _currFmt =
       NumberFormat.currency(locale: 'fr_FR', symbol: '€', decimalDigits: 2);
 
+  /// Sous ce seuil (largeur réelle du composant) : cartes au lieu du tableau.
+  /// 9 colonnes : voir [AppBreakpoints.recettesTableToCards] (W4-14).
+  static const double _cardsBreakpoint = AppBreakpoints.recettesTableToCards;
+
   @override
   void initState() {
     super.initState();
-    _searchCtrl.addListener(
-      () => setState(() => _query = _searchCtrl.text.toLowerCase()),
-    );
+    _searchCtrl.addListener(() {
+      final q = _searchCtrl.text.toLowerCase();
+      if (q != _filter.query) setState(() => _filter = _filter.copyWith(query: q));
+    });
   }
 
   @override
@@ -450,53 +506,125 @@ class _RecettesTabState extends State<_RecettesTab> {
     super.dispose();
   }
 
-  List<RecetteModel> get _filtered {
-    var list = widget.recettes;
-    if (_filtreStatut != null) {
-      list = list.where((r) => r.statut == _filtreStatut).toList();
+  // ── Actions (dialogue → écriture → rafraîchissement → snackbar « Annuler ») ─
+
+  /// Exécute [action] puis propose d'annuler ([undo]) dans un snackbar. La
+  /// recherche, les filtres et le tri sont conservés (cet état vit ici, et le
+  /// parent ne démonte plus l'onglet pendant le rechargement).
+  Future<void> _runWithUndo(
+    RecetteModel r, {
+    required Future<void> Function() action,
+    required Future<void> Function() undo,
+    required String message,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busyId = r.id);
+    try {
+      await action();
+      await widget.onRefresh();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text('Échec de l\'enregistrement : $e'),
+        backgroundColor: AppColors.error,
+      ));
+      return;
+    } finally {
+      if (mounted) setState(() => _busyId = null);
     }
-    if (_query.isNotEmpty) {
-      list = list.where((r) {
-        return r.lieuLabel.toLowerCase().contains(_query) ||
-            (r.locataireNom ?? '').toLowerCase().contains(_query) ||
-            (r.notes ?? '').toLowerCase().contains(_query);
-      }).toList();
-    }
-    return list;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'Annuler',
+          onPressed: () async {
+            try {
+              await undo();
+              if (mounted) await widget.onRefresh();
+            } catch (e) {
+              messenger.showSnackBar(SnackBar(
+                content: Text('Annulation impossible : $e'),
+                backgroundColor: AppColors.error,
+              ));
+            }
+          },
+        ),
+      ));
   }
 
-  double _total(String statut, {String sens = 'recevoir'}) => widget.recettes
-      .where((r) => r.statut == statut && r.sens == sens)
-      .fold(0.0, (s, r) => s + r.montant);
+  Future<void> _restore(RecetteModel r) => RecettesDatasource.restorePaymentState(
+        r.id,
+        statut: r.statut,
+        datePaiement: r.datePaiement,
+        modePaiement: r.modePaiement,
+        montantRecu: r.montantRecu,
+      );
 
   Future<void> _markPaid(RecetteModel r) async {
-    setState(() => _saving = true);
-    await RecettesDatasource.markPaid(r.id, DateTime.now());
-    await widget.onRefresh();
-    if (mounted) setState(() => _saving = false);
+    final input = await showRecettePaiementDialog(context, r);
+    if (input == null || !mounted) return;
+    final upd = computePaiementUpdate(r, input);
+    final verbe = r.isRemboursement ? 'Payé' : 'Reçu';
+    await _runWithUndo(
+      r,
+      action: () => RecettesDatasource.recordPayment(
+        r.id,
+        statut: upd.statut,
+        datePaiement: upd.date,
+        modePaiement: upd.mode,
+        montantRecuTotal: upd.montantRecuTotal,
+      ),
+      undo: () => _restore(r),
+      message: '${upd.solde ? verbe : 'Acompte enregistré'} : '
+          '${_currFmt.format(input.montant)} le '
+          '${DateFormat('dd/MM/yyyy').format(input.date)} '
+          '(${kModesPaiement[input.mode]}) — ${r.libelle}',
+    );
   }
 
-  Future<void> _markUnpaid(RecetteModel r) async {
-    setState(() => _saving = true);
-    await RecettesDatasource.markUnpaid(r.id);
-    await widget.onRefresh();
-    if (mounted) setState(() => _saving = false);
-  }
+  Future<void> _markUnpaid(RecetteModel r) => _runWithUndo(
+        r,
+        action: () => RecettesDatasource.markUnpaid(r.id),
+        undo: () => _restore(r),
+        message: 'Paiement annulé — ${r.libelle}',
+      );
 
-  Future<void> _markLate(RecetteModel r) async {
-    setState(() => _saving = true);
-    await RecettesDatasource.markLate(r.id);
-    await widget.onRefresh();
-    if (mounted) setState(() => _saving = false);
-  }
+  Future<void> _markLate(RecetteModel r) => _runWithUndo(
+        r,
+        action: () => RecettesDatasource.markLate(r.id),
+        undo: () => _restore(r),
+        message: 'Marqué en retard — ${r.libelle}',
+      );
+
+  void _sortBy(RecetteSortField f, bool asc) =>
+      setState(() {
+        _sortField = f;
+        _sortAsc = asc;
+      });
+
+  // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filtered;
-    final aRecevoir = _total('a_recevoir');
-    final recu = _total('recu');
-    final enRetard = _total('en_retard') + _total('en_retard', sens: 'payer');
-    final aPayer = _total('a_recevoir', sens: 'payer');
+    final today = DateTime.now();
+    // Les cartes se calculent sur la SÉLECTION (recherche + locataire +
+    // chambre + période), jamais sur la liste entière ; le filtre de statut
+    // (cartes cliquables) ne s'applique qu'au tableau.
+    final selection = _filter.selection(widget.recettes, today);
+    final totals = computeRecetteTotals(selection, today);
+    final rows = sortRecettes(
+      selection.where(
+          (r) => _filter.statut == null || r.statut == _filter.statut),
+      field: _sortField,
+      ascending: _sortAsc,
+    );
+    final locOpts = locataireOptions(widget.recettes);
+    final chOpts = chambreOptions(widget.recettes);
+    final mois = DateFormat('MMMM yyyy', 'fr_FR').format(today);
+
+    void toggleStatut(String s) => setState(() => _filter =
+        _filter.copyWith(statut: _filter.statut == s ? null : s));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -513,7 +641,7 @@ class _RecettesTabState extends State<_RecettesTab> {
           ),
         ),
         AppListSearchField(
-          hint: 'Rechercher par bien, locataire, note…',
+          hint: 'Rechercher par bien, locataire, nature, note…',
           controller: _searchCtrl,
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
@@ -529,39 +657,104 @@ class _RecettesTabState extends State<_RecettesTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // ── Résumé financier ──────────────────────────────────────
+                // ── Filtres ───────────────────────────────────────────────
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (locOpts.length > 1)
+                      _FilterDropdown<String>(
+                        keyName: 'filtre_locataire',
+                        hint: 'Tous les locataires',
+                        value: _filter.locataireId,
+                        items: {for (final o in locOpts) o.id: o.label},
+                        onChanged: (v) => setState(
+                            () => _filter = _filter.copyWith(locataireId: v)),
+                      ),
+                    if (chOpts.length > 1)
+                      _FilterDropdown<int>(
+                        keyName: 'filtre_chambre',
+                        hint: 'Toutes les chambres',
+                        value: _filter.chambreId,
+                        items: {for (final o in chOpts) o.id: o.label},
+                        onChanged: (v) => setState(
+                            () => _filter = _filter.copyWith(chambreId: v)),
+                      ),
+                    _FilterDropdown<RecettePeriode>(
+                      keyName: 'filtre_periode',
+                      hint: RecettePeriode.toutes.label,
+                      value: _filter.periode == RecettePeriode.toutes
+                          ? null
+                          : _filter.periode,
+                      items: {
+                        for (final p in RecettePeriode.values)
+                          if (p != RecettePeriode.toutes) p: p.label
+                      },
+                      onChanged: (v) => setState(() => _filter =
+                          _filter.copyWith(
+                              periode: v ?? RecettePeriode.toutes)),
+                    ),
+                    if (_filter.isActive)
+                      TextButton.icon(
+                        key: const Key('filtres_reset'),
+                        onPressed: () => setState(() {
+                          _searchCtrl.clear();
+                          _filter = const RecetteFilter();
+                        }),
+                        icon: const Icon(Icons.filter_alt_off_outlined,
+                            size: 18),
+                        label: const Text('Réinitialiser les filtres'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+
+                // ── Résumé financier (sur la sélection) ───────────────────
                 Wrap(
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
                   children: [
                     _SummaryChip(
-                      label: 'À recevoir',
-                      amount: aRecevoir,
+                      label: 'Total à recevoir (bail)',
+                      amount: totals.aRecevoir,
+                      caption: _captionARecevoir(totals),
                       color: AppColors.primary,
-                      selected: _filtreStatut == 'a_recevoir',
-                      onTap: () => setState(() => _filtreStatut =
-                          _filtreStatut == 'a_recevoir' ? null : 'a_recevoir'),
+                      selected: _filter.statut == 'a_recevoir',
+                      onTap: () => toggleStatut('a_recevoir'),
+                    ),
+                    _SummaryChip(
+                      label: 'Échéance du mois',
+                      amount: totals.echeanceMois,
+                      caption: '${_plural(totals.echeanceMoisCount, 'échéance')} · $mois',
+                      color: AppColors.secondary,
+                      selected: _filter.periode == RecettePeriode.ceMois,
+                      onTap: () => setState(() => _filter = _filter.copyWith(
+                          periode: _filter.periode == RecettePeriode.ceMois
+                              ? RecettePeriode.toutes
+                              : RecettePeriode.ceMois)),
                     ),
                     _SummaryChip(
                       label: 'Reçu',
-                      amount: recu,
+                      amount: totals.recu,
+                      caption: _plural(totals.recuCount, 'ligne'),
                       color: AppColors.tertiary,
-                      selected: _filtreStatut == 'recu',
-                      onTap: () => setState(() => _filtreStatut =
-                          _filtreStatut == 'recu' ? null : 'recu'),
+                      selected: _filter.statut == 'recu',
+                      onTap: () => toggleStatut('recu'),
                     ),
                     _SummaryChip(
                       label: 'En retard',
-                      amount: enRetard,
+                      amount: totals.enRetard,
+                      caption: _plural(totals.enRetardCount, 'ligne'),
                       color: AppColors.error,
-                      selected: _filtreStatut == 'en_retard',
-                      onTap: () => setState(() => _filtreStatut =
-                          _filtreStatut == 'en_retard' ? null : 'en_retard'),
+                      selected: _filter.statut == 'en_retard',
+                      onTap: () => toggleStatut('en_retard'),
                     ),
-                    if (aPayer > 0)
+                    if (totals.aPayer > 0)
                       _SummaryChip(
                         label: 'À payer (remboursements)',
-                        amount: aPayer,
+                        amount: totals.aPayer,
+                        caption: _plural(totals.aPayerCount, 'ligne'),
                         color: AppColors.secondary,
                         selected: false,
                         onTap: null,
@@ -570,101 +763,16 @@ class _RecettesTabState extends State<_RecettesTab> {
                 ),
                 const SizedBox(height: AppSpacing.md),
 
-                // ── Tableau ───────────────────────────────────────────────
+                // ── Liste ─────────────────────────────────────────────────
                 Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.payments_outlined,
-                            size: 56, color: AppColors.outline),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          widget.recettes.isEmpty
-                              ? 'Aucune recette enregistrée.'
-                              : 'Aucune recette pour ce filtre.',
-                          style: AppTypography.bodyMd
-                              .copyWith(color: AppColors.onSurfaceVariant),
+                  child: rows.isEmpty
+                      ? _buildEmpty()
+                      : LayoutBuilder(
+                          builder: (ctx, constraints) =>
+                              constraints.maxWidth < _cardsBreakpoint
+                                  ? _buildCards(rows)
+                                  : _buildTable(rows, constraints.maxWidth),
                         ),
-                        if (widget.recettes.isEmpty) ...[
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            'Les loyers sont générés automatiquement lors de la finalisation d\'un bail.',
-                            style: AppTypography.labelSm
-                                .copyWith(color: AppColors.onSurfaceVariant),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ],
-                    ),
-                  )
-                : LayoutBuilder(
-                    builder: (ctx, constraints) {
-                      final narrow = constraints.maxWidth < 750;
-                      return SingleChildScrollView(
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                                minWidth: constraints.maxWidth),
-                            child: DataTable(
-                              columnSpacing: AppSpacing.lg,
-                              headingRowColor: WidgetStateProperty.all(
-                                  AppColors.surfaceContainerLow),
-                              columns: [
-                                const DataColumn(label: Text('Mois')),
-                                if (!narrow)
-                                  const DataColumn(label: Text('Bien')),
-                                if (!narrow)
-                                  const DataColumn(label: Text('Locataire')),
-                                DataColumn(
-                                    label: const Text('Loyer (€)'),
-                                    numeric: true),
-                                const DataColumn(label: Text('Statut')),
-                                const DataColumn(label: Text('Payé le')),
-                                const DataColumn(label: Text('Actions')),
-                              ],
-                              rows: filtered.map((r) {
-                                return DataRow(cells: [
-                                  DataCell(Text(r.moisLabel,
-                                      style: AppTypography.bodyMd)),
-                                  if (!narrow)
-                                    DataCell(Text(r.lieuLabel,
-                                        style: AppTypography.bodyMd,
-                                        overflow: TextOverflow.ellipsis)),
-                                  if (!narrow)
-                                    DataCell(Text(
-                                        r.locataireNom ?? '—',
-                                        style: AppTypography.bodyMd,
-                                        overflow: TextOverflow.ellipsis)),
-                                  DataCell(Text(
-                                      _currFmt.format(r.montant),
-                                      style: AppTypography.bodyMd)),
-                                  DataCell(_RecetteStatutBadge(
-                                      statut: r.statut, sens: r.sens)),
-                                  DataCell(Text(r.paiementLabel ?? '—',
-                                      style: AppTypography.bodyMd)),
-                                  DataCell(_saving
-                                      ? const SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                              strokeWidth: 2))
-                                      : _ActionMenu(
-                                          recette: r,
-                                          onMarkPaid: () => _markPaid(r),
-                                          onMarkUnpaid: () => _markUnpaid(r),
-                                          onMarkLate: () => _markLate(r),
-                                        )),
-                                ]);
-                              }).toList(),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
                 ),
               ],
             ),
@@ -673,13 +781,325 @@ class _RecettesTabState extends State<_RecettesTab> {
       ],
     );
   }
+
+  static String _plural(int n, String mot) =>
+      n == 1 ? '1 $mot' : '$n ${mot}s';
+
+  static String _captionARecevoir(RecetteTotals t) {
+    final base = _plural(t.aRecevoirCount, 'échéance');
+    return t.aRecevoirDepot > 0
+        ? '$base · dont dépôt ${_currFmt.format(t.aRecevoirDepot)}'
+        : base;
+  }
+
+  Widget _buildEmpty() {
+    final none = widget.recettes.isEmpty;
+    return Center(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.payments_outlined, size: 56, color: AppColors.outline),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              none
+                  ? 'Aucune recette enregistrée.'
+                  : 'Aucune recette pour ces filtres.',
+              style: AppTypography.bodyMd
+                  .copyWith(color: AppColors.onSurfaceVariant),
+            ),
+            if (none) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Les échéances apparaissent quand le locataire et vous avez '
+                'signé le bail (dépôt de garantie + loyers).',
+                key: const Key('recettes_empty_hint'),
+                style: AppTypography.labelSm
+                    .copyWith(color: AppColors.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Tableau (≥ 1300 px) ────────────────────────────────────────────────────
+
+  Widget _buildTable(List<RecetteModel> rows, double maxWidth) {
+    const fields = [
+      RecetteSortField.echeance,
+      RecetteSortField.nature,
+      null, // Libellé : pas de tri propre (suit l'échéance)
+      RecetteSortField.bien,
+      RecetteSortField.locataire,
+      RecetteSortField.montant,
+      RecetteSortField.statut,
+      RecetteSortField.paiement,
+      null, // Actions
+    ];
+    final sortIdx = fields.indexOf(_sortField);
+    DataColumn col(String label, int i, {bool numeric = false}) => DataColumn(
+          label: Text(label),
+          numeric: numeric,
+          onSort: fields[i] == null
+              ? null
+              : (_, asc) => _sortBy(fields[i]!, asc),
+        );
+    return SingleChildScrollView(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: maxWidth),
+          child: DataTable(
+            columnSpacing: AppSpacing.lg,
+            sortColumnIndex: sortIdx < 0 ? null : sortIdx,
+            sortAscending: _sortAsc,
+            headingRowColor:
+                WidgetStateProperty.all(AppColors.surfaceContainerLow),
+            columns: [
+              col('Échéance', 0),
+              col('Nature', 1),
+              col('Libellé', 2),
+              col('Bien', 3),
+              col('Locataire', 4),
+              col('Montant (€)', 5, numeric: true),
+              col('Statut', 6),
+              col('Réception', 7),
+              col('Actions', 8),
+            ],
+            rows: [
+              for (final r in rows)
+                DataRow(cells: [
+                  DataCell(Text(r.echeanceLabel, style: AppTypography.dataMd)),
+                  DataCell(RecetteNatureBadge(nature: r.nature)),
+                  DataCell(Text(r.libelle, style: AppTypography.bodyMd)),
+                  DataCell(Text(r.lieuLabel,
+                      style: AppTypography.bodyMd,
+                      overflow: TextOverflow.ellipsis)),
+                  DataCell(Text(r.locataireNom ?? '—',
+                      style: AppTypography.bodyMd,
+                      overflow: TextOverflow.ellipsis)),
+                  DataCell(RecetteMontantCell(recette: r, align: CrossAxisAlignment.end)),
+                  DataCell(RecetteStatutBadge(recette: r)),
+                  DataCell(RecetteReceptionText(recette: r)),
+                  DataCell(_actions(r)),
+                ]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Cartes (< 1300 px) ─────────────────────────────────────────────────────
+
+  Widget _buildCards(List<RecetteModel> rows) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            _FilterDropdown<RecetteSortField>(
+              keyName: 'tri_cartes',
+              hint: 'Trier',
+              value: _sortField,
+              allowClear: false,
+              items: const {
+                RecetteSortField.echeance: 'Trier : échéance',
+                RecetteSortField.nature: 'Trier : nature',
+                RecetteSortField.bien: 'Trier : bien',
+                RecetteSortField.locataire: 'Trier : locataire',
+                RecetteSortField.montant: 'Trier : montant',
+                RecetteSortField.statut: 'Trier : statut',
+                RecetteSortField.paiement: 'Trier : réception',
+              },
+              onChanged: (v) =>
+                  _sortBy(v ?? RecetteSortField.echeance, _sortAsc),
+            ),
+            IconButton(
+              key: const Key('tri_sens'),
+              tooltip: _sortAsc ? 'Ordre croissant' : 'Ordre décroissant',
+              icon: Icon(
+                  _sortAsc ? Icons.arrow_upward : Icons.arrow_downward,
+                  size: 18),
+              onPressed: () => _sortBy(_sortField, !_sortAsc),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Expanded(
+          child: ListView.separated(
+            itemCount: rows.length,
+            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (_, i) => RecetteCard(
+              recette: rows[i],
+              actions: _actions(rows[i]),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _actions(RecetteModel r) {
+    if (_busyId == r.id) {
+      return const SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(strokeWidth: 2));
+    }
+    final kind = quittanceKindOf(r);
+    final menu = _ActionMenu(
+      recette: r,
+      onMarkPaid: () => _markPaid(r),
+      onMarkUnpaid: () => _markUnpaid(r),
+      onMarkLate: () => _markLate(r),
+      onNotifier: kind == null ? null : () => _prevenirLocataire(r, kind),
+    );
+    if (kind == null) return menu;
+    // « Quittance » (loyer soldé) ou « Reçu » (dépôt / paiement partiel) : le
+    // bouton Document standard, à côté du menu ⋮.
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DocumentPdfButton(
+          label: quittanceButtonLabel(kind),
+          onPressed: () => openQuittanceBailleur(
+            context,
+            r,
+            onOuvrirProfil: widget.onOuvrirProfil,
+          ),
+        ),
+        menu,
+      ],
+    );
+  }
+
+  /// Notification in-app « Votre quittance est disponible » (RPC serveur : le
+  /// destinataire vient de la ligne, pas d'ici).
+  Future<void> _prevenirLocataire(RecetteModel r, QuittanceKind kind) async {
+    final messenger = ScaffoldMessenger.of(context);
+    // Un seul message à la fois : le nouveau remplace l'ancien (le « Reçu : … »
+    // précédent ne doit pas masquer le retour de cette action).
+    messenger.hideCurrentSnackBar();
+    // Anti-doublon côté client : le bailleur ne peut pas lire les notifications
+    // du locataire (RLS destinataire), donc on mémorise ce qu'il vient de
+    // faire ; le serveur (RPC, retour 0) couvre les autres sessions.
+    if (_notifiedIds.contains(r.id)) {
+      _toast(messenger, 'Le locataire a déjà été prévenu.');
+      return;
+    }
+    // Même porte que l'ouverture du document : prévenir le locataire d'une
+    // quittance qui sortirait sans l'adresse du bailleur n'a pas de sens.
+    final ok = await bailleurAdresseOk(
+      context,
+      r,
+      onOuvrirProfil: widget.onOuvrirProfil,
+      avantPrevenir: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      final n = await RecettesDatasource.notifyQuittanceDisponible(r.id);
+      _notifiedIds.add(r.id);
+      // E-mail en complément (best-effort : n'échoue jamais l'action ; le
+      // serveur limite à 1 envoi / 24 h par ligne et type de document).
+      final mail = await RecettesDatasource.sendQuittanceEmail(r.id);
+      messenger.hideCurrentSnackBar();
+      _toast(
+        messenger,
+        mail == QuittanceEmailResult.sent
+            ? 'E-mail envoyé : ${quittanceTitre(kind).toLowerCase()} disponible dans l\'espace Finances du locataire.'
+            : n > 0
+                ? 'Notification envoyée (e-mail non envoyé).'
+                : 'Le locataire a déjà été prévenu.',
+      );
+    } catch (e) {
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(
+        content: Text('Notification impossible : $e'),
+        backgroundColor: AppColors.error,
+        duration: const Duration(seconds: 4),
+      ));
+    }
+  }
+
+  /// Snackbar court et flottant (ne couvre pas la barre d'actions).
+  void _toast(ScaffoldMessengerState messenger, String message) {
+    messenger.showSnackBar(SnackBar(
+      content: Text(message),
+      duration: const Duration(seconds: 4),
+    ));
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// Menu déroulant compact des filtres (locataire / chambre / période / tri).
+class _FilterDropdown<T> extends StatelessWidget {
+  final String keyName;
+  final String hint;
+  final T? value;
+  final Map<T, String> items;
+  final ValueChanged<T?> onChanged;
+  final bool allowClear;
+
+  const _FilterDropdown({
+    required this.keyName,
+    required this.hint,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    this.allowClear = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLowest,
+        border: Border.all(
+            color: value != null && allowClear
+                ? AppColors.primary
+                : AppColors.outlineVariant),
+        borderRadius: AppRadius.borderMd,
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T?>(
+          key: Key(keyName),
+          value: value,
+          isDense: true,
+          hint: Text(hint, style: AppTypography.labelMd),
+          onChanged: onChanged,
+          items: [
+            if (allowClear)
+              DropdownMenuItem<T?>(
+                value: null,
+                child: Text(hint, style: AppTypography.labelMd),
+              ),
+            for (final e in items.entries)
+              DropdownMenuItem<T?>(
+                value: e.key,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 240),
+                  child: Text(e.value,
+                      style: AppTypography.labelMd,
+                      overflow: TextOverflow.ellipsis),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _SummaryChip extends StatelessWidget {
   final String label;
   final double amount;
+  final String? caption;
   final Color color;
   final bool selected;
   final VoidCallback? onTap;
@@ -687,6 +1107,7 @@ class _SummaryChip extends StatelessWidget {
   const _SummaryChip({
     required this.label,
     required this.amount,
+    this.caption,
     required this.color,
     required this.selected,
     this.onTap,
@@ -701,6 +1122,7 @@ class _SummaryChip extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
+        constraints: const BoxConstraints(minWidth: 150, maxWidth: 260),
         padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md, vertical: AppSpacing.sm),
         decoration: BoxDecoration(
@@ -719,8 +1141,14 @@ class _SummaryChip extends StatelessWidget {
                 style:
                     AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant)),
             Text(_fmt.format(amount),
-                style: AppTypography.titleLs
-                    .copyWith(color: color, fontWeight: FontWeight.w700)),
+                style: AppTypography.dataMd.copyWith(
+                    color: color, fontWeight: FontWeight.w700, fontSize: 18)),
+            if (caption != null)
+              Text(caption!,
+                  style: AppTypography.labelSm
+                      .copyWith(color: AppColors.onSurfaceVariant),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis),
           ],
         ),
       ),
@@ -730,40 +1158,11 @@ class _SummaryChip extends StatelessWidget {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _RecetteStatutBadge extends StatelessWidget {
-  final String statut;
-  final String sens;
-  const _RecetteStatutBadge({required this.statut, this.sens = 'recevoir'});
-
-  @override
-  Widget build(BuildContext context) {
-    final payer = sens == 'payer';
-    final (label, bg, fg) = switch (statut) {
-      'recu' => (
-          payer ? 'Payé' : 'Reçu',
-          AppColors.tertiaryFixed,
-          AppColors.onTertiaryFixedVariant
-        ),
-      'en_retard' => ('En retard', AppColors.errorContainer, AppColors.onErrorContainer),
-      _ => (
-          payer ? 'À payer' : 'À recevoir',
-          AppColors.secondaryFixed,
-          AppColors.onSecondaryFixedVariant
-        ),
-    };
-    return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: AppRadius.borderFull,
-      ),
-      child: Text(label, style: AppTypography.labelSm.copyWith(color: fg)),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
+/// Libellé de l'entrée « Prévenir » du menu ⋮ d'une ligne de Recettes : sur une
+/// ligne déjà reçue, l'action prévient que le DOCUMENT est disponible.
+@visibleForTesting
+String notifyMenuLabel(String statut) =>
+    statut == 'recu' ? 'Prévenir : document disponible' : 'Prévenir le locataire';
 
 class _ActionMenu extends StatelessWidget {
   final RecetteModel recette;
@@ -771,11 +1170,15 @@ class _ActionMenu extends StatelessWidget {
   final VoidCallback onMarkUnpaid;
   final VoidCallback onMarkLate;
 
+  /// `null` = ligne sans quittance/reçu (pas d'entrée « Prévenir »).
+  final VoidCallback? onNotifier;
+
   const _ActionMenu({
     required this.recette,
     required this.onMarkPaid,
     required this.onMarkUnpaid,
     required this.onMarkLate,
+    this.onNotifier,
   });
 
   @override
@@ -787,6 +1190,7 @@ class _ActionMenu extends StatelessWidget {
         if (v == 'paid') onMarkPaid();
         if (v == 'unpaid') onMarkUnpaid();
         if (v == 'late') onMarkLate();
+        if (v == 'notify') onNotifier?.call();
       },
       itemBuilder: (_) => [
         if (recette.statut != 'recu')
@@ -795,16 +1199,22 @@ class _ActionMenu extends StatelessWidget {
             child: Row(children: [
               const Icon(Icons.check_circle_outline, size: 18),
               const SizedBox(width: 8),
-              Text(recette.isRemboursement ? 'Marquer payé' : 'Marquer reçu'),
+              Text(recette.isPartiel
+                  ? 'Enregistrer un paiement'
+                  : recette.isRemboursement
+                      ? 'Marquer payé'
+                      : 'Marquer reçu'),
             ]),
           ),
-        if (recette.statut == 'recu')
-          const PopupMenuItem(
-            value: 'unpaid',
+        if (onNotifier != null)
+          PopupMenuItem(
+            value: 'notify',
             child: Row(children: [
-              Icon(Icons.undo, size: 18),
-              SizedBox(width: 8),
-              Text('Annuler paiement'),
+              const Icon(Icons.notifications_active_outlined, size: 18),
+              const SizedBox(width: 8),
+              // Ligne déjà « Reçu » : on ne prévient pas d'un paiement à venir
+              // mais d'un document (quittance/reçu) prêt à consulter.
+              Text(notifyMenuLabel(recette.statut)),
             ]),
           ),
         if (recette.statut != 'en_retard' && recette.statut != 'recu')
@@ -816,12 +1226,26 @@ class _ActionMenu extends StatelessWidget {
               Text('Marquer en retard'),
             ]),
           ),
+        // Action destructive : isolée par un séparateur, en dernier et en
+        // couleur d'erreur — elle ne doit pas être frôlée par « Prévenir le
+        // locataire » (W4-14).
+        if (recette.statut == 'recu' || recette.isPartiel) ...[
+          if (recette.statut != 'recu' || onNotifier != null)
+            const PopupMenuDivider(),
+          PopupMenuItem(
+            value: 'unpaid',
+            child: Row(children: [
+              Icon(Icons.undo, size: 18, color: AppColors.error),
+              const SizedBox(width: 8),
+              Text('Annuler paiement',
+                  style: TextStyle(color: AppColors.error)),
+            ]),
+          ),
+        ],
       ],
     );
   }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 enum _SortField {
   immeuble,
