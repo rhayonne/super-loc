@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 class FactureModel {
   final int id;
   final String ownerId;
@@ -64,7 +65,7 @@ class FactureModel {
       statut: map['statut'] as String? ?? 'Non payée',
       notes: map['notes'] as String?,
       createdAt: map['created_at'] != null
-          ? DateTime.parse(map['created_at'] as String)
+          ? parseTimestamptz(map['created_at'] as String)
           : null,
     );
   }

@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 class PiecePhoto {
   final String url;
   final bool dansAnnonce;
@@ -51,7 +52,7 @@ class PieceModel {
       m2: (map['m2'] as num?)?.toDouble(),
       description: map['description'] as String?,
       photos: photos,
-      createdAt: DateTime.parse(map['created_at'] as String),
+      createdAt: parseTimestamptz(map['created_at'] as String),
     );
   }
 

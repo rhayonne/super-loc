@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 /// Message diffusé par le super admin (table `Admin_Messages`) — historique des
 /// envois.
 class AdminMessage {
@@ -32,6 +33,6 @@ class AdminMessage {
         mediaUrl: m['media_url'] as String?,
         audience: m['audience'] as String?,
         recipientsCount: (m['recipients_count'] as int?) ?? 0,
-        createdAt: DateTime.parse(m['created_at'] as String),
+        createdAt: parseTimestamptz(m['created_at'] as String),
       );
 }

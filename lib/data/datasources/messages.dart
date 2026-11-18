@@ -1,6 +1,7 @@
 import 'package:habitafrance/data/cache/data_cache.dart';
 import 'package:habitafrance/data/cache/realtime_service.dart';
 import 'package:habitafrance/data/models/message.dart';
+import 'package:habitafrance/utils/date_time_utils.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Messagerie rattachée à une demande de contact (un fil par demande).
@@ -66,7 +67,7 @@ class MessagesDatasource {
     if (uid == null) return;
     await _db
         .from(_table)
-        .update({'read_at': DateTime.now().toIso8601String()})
+        .update({'read_at': nowUtcIso()})
         .eq('demande_id', demandeId)
         .eq('recipient_id', uid)
         .isFilter('read_at', null);

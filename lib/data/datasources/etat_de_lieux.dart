@@ -9,9 +9,11 @@ import 'package:habitafrance/data/datasources/notifications.dart';
 import 'package:habitafrance/data/datasources/recettes.dart';
 import 'package:habitafrance/data/datasources/signatures.dart';
 import 'package:habitafrance/data/datasources/session_scope.dart';
+import 'package:habitafrance/data/models/bail_notifications.dart';
 import 'package:habitafrance/data/models/chambre.dart';
 import 'package:habitafrance/data/models/etat_de_lieux.dart';
 import 'package:habitafrance/data/models/users_client.dart';
+import 'package:habitafrance/utils/date_time_utils.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Résultat de l'acompte de caution en fin de bail ([EtatDesLieuxDatasource
@@ -591,7 +593,7 @@ class EtatDesLieuxDatasource {
       if (dateFinBail != null)
         'date_fin_bail': dateFinBail.toIso8601String().substring(0, 10),
       'duree_bail_mois': ?dureeBailMois,
-      'proprietaire_signed_at': now.toIso8601String(),
+      'proprietaire_signed_at': toUtcIso(now),
       'proprietaire_signature_url': ?proprietaireSignatureUrl,
     };
     await _db.from(_table).update(updates).eq('id', id);
@@ -674,7 +676,7 @@ class EtatDesLieuxDatasource {
     await notifyASigner(edlId: id);
 
     await _db.from(_table).update({
-      'last_signature_request_at': DateTime.now().toIso8601String(),
+      'last_signature_request_at': nowUtcIso(),
     }).eq('id', id);
     invalidate();
   }
@@ -709,7 +711,7 @@ class EtatDesLieuxDatasource {
     await notifyASigner(edlId: id);
 
     await _db.from(_table).update({
-      'last_signature_request_at': DateTime.now().toIso8601String(),
+      'last_signature_request_at': nowUtcIso(),
     }).eq('id', id);
     invalidate();
   }
@@ -742,10 +744,21 @@ class EtatDesLieuxDatasource {
       if (row['partie'] == 'privative' &&
           row['edl_collectif_id'] != null &&
           row['locataire_id'] != null) {
-        await EdlDetailsDatasource.deletePreneurByLocataire(
-          row['edl_collectif_id'] as int,
-          row['locataire_id'] as String,
-        );
+        // Le préneur n'est retiré que si AUCUN autre privatif du même collectif
+        // ne le référence encore (un locataire peut occuper deux chambres du
+        // même contrat : supprimer un EDL ne doit pas le retirer de l'autre).
+        final autres = await _db
+            .from(_table)
+            .select('id')
+            .eq('edl_collectif_id', row['edl_collectif_id'] as int)
+            .eq('locataire_id', row['locataire_id'] as String)
+            .neq('id', id);
+        if ((autres as List).isEmpty) {
+          await EdlDetailsDatasource.deletePreneurByLocataire(
+            row['edl_collectif_id'] as int,
+            row['locataire_id'] as String,
+          );
+        }
       }
     }
     await _db.from(_table).delete().eq('id', id);
@@ -975,7 +988,7 @@ class EtatDesLieuxDatasource {
     await _db.from(_table).update({
       'locataire_accepte': true,
       'date_finalisation': today,
-      'locataire_signed_at': now.toIso8601String(),
+      'locataire_signed_at': toUtcIso(now),
       'locataire_signature_url': ?locataireSignatureUrl,
     }).eq('id', id);
     // Journal d'audit : best-effort — un échec d'audit ne doit pas faire
@@ -1067,7 +1080,7 @@ class EtatDesLieuxDatasource {
       'bail_fin_effective': fin.toIso8601String().substring(0, 10),
       'bail_resilie_motif':
           (motif != null && motif.trim().isNotEmpty) ? motif.trim() : null,
-      'bail_resilie_at': DateTime.now().toIso8601String(),
+      'bail_resilie_at': nowUtcIso(),
     }).eq('id', id);
     // Le locataire ne doit plus les loyers au-delà du préavis.
     await RecettesDatasource.deleteFutureInstallments(id, fin, proRata: proRata);
@@ -1402,7 +1415,7 @@ class EtatDesLieuxDatasource {
     );
     await _db.from(_table).update({
       'bail_${col}_signature_url': materialized,
-      'bail_${col}_signed_at': DateTime.now().toIso8601String(),
+      'bail_${col}_signed_at': nowUtcIso(),
     }).eq('id', id);
     // Journal d'audit : signature du bail par ce rôle.
     await recordSignatureAudit(edlId: id, documentType: 'bail', role: role);
@@ -1411,42 +1424,169 @@ class EtatDesLieuxDatasource {
     // destinataire courant (RLS-scopé) — la suite logique est traitée.
     await NotificationsDatasource.markReadForEdl(
       id,
-      types: const ['bail_garant_requis', 'bail_remplissage', 'edl_accepte'],
+      types: const [
+        'bail_garant_requis',
+        'bail_remplissage',
+        'edl_accepte',
+        'bail_a_signer',
+      ],
     );
-    // Bail signé par les DEUX parties → générer les échéances (à recevoir /
-    // à payer). Best-effort + idempotent. ⚠️ L'INSERT dans `Recettes` n'est
-    // autorisé (RLS `owner_all_recettes`) qu'au **propriétaire** : quand le
-    // locataire signe en dernier, la génération est reprise côté proprietaire
-    // à l'ouverture de l'EDL via [ensureBailEcheances].
-    if (role == 'proprietaire') {
-      await ensureBailEcheances(id);
-    }
+    // Bail signé par les DEUX parties → échéances (à recevoir / à payer).
+    // Générées côté serveur par le trigger SQL `trg_generate_bail_echeances`
+    // (quel que soit le dernier signataire — la RLS interdit l'INSERT direct
+    // au locataire). On rappelle la RPC ici en rattrapage : idempotente,
+    // best-effort, ne doit jamais faire échouer la signature.
+    final echeances = await ensureBailEcheances(id);
+    // W3-3 : prévenir l'AUTRE partie (in-app + e-mail), best-effort.
+    await _notifyOtherPartyAfterBailSignature(id, col, echeances);
     invalidate();
     return materialized;
   }
 
+  /// Après la signature du bail par [role] : prévient l'autre partie.
+  ///  - l'autre n'a pas signé → `bail_a_signer` (in-app via les RPC, qui
+  ///    appliquent aussi la règle côté serveur) + e-mail `bail_a_signer` ;
+  ///  - les deux ont signé → e-mail `bail_signe`. L'in-app « échéances créées »
+  ///    vient de la BASE (`echeances_creees`, une par destinataire) ; seul un
+  ///    échec de génération déclenche ici un `bail_signe` in-app de repli.
+  /// Ne lève jamais : la signature est déjà enregistrée.
+  static Future<void> _notifyOtherPartyAfterBailSignature(
+    int id,
+    String role,
+    EcheanceGenResult echeances,
+  ) async {
+    try {
+      final edl = await findById(id);
+      if (edl == null) return;
+      final otherSigned = edl.bailSignedBy(
+        role == 'locataire' ? 'proprietaire' : 'locataire',
+      );
+      final bien = bailBienLabel(edl.immeubleNom, edl.chambreNom);
+      final signerName = role == 'locataire'
+          ? (edl.locataireNom ??
+                (edl.preneursNoms.isNotEmpty ? edl.preneursNoms.first : null))
+          : edl.proprietaireNom;
+
+      if (!otherSigned) {
+        final c = bailASignerContent(
+          signerRole: role,
+          signerName: signerName,
+          bien: bien,
+        );
+        if (role == 'locataire') {
+          await NotificationsDatasource.notifyEdlProprietaire(
+            edlId: id,
+            type: 'bail_a_signer',
+            title: c.title,
+            body: c.body,
+          );
+        } else {
+          await NotificationsDatasource.notifyEdlLocataire(
+            edlId: id,
+            type: 'bail_a_signer',
+            title: c.title,
+            body: c.body,
+          );
+        }
+        await notifyBailEmail(edlId: id, event: 'bail_a_signer');
+        return;
+      }
+
+      // Les deux ont signé.
+      final generated =
+          echeances == EcheanceGenResult.generated ||
+          echeances == EcheanceGenResult.alreadyExists;
+      if (!generated) {
+        final c = bailSigneContent(signerName: signerName, bien: bien);
+        if (role == 'locataire') {
+          await NotificationsDatasource.notifyEdlProprietaire(
+            edlId: id,
+            type: 'bail_signe',
+            title: c.title,
+            body: c.body,
+          );
+        } else {
+          await NotificationsDatasource.notifyEdlLocataire(
+            edlId: id,
+            type: 'bail_signe',
+            title: c.title,
+            body: c.body,
+          );
+        }
+      }
+      await notifyBailEmail(edlId: id, event: 'bail_signe');
+    } catch (_) {
+      // best-effort
+    }
+  }
+
+  /// E-mail à l'**autre partie** du bail (`event` = `bail_a_signer` |
+  /// `bail_signe`) via `notify-edl`. Le destinataire est dérivé côté serveur du
+  /// rôle de l'appelant ; en dev, `mailTo` n'est honoré que s'il égale le secret
+  /// `DEV_TEST_EMAIL`. Best-effort.
+  static Future<void> notifyBailEmail({
+    required int edlId,
+    required String event,
+  }) async {
+    try {
+      final mailTo = _devMailOverride;
+      await Supabase.instance.client.functions.invoke(
+        'notify-edl',
+        body: {'edlId': edlId, 'event': event, 'mailTo': ?mailTo},
+      );
+    } catch (_) {
+      // best-effort
+    }
+  }
+
+  /// Relit l'EDL et les échéances après la signature du bail du [role] et
+  /// construit le message de confirmation (voir [bailSignatureOutcome]).
+  /// Best-effort : en cas d'erreur, retombe sur « Signature enregistrée ».
+  static Future<({EtatDesLieuxModel? edl, BailSignatureOutcome outcome})>
+  bailSignatureOutcomeFor(int id, String role) async {
+    EtatDesLieuxModel? edl;
+    var loyers = 0;
+    var depot = false;
+    try {
+      edl = await findById(id);
+      final rows = await _db
+          .from('Recettes')
+          .select('notes')
+          .eq('etat_de_lieux_id', id)
+          .eq('sens', 'recevoir');
+      for (final r in rows as List) {
+        final notes = (r as Map)['notes'] as String?;
+        if (notes != null && notes.startsWith('Dépôt de garantie')) {
+          depot = true;
+        } else {
+          loyers++;
+        }
+      }
+    } catch (_) {}
+    final other = role == 'locataire'
+        ? edl?.proprietaireNom
+        : (edl?.locataireNom ??
+              ((edl?.preneursNoms.isNotEmpty ?? false)
+                  ? edl!.preneursNoms.join(', ')
+                  : null));
+    return (
+      edl: edl,
+      outcome: bailSignatureOutcome(
+        fullySigned: edl?.bailFullySigned ?? false,
+        otherName: other,
+        loyers: loyers,
+        depot: depot,
+      ),
+    );
+  }
+
   /// Génère (si absentes) les échéances loyer + caution d'un bail signé des
-  /// deux parties. Idempotent, best-effort, **réservé au propriétaire** (la
-  /// RLS de `Recettes` refuse l'INSERT aux autres rôles). À appeler à chaque
-  /// ouverture proprietaire d'un EDL au bail complètement signé : couvre le
-  /// cas où le locataire a signé en dernier (génération impossible sous sa
-  /// session) ou où la génération a échoué (réseau).
+  /// deux parties : appelle la RPC `generate_bail_echeances` (SQL, idempotente,
+  /// `SECURITY DEFINER`, gardée : propriétaire / locataire / preneur / super
+  /// admin). Utilisable par les **deux rôles** — le trigger SQL couvre déjà la
+  /// signature ; ceci est le rattrapage à l'ouverture de l'EDL (réseau,
+  /// données antérieures). Best-effort : ne lève jamais.
   static Future<EcheanceGenResult> ensureBailEcheances(int id) async {
-    final row = await _db
-        .from(_table)
-        .select('proprietaire_id, bail_locataire_signature_url, '
-            'bail_proprietaire_signature_url')
-        .eq('id', id)
-        .maybeSingle();
-    if (row == null) return EcheanceGenResult.edlNotFound;
-    final uid = _db.auth.currentUser?.id;
-    if (uid == null || row['proprietaire_id'] != uid) {
-      return EcheanceGenResult.notOwner;
-    }
-    if (row['bail_locataire_signature_url'] == null ||
-        row['bail_proprietaire_signature_url'] == null) {
-      return EcheanceGenResult.bailNotFullySigned;
-    }
     try {
       return await RecettesDatasource.generateFromBail(id);
     } catch (_) {
@@ -1609,12 +1749,46 @@ class EtatDesLieuxDatasource {
     return {'ok': false, 'error': 'Réponse inattendue : $data'};
   }
 
+  /// Crée le compte du locataire et envoie l'invitation. Retourne seulement
+  /// l'id (signature historique, utilisée par `EntreprisesDatasource` et
+  /// `UserManagementDatasource`) ; pour savoir si l'e-mail est réellement parti,
+  /// utiliser [inviteLocataireWithStatus].
   static Future<String> inviteLocataire({
     required String fullName,
     required String email,
     required String proprietaireId,
     String? phone,
     DateTime? dateOfBirth,
+    String? immeubleNom,
+    String? chambreNom,
+    DateTime? dateEntree,
+  }) async {
+    final r = await inviteLocataireWithStatus(
+      fullName: fullName,
+      email: email,
+      proprietaireId: proprietaireId,
+      phone: phone,
+      dateOfBirth: dateOfBirth,
+      immeubleNom: immeubleNom,
+      chambreNom: chambreNom,
+      dateEntree: dateEntree,
+    );
+    return r.userId;
+  }
+
+  /// Comme [inviteLocataire], mais retourne aussi `emailSent` (réponse de la
+  /// fonction edge) : le compte peut être créé sans que l'e-mail soit parti
+  /// (SMTP en panne, lien non généré) — l'appelant doit alors le dire, le
+  /// bouton « Renvoyer » (Locataires invités) régénère le lien.
+  static Future<({String userId, bool emailSent})> inviteLocataireWithStatus({
+    required String fullName,
+    required String email,
+    required String proprietaireId,
+    String? phone,
+    DateTime? dateOfBirth,
+    String? immeubleNom,
+    String? chambreNom,
+    DateTime? dateEntree,
   }) async {
     final mailTo = _devMailOverride;
     final res = await Supabase.instance.client.functions.invoke(
@@ -1628,18 +1802,31 @@ class EtatDesLieuxDatasource {
         if (phone != null && phone.isNotEmpty) 'phone': phone,
         if (dateOfBirth != null)
           'dateOfBirth': dateOfBirth.toIso8601String().substring(0, 10),
+        // Contexte facultatif affiché dans l'e-mail d'invitation (le nom du
+        // bailleur, lui, est lu côté serveur — non falsifiable).
+        if (immeubleNom != null && immeubleNom.trim().isNotEmpty)
+          'immeubleNom': immeubleNom.trim(),
+        if (chambreNom != null && chambreNom.trim().isNotEmpty)
+          'chambreNom': chambreNom.trim(),
+        if (dateEntree != null)
+          'dateEntree': dateEntree.toIso8601String().substring(0, 10),
       },
     );
     final data = res.data;
     if (data is Map && data['error'] != null) {
       throw Exception(data['error']);
     }
-    return data['userId'] as String;
+    final userId = data is Map ? data['userId'] : null;
+    if (userId is! String || userId.isEmpty) {
+      throw Exception('Réponse inattendue de l\'invitation.');
+    }
+    return (userId: userId, emailSent: (data as Map)['emailSent'] == true);
   }
 
   /// Renvoie l'invitation à un locataire déjà créé : la fonction edge génère
-  /// une **nouvelle** mot de passe temporaire (valide) et réexpédie le lien
-  /// d'activation. En dev, l'e-mail est livré dans `ADDR_MAIL_CONFIRMATION`.
+  /// un **nouveau lien d'activation à usage unique** (l'ancien cesse de
+  /// fonctionner ; aucun mot de passe n'est envoyé) et le réexpédie. En dev,
+  /// l'e-mail est livré dans `ADDR_MAIL_CONFIRMATION`.
   /// [fullName] est optionnel : la fonction edge le récupère en BD si absent.
   static Future<void> resendInvitation({
     required String userId,

@@ -367,7 +367,7 @@ void main() {
         expect(edl.locataireEmail, 'marie@example.com');
         expect(edl.locatairePhone, '+33612345678');
         expect(edl.locataireInvitationEmailSent, isTrue);
-        expect(edl.locataireInvitationSentAt,
+        expect(edl.locataireInvitationSentAt?.toUtc(),
             DateTime.parse('2025-05-01T00:00:00.000Z'));
         expect(edl.immeubleNom, 'Résidence Albert');
         expect(edl.immeubleAdresse, '1 Place Einstein');

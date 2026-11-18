@@ -64,7 +64,7 @@ void main() {
         expect(model.locationMeuble, isTrue);
         expect(model.bailLocation, isTrue);
         expect(model.isActive, isFalse);
-        expect(model.createdAt, DateTime.parse('2024-01-15T10:30:00.000Z'));
+        expect(model.createdAt?.toUtc(), DateTime.parse('2024-01-15T10:30:00.000Z'));
         expect(model.entrepriseId, 7);
         expect(model.commonPhotos, hasLength(2));
       });

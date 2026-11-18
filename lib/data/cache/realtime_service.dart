@@ -26,7 +26,8 @@ class RealtimeService {
   bool _started = false;
 
   /// Interrupteur global. **Réactivé** : la publication `supabase_realtime` a été
-  /// réduite à 2 tables légères ([_tables] : Notifications + Demandes_Contact),
+  /// réduite à 3 tables légères ([_tables] : Notifications + Demandes_Contact +
+  /// Messages),
   /// aux RLS simples et indexées, donc `realtime.list_changes` redevient rapide
   /// (plus de gel côté web). Les tables aux RLS coûteuses (etat_de_lieux via
   /// `is_edl_preneur`, Pieces, Inventaire) **ne sont plus publiées** ; le signal

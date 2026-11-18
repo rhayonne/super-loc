@@ -1,5 +1,6 @@
 import 'package:habitafrance/data/models/immeuble_lot.dart';
 import 'package:habitafrance/data/models/inventaire.dart';
+import 'package:habitafrance/data/pieces_communes_seed.dart';
 
 /// Modèles « brouillon » (draft) tenus en mémoire pendant la création d'un
 /// immeuble — l'équivalent d'un état Formik pour les *collections* que
@@ -51,8 +52,27 @@ class ArticleDraft {
 
 /// Brouillon global du formulaire « Nouvel immeuble » : agrège les collections.
 class ImmeubleDraft {
+  /// Brouillon vide (aucune pièce cochée).
+  ImmeubleDraft();
+
+  /// Brouillon d'une **création** d'immeuble : les pièces que tout logement
+  /// possède ([kPiecesCommunesParDefaut]) sont déjà cochées, quantité 1 — le
+  /// propriétaire décoche ce qui ne s'applique pas au lieu de tout cocher.
+  factory ImmeubleDraft.avecPiecesParDefaut() {
+    final d = ImmeubleDraft();
+    for (final nom in kPiecesCommunesParDefaut) {
+      d.pieces.add(PieceDraft(nom: nom));
+    }
+    return d;
+  }
+
   /// Pièces communes sélectionnées (case cochée + quantité).
   final List<PieceDraft> pieces = [];
+
+  /// Inventaire **allégé** des pièces communes (sans vaisselle, ustensiles ni
+  /// petits accessoires). Faux par défaut : l'inventaire complet reste la
+  /// référence d'une location meublée.
+  bool inventaireAllege = false;
 
   /// Articles d'électroménager au niveau de l'immeuble.
   final List<ArticleDraft> electromenager = [];

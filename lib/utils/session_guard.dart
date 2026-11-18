@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 
 /// Envolve a árvore de widgets autenticados e desloga o usuário após
@@ -46,7 +46,9 @@ class _SessionGuardState extends State<SessionGuard> {
   }
 
   Future<void> _handleTimeout() async {
-    await AuthService.signOut();
+    // `timedOut` : MyApp affiche « Votre session a expiré » (la personne n'a
+    // rien demandé — sans message elle retombait sur l'accueil sans raison).
+    await AuthService.signOut(timedOut: true);
     if (mounted) widget.onTimeout();
   }
 

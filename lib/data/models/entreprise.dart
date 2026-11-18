@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 /// Conta empresa (multi-tenant). Espelha a tabela `Entreprises`.
 ///
 /// Uma empresa agrupa imóveis e usuários (um `admin_groupe` + propriétaires).
@@ -25,7 +26,7 @@ class Entreprise {
         domain: map['domain'] as String?,
         active: (map['active'] as bool?) ?? true,
         createdAt: map['created_at'] != null
-            ? DateTime.parse(map['created_at'] as String)
+            ? parseTimestamptz(map['created_at'] as String)
             : null,
       );
 }

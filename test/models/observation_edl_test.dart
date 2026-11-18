@@ -43,7 +43,7 @@ void main() {
         expect(obs.chambreId, isNull);
         expect(obs.description, 'Humidité au mur du fond');
         expect(obs.photos, hasLength(2));
-        expect(obs.createdAt, DateTime.parse('2025-06-05T14:30:00.000Z'));
+        expect(obs.createdAt?.toUtc(), DateTime.parse('2025-06-05T14:30:00.000Z'));
         expect(obs.authorRole, 'locataire');
         expect(obs.isAddition, isTrue);
       });

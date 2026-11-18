@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 import 'package:habitafrance/data/models/immeuble_type.dart';
 
 class ImmeublesModel {
@@ -16,6 +17,13 @@ class ImmeublesModel {
   final String? region;
   final String? department;
   final String? codePostal;
+
+  /// Coordonnées WGS84 géocodées depuis l'adresse (BAN). Null tant que
+  /// l'adresse n'a pas pu être géocodée — l'immeuble est alors absent de la
+  /// carte, mais reste présent dans la liste. Voir [hasCoordinates].
+  final double? latitude;
+  final double? longitude;
+
   final DateTime? createdAt;
   final bool bailLocation;
   final bool bailIndividuel;
@@ -46,6 +54,8 @@ class ImmeublesModel {
     this.region,
     this.department,
     this.codePostal,
+    this.latitude,
+    this.longitude,
     this.createdAt,
     this.bailLocation = false,
     this.bailIndividuel = false,
@@ -92,8 +102,10 @@ class ImmeublesModel {
       region: map['region'] as String?,
       department: map['department'] as String?,
       codePostal: map['code_postal'] as String?,
+      latitude: (map['latitude'] as num?)?.toDouble(),
+      longitude: (map['longitude'] as num?)?.toDouble(),
       createdAt: map['created_at'] != null
-          ? DateTime.parse(map['created_at'] as String)
+          ? parseTimestamptz(map['created_at'] as String)
           : null,
       bailLocation: (map['bail_location'] as bool?) ?? false,
       bailIndividuel: (map['bail_individuel'] as bool?) ?? false,
@@ -121,6 +133,8 @@ class ImmeublesModel {
         if (region != null) 'region': region,
         if (department != null) 'department': department,
         if (codePostal != null) 'code_postal': codePostal,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
         'bail_location': bailLocation,
         'bail_individuel': bailIndividuel,
         if (prixLoyer != null) 'prix_loyer': prixLoyer,
@@ -130,6 +144,9 @@ class ImmeublesModel {
         if (irlReference != null) 'irl_reference': irlReference,
         if (dureeBailMois != null) 'duree_bail_mois': dureeBailMois,
       };
+
+  /// L'immeuble est-il plaçable sur la carte ?
+  bool get hasCoordinates => latitude != null && longitude != null;
 
   static List<String> _photosFromAny(dynamic raw) {
     if (raw is List) return raw.map((e) => e.toString()).toList();

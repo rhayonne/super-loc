@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:habitafrance/data/cache/data_cache.dart';
 import 'package:habitafrance/data/cache/realtime_service.dart';
 import 'package:habitafrance/data/datasources/edl_details.dart';
@@ -41,14 +42,45 @@ class VetusteDatasource {
   };
   static const (int, int, double, double) _fallback = (10, 1, 10, 10);
 
-  /// Liste le barème du proprietaire ; crée les lignes manquantes (une par
-  /// catégorie de référence) à la première lecture.
+  /// Le semis des lignes par défaut n'appartient qu'au **propriétaire du
+  /// barème** : [ownerId] doit être l'utilisateur connecté.
+  ///
+  /// Le barème d'un bailleur est aussi LU par d'autres (le locataire qui ouvre
+  /// son bail, article 8.4). Semer dans ce cas tentait d'insérer des lignes au
+  /// nom du bailleur → refus RLS (finding B3-22 / W3-10). Un lecteur ne sème
+  /// jamais : il lit ce qui existe.
+  @visibleForTesting
+  static bool shouldSeedBareme({
+    required String ownerId,
+    required String? currentUserId,
+  }) =>
+      currentUserId != null && ownerId.isNotEmpty && currentUserId == ownerId;
+
+  /// Liste le barème de [ownerId].
+  ///
+  /// - **Propriétaire du barème** (utilisateur connecté == [ownerId]) : crée au
+  ///   passage les lignes manquantes (une par catégorie de référence).
+  /// - **Tout autre lecteur** (locataire lié au bailleur par un EDL/décompte —
+  ///   politique RLS `linked_read_vetuste_bareme`) : lecture seule, aucun
+  ///   semis. Sans lien avec le bailleur, la RLS renvoie simplement une liste
+  ///   vide (pas d'erreur).
   static Future<List<VetusteBaremeModel>> listBareme(
     String ownerId, {
     bool refresh = false,
   }) {
     return _cache.get('${_prefix}bareme:$ownerId', () async {
-      await _seedDefaults(ownerId);
+      if (shouldSeedBareme(
+        ownerId: ownerId,
+        currentUserId: _db.auth.currentUser?.id,
+      )) {
+        // Best-effort : un semis qui échoue (course entre deux onglets, compte
+        // sans droit d'écriture…) ne doit pas empêcher de LIRE le barème.
+        try {
+          await _seedDefaults(ownerId);
+        } catch (e) {
+          debugPrint('[VetusteDatasource] semis du barème ignoré : $e');
+        }
+      }
       final rows = await _db
           .from('vetuste_bareme')
           .select()
@@ -60,7 +92,23 @@ class VetusteDatasource {
     }, refresh: refresh);
   }
 
+  /// Barème du **bailleur** tel qu'il figure dans un document remis au
+  /// locataire (bail, article 8.4). Ne lève jamais : une liste vide signifie
+  /// « aucune grille à montrer » (bailleur sans barème, ou lecteur sans lien)
+  /// et le document affiche alors une mention à la place du tableau.
+  static Future<List<VetusteBaremeModel>> baremeDuBailleur(
+    String bailleurId,
+  ) async {
+    try {
+      return await listBareme(bailleurId);
+    } catch (e) {
+      debugPrint('[VetusteDatasource] barème du bailleur illisible : $e');
+      return const [];
+    }
+  }
+
   /// Insère, pour les catégories de référence absentes, une ligne de barème.
+  /// Réservé au propriétaire du barème (voir [shouldSeedBareme]).
   static Future<void> _seedDefaults(String ownerId) async {
     final cats = await MeubleCategoriesDatasource.listAll();
     final existing = await _db
@@ -84,7 +132,13 @@ class VetusteDatasource {
         'residuel_min_pct': d.$4,
       };
     }).toList();
-    await _db.from('vetuste_bareme').insert(toInsert);
+    // `ignoreDuplicates` : deux lectures concurrentes (deux onglets) ne se
+    // marchent pas dessus sur la contrainte unique (owner_id, categorie).
+    await _db.from('vetuste_bareme').upsert(
+          toInsert,
+          onConflict: 'owner_id,categorie',
+          ignoreDuplicates: true,
+        );
   }
 
   static Future<void> upsertBareme(VetusteBaremeModel model) async {

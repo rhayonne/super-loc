@@ -1,0 +1,93 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:habitafrance/config/env_config.dart';
+
+/// Sélection de la base (`DB_TARGET`) — sans réseau ni fichier : `testLoad`.
+void main() {
+  group('DbTarget.tryParse', () {
+    test('valeurs connues, insensible à la casse et aux espaces', () {
+      expect(DbTarget.tryParse('local'), DbTarget.local);
+      expect(DbTarget.tryParse(' Online '), DbTarget.online);
+      expect(DbTarget.tryParse('coolify'), DbTarget.online);
+      expect(DbTarget.tryParse('CLOUD'), DbTarget.cloud);
+    });
+    test('valeur absente ou inconnue → null', () {
+      expect(DbTarget.tryParse(null), isNull);
+      expect(DbTarget.tryParse(''), isNull);
+      expect(DbTarget.tryParse('prod'), isNull);
+    });
+  });
+
+  group('EnvConfig (build dev, sans --dart-define=DB_TARGET)', () {
+    test('DB_TARGET=local → clés locales', () {
+      dotenv.loadFromString(envString: '''
+DB_TARGET=local
+SUPA_URL_LOCAL=http://127.0.0.1:54321
+SUP_ANNON_KEY_LOCAL=anon-local
+''');
+      expect(EnvConfig.dbTarget, DbTarget.local);
+      expect(EnvConfig.supabaseUrl, 'http://127.0.0.1:54321');
+      expect(EnvConfig.supabaseAnonKey, 'anon-local');
+    });
+
+    test('DB_TARGET=online → Coolify', () {
+      dotenv.loadFromString(envString: '''
+DB_TARGET=online
+SUPA_URL_ONLINE=http://coolify.example
+SUP_ANNON_KEY_ONLINE=anon-coolify
+''');
+      expect(EnvConfig.supabaseUrl, 'http://coolify.example');
+      expect(EnvConfig.supabaseAnonKey, 'anon-coolify');
+    });
+
+    test('cloud : clés *_CLOUD sans les anciennes clés (pas de fallback évalué)', () {
+      dotenv.loadFromString(envString: '''
+DB_TARGET=cloud
+SUPA_URL_CLOUD=https://x.supabase.co
+SUP_ANNON_KEY_CLOUD=anon-cloud
+''');
+      expect(EnvConfig.supabaseUrl, 'https://x.supabase.co');
+      expect(EnvConfig.supabaseAnonKey, 'anon-cloud');
+    });
+
+    test('cloud : repli sur SUPA_URL/SUP_ANNON_KEY (format écrit par la CI)', () {
+      dotenv.loadFromString(envString: '''
+DB_TARGET=cloud
+SUPA_URL=https://legacy.supabase.co
+SUP_ANNON_KEY=anon-legacy
+''');
+      expect(EnvConfig.supabaseUrl, 'https://legacy.supabase.co');
+      expect(EnvConfig.supabaseAnonKey, 'anon-legacy');
+    });
+
+    test('miniatures : actives en local/online, coupées sur le cloud', () {
+      dotenv.loadFromString(envString: 'DB_TARGET=local');
+      expect(EnvConfig.imageTransformEnabled, isTrue);
+      dotenv.loadFromString(envString: 'DB_TARGET=online');
+      expect(EnvConfig.imageTransformEnabled, isTrue);
+      dotenv.loadFromString(envString: 'DB_TARGET=cloud');
+      expect(EnvConfig.imageTransformEnabled, isFalse);
+    });
+
+    test('miniatures : IMAGE_TRANSFORM_<CIBLE> force la valeur', () {
+      dotenv.loadFromString(envString: '''
+DB_TARGET=cloud
+IMAGE_TRANSFORM_CLOUD=TRUE
+''');
+      expect(EnvConfig.imageTransformEnabled, isTrue);
+      dotenv.loadFromString(envString: '''
+DB_TARGET=local
+IMAGE_TRANSFORM_LOCAL=false
+''');
+      expect(EnvConfig.imageTransformEnabled, isFalse);
+    });
+
+    test('sans DB_TARGET en dev → local par défaut', () {
+      dotenv.loadFromString(envString: '''
+SUPA_URL_LOCAL=http://127.0.0.1:54321
+SUP_ANNON_KEY_LOCAL=anon-local
+''');
+      expect(EnvConfig.dbTarget, DbTarget.local);
+    });
+  });
+}

@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 class PermissionRef {
   final int id;
   final String key;
@@ -40,7 +41,7 @@ class UserPermission {
     return UserPermission(
       userId: map['user_id'] as String,
       permissionId: map['permission_id'] as int,
-      grantedAt: DateTime.parse(map['granted_at'] as String),
+      grantedAt: parseTimestamptz(map['granted_at'] as String),
       permission: PermissionRef.fromMap(ref),
     );
   }

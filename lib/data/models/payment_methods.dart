@@ -45,6 +45,15 @@ class PaymentMethods {
     paypalActif: map['paypal_actif'] as bool? ?? false,
   );
 
+  /// Ligne renvoyée par la RPC `bailleur_payment_methods` : les coordonnées du
+  /// **bailleur** vues par son locataire. La RPC ne renvoie pas `user_id`
+  /// (inutile, et on n'expose pas d'identifiant de plus) — [userId] est celui du
+  /// bailleur de l'EDL, connu de l'appelant.
+  factory PaymentMethods.fromBailleurRow(
+    Map<String, dynamic> map, {
+    required String userId,
+  }) => PaymentMethods.fromMap({...map, 'user_id': userId});
+
   /// Ligne à écrire (upsert sur `user_id`).
   ///
   /// Les chaînes vides sont normalisées en `null` : « champ effacé » et « champ

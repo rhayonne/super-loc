@@ -12,6 +12,18 @@ String formatFrenchCurrency(int cents) => _formatter.format(cents / 100);
 /// 1500 → "1 500,00 €". Usar para campos `valeur`/`montant` guardados em euros.
 String formatEuros(num euros) => _eurosFmt.format(euros);
 
+/// Euros sans décimales quand le montant est rond (420 → « 420 € »), avec
+/// deux décimales sinon (420.5 → « 420,50 € »). Pour les annonces, où « ,00 »
+/// n'apporte rien.
+String formatEurosCompact(num euros) {
+  final rond = euros == euros.roundToDouble();
+  return NumberFormat.currency(
+    locale: 'fr_FR',
+    symbol: '€',
+    decimalDigits: rond ? 0 : 2,
+  ).format(euros);
+}
+
 /// Converte o texto de um campo monetário (aceita « 1 500,50 » / « 1500.5 »)
 /// para double em euros. Retorna null se vazio/inválido.
 double? parseEuros(String raw) {

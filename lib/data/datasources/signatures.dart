@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/storage_service.dart';
+import 'package:habitafrance/utils/date_time_utils.dart';
 import 'package:flutter/foundation.dart';
 
 /// Type d'une signature enregistrée : au plus **une par type** et par
@@ -42,9 +43,7 @@ class SignatureEntry {
         kind: SignatureKind.fromCode(m['kind'] as String?),
         ref: m['signature_url'] as String,
         isPrincipal: (m['is_principal'] as bool?) ?? false,
-        updatedAt: m['updated_at'] != null
-            ? DateTime.tryParse(m['updated_at'] as String)
-            : null,
+        updatedAt: parseTimestamptzOrNull(m['updated_at']),
       );
 }
 
@@ -126,7 +125,7 @@ class SignaturesDatasource {
         'user_id': uid,
         'kind': kind.code,
         'signature_url': ref,
-        'updated_at': DateTime.now().toIso8601String(),
+        'updated_at': nowUtcIso(),
       },
       onConflict: 'user_id,kind',
     );

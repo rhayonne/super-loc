@@ -14,7 +14,15 @@ library;
 /// simplement `missing.length`.
 class EdlRequirement {
   final String label;
-  const EdlRequirement(this.label);
+
+  /// Faux = simple avertissement : visible mais qui ne bloque pas la
+  /// finalisation et ne compte pas dans le badge d'onglet.
+  final bool bloquant;
+
+  /// Explication affichée avec l'avertissement (facultative).
+  final String? detail;
+
+  const EdlRequirement(this.label, {this.bloquant = true, this.detail});
 }
 
 class EdlReadiness {
@@ -43,6 +51,27 @@ class EdlReadiness {
       out.add(const EdlRequirement('Mode de règlement de la caution'));
     }
     return out;
+  }
+
+  /// Points **non bloquants** mais à signaler (ticket W2-5). Volontairement
+  /// séparés de [missing] : celui-ci alimente le badge de l'onglet « Bail » et
+  /// le verrou de finalisation — y ajouter le DPE changerait ces deux
+  /// comportements. Ici, aucun effet sur eux ; l'appelant choisit où afficher.
+  ///
+  /// - [dpeClasse] : classe DPE de l'immeuble (`Immeubles.dpe_classe`) ; vide
+  ///   ou null → avertissement « DPE de l'immeuble renseigné ».
+  static List<EdlRequirement> avertissements({required String? dpeClasse}) {
+    final dpe = dpeClasse?.trim();
+    return [
+      if (dpe == null || dpe.isEmpty)
+        const EdlRequirement(
+          "DPE de l'immeuble renseigné",
+          bloquant: false,
+          detail: "La classe DPE n'est pas renseignée dans la fiche de "
+              "l'immeuble : elle figure au bail (article 2) et dans la liste "
+              'des annexes (article 9.1). Le DPE reste à remettre au locataire.',
+        ),
+    ];
   }
 }
 

@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 class PaymentTypeRef {
   final int id;
   final String code;
@@ -83,7 +84,7 @@ class FournisseurModel {
       notes: map['notes'] as String?,
       isActive: map['is_active'] as bool? ?? true,
       createdAt: map['created_at'] != null
-          ? DateTime.parse(map['created_at'] as String)
+          ? parseTimestamptz(map['created_at'] as String)
           : null,
       iban: map['iban'] as String?,
       bic: map['bic'] as String?,

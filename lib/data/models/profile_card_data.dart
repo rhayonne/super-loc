@@ -28,13 +28,14 @@ class ProfileCardData {
     this.userId,
     this.fullName,
     this.subtitle,
-    String? phone,
-    String? email,
-    int? age,
+    // Paramètres nommés privés (Dart 3.13) : le nom public reste
+    // `phone`/`email`/`age`, le champ reste privé — le filtrage par visibilité
+    // passe toujours par `visibleFields`.
+    this._phone,
+    this._email,
+    this._age,
     this.visibility = ProfileVisibility.defaults,
-  })  : _phone = phone,
-        _email = email,
-        _age = age;
+  });
 
   /// Fiche **déjà filtrée par le serveur** (RPC `demande_counterpart_profiles`).
   ///

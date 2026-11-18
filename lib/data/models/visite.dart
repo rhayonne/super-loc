@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:habitafrance/utils/date_time_utils.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 
 /// Types de rendez-vous de l'agenda (ordre d'affichage dans les menus).
@@ -106,7 +107,7 @@ class VisiteModel {
       notes: map['notes'] as String?,
       fournisseurId: map['fournisseur_id'] as int?,
       createdAt: map['created_at'] != null
-          ? DateTime.parse(map['created_at'] as String)
+          ? parseTimestamptz(map['created_at'] as String)
           : DateTime.now(),
     );
   }

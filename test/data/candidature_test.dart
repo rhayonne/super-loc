@@ -1,0 +1,68 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:habitafrance/data/models/candidature.dart';
+import 'package:habitafrance/data/models/document_locataire.dart';
+
+const _types = [
+  DocumentTypeRef(code: 'piece_identite', label: 'Pièce d\'identité', categorie: 'locataire', ordre: 10),
+  DocumentTypeRef(code: 'rib', label: 'RIB', categorie: 'locataire', ordre: 20),
+  DocumentTypeRef(code: 'garant_piece', label: 'Pièce du garant', categorie: 'garant', ordre: 110),
+];
+
+DocumentLocataire _doc(int id, String type, {int? garant, bool actif = true}) =>
+    DocumentLocataire(
+      id: id, ownerId: 'u', typeCode: type, garantId: garant,
+      nomFichier: 'f$id.png', storagePath: 'coffre/u/$id.png',
+      mime: 'image/png', taille: 1, actif: actif,
+    );
+
+void main() {
+  test('résumé N/M : seuls les types locataire comptent, docs actifs', () {
+    final s = DossierSummary.from(types: _types, docs: [
+      _doc(1, 'rib'),
+      _doc(2, 'garant_piece', garant: 3),
+      _doc(3, 'piece_identite', actif: false),
+    ]);
+    expect(s.fournis, 1);
+    expect(s.total, 2);
+    expect(s.label, '1/2 documents fournis');
+    expect(s.vide, isFalse);
+    expect(DossierSummary.from(types: _types, docs: const []).vide, isTrue);
+  });
+
+  test('choix : actifs seulement, ordre des types, libellé du type', () {
+    final c = buildDossierChoices(types: _types, docs: [
+      _doc(1, 'rib'),
+      _doc(2, 'piece_identite'),
+      _doc(3, 'rib', actif: false),
+      _doc(4, 'inconnu'),
+    ]);
+    expect(c.map((e) => e.doc.id), [2, 1, 4]);
+    expect(c.first.typeLabel, 'Pièce d\'identité');
+    expect(c.last.typeLabel, 'f4.png');
+  });
+
+  test('CandidatureDocument.fromMap : actif / révoqué / document embarqué', () {
+    final a = CandidatureDocument.fromMap({
+      'id': 1, 'demande_id': 2, 'document_id': 3,
+      'shared_at': '2026-11-17T10:00:00Z', 'revoked_at': null,
+      'document': {
+        'id': 3, 'owner_id': 'u', 'type_code': 'rib', 'nom_fichier': 'x.png',
+        'storage_path': 'coffre/u/3.png', 'mime': 'image/png', 'taille': 1,
+      },
+    });
+    expect(a.actif, isTrue);
+    expect(a.document?.id, 3);
+    final r = CandidatureDocument.fromMap({
+      'id': 1, 'demande_id': 2, 'document_id': 3,
+      'revoked_at': '2026-11-17T11:00:00Z',
+    });
+    expect(r.actif, isFalse);
+    expect(r.document, isNull);
+  });
+
+  test('message par défaut mentionne le bien', () {
+    final m = candidatureDefaultMessage(chambreName: 'Chambre Rue', immeubleName: 'Les Tilleuls');
+    expect(m, contains('Chambre Rue (Les Tilleuls)'));
+    expect(candidatureDefaultMessage(immeubleName: 'Les Tilleuls'), contains('Les Tilleuls'));
+  });
+}

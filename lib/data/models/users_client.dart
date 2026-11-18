@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 import 'package:habitafrance/data/models/profile_visibility.dart';
 
 /// Tipos possíveis de cliente da plataforma.
@@ -72,6 +73,13 @@ class UsersClient {
   final int? groupId;
   final int? entrepriseId;
 
+  /// Domicile (`Users_Client.adresse` / `code_postal` / `ville`) — imprimé dans
+  /// le bail. **Jamais** montré dans la messagerie (hors `ProfileVisibility`).
+  /// Colonnes optionnelles : absentes d'un schéma non migré → null.
+  final String? adresse;
+  final String? codePostal;
+  final String? ville;
+
   /// Champs que l'utilisateur accepte de montrer à l'autre partie
   /// (`Users_Client.profile_visibility`). Défaut = tout visible.
   final ProfileVisibility profileVisibility;
@@ -89,8 +97,16 @@ class UsersClient {
     this.active = true,
     this.groupId,
     this.entrepriseId,
+    this.adresse,
+    this.codePostal,
+    this.ville,
     this.profileVisibility = ProfileVisibility.defaults,
   });
+
+  /// Une adresse est « renseignée » dès que le libellé principal est non vide
+  /// (le code postal et la ville en sont des extraits). Critère des checklists
+  /// « Conditions pour louer ».
+  bool get hasAdresse => adresse?.trim().isNotEmpty ?? false;
 
   UserType? get resolvedType => typeUserRef?.userType;
 
@@ -132,7 +148,7 @@ class UsersClient {
     return UsersClient(
       id: json['id'].toString(),
       createdAt: json['created_at'] != null
-          ? DateTime.parse(json['created_at'] as String)
+          ? parseTimestamptz(json['created_at'] as String)
           : DateTime.now(),
       email: (json['email'] ?? json['login'] ?? '') as String,
       fullName: json['full_name'] as String?,
@@ -150,6 +166,9 @@ class UsersClient {
       entrepriseId: json['entreprise_id'] != null
           ? (json['entreprise_id'] as num).toInt()
           : null,
+      adresse: _nonVide(json['adresse']),
+      codePostal: _nonVide(json['code_postal']),
+      ville: _nonVide(json['ville']),
       // Colonne optionnelle : absente (schéma pas encore migré) → défaut du
       // rôle. Un bailleur ne diffuse rien tant qu'il ne l'a pas choisi.
       profileVisibility: ProfileVisibility.fromRaw(
@@ -162,7 +181,7 @@ class UsersClient {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
-      'created_at': createdAt.toIso8601String(),
+      'created_at': toUtcIso(createdAt),
       'email': email,
       'full_name': fullName,
       if (phone != null) 'phone': phone,
@@ -170,6 +189,17 @@ class UsersClient {
       if (dateOfBirth != null) 'date_of_birth': dateOfBirth!.toIso8601String().substring(0, 10),
       if (typeUserId != null) 'type_user_id': typeUserId,
       'active': active,
+      if (adresse != null) 'adresse': adresse,
+      if (codePostal != null) 'code_postal': codePostal,
+      if (ville != null) 'ville': ville,
     };
+  }
+
+  /// Texte nettoyé d'une colonne optionnelle : null si absent, non textuel ou
+  /// vide (un `''` ne doit pas passer pour une adresse renseignée).
+  static String? _nonVide(Object? v) {
+    if (v is! String) return null;
+    final t = v.trim();
+    return t.isEmpty ? null : t;
   }
 }

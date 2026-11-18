@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Une plage de disponibilité du propriétaire, par jour de semaine.
 /// [type] : `ouverture` (créneau disponible, blanc) ou `pause` (déjeuner /

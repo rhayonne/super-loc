@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 // Modèles de la vétusté (Option B) : barème par proprietaire + décomptes
 // de réparations locatives (groupés par EDL ou rattachés à un immeuble/chambre).
 
@@ -114,7 +115,7 @@ class VetusteDecompteModel {
       statut: (m['statut'] as String?) ?? 'brouillon',
       totalMontant: (m['total_montant'] as num?)?.toDouble() ?? 0,
       recetteId: (m['recette_id'] as num?)?.toInt(),
-      createdAt: DateTime.parse(m['created_at'] as String),
+      createdAt: parseTimestamptz(m['created_at'] as String),
       immeubleNom: imm?['name'] as String?,
       chambreNom: ch?['room_name'] as String?,
       locataireNom: loc?['full_name'] as String?,

@@ -1,6 +1,8 @@
 import 'package:habitafrance/data/cache/data_cache.dart';
 import 'package:habitafrance/data/cache/realtime_service.dart';
+import 'package:habitafrance/data/datasources/candidatures.dart';
 import 'package:habitafrance/data/datasources/messages.dart';
+import 'package:habitafrance/data/models/candidature.dart';
 import 'package:habitafrance/data/models/demande_contact.dart';
 import 'package:habitafrance/data/models/profile_card_data.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -53,6 +55,7 @@ class DemandesContactDatasource {
     required int immeubleId,
     int? chambreId,
     required String message,
+    List<int> documentIds = const [],
   }) async {
     final payload = <String, dynamic>{
       'locataire_id': locataireId,
@@ -77,12 +80,25 @@ class DemandesContactDatasource {
         body: texte,
       );
     }
+    // Candidature avec dossier (F2) : le consentement par document est posé
+    // AVANT la notification (qui mentionne le nombre de documents partagés).
+    Object? shareError;
+    if (documentIds.isNotEmpty) {
+      try {
+        await CandidaturesDatasource.share(demandeId, documentIds);
+      } catch (e) {
+        shareError = e;
+      }
+    }
     try {
       await _db.rpc(
         'notify_nouvelle_demande',
         params: {'p_demande_id': demandeId},
       );
     } catch (_) {/* best-effort */}
+    if (shareError != null) {
+      throw CandidatureShareException(demandeId, shareError);
+    }
     return demandeId;
   }
 

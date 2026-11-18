@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 /// Notification in-app destinée au propriétaire (table `Notifications`).
 class NotificationModel {
   final int id;
@@ -12,6 +13,10 @@ class NotificationModel {
   final String? body;
   final int? etatDeLieuxId;
   final String? locataireId;
+
+  /// Fil de discussion concerné (`nouvelle_demande`) : permet d'ouvrir la bonne
+  /// conversation au clic. Null pour les autres types.
+  final int? demandeId;
   final bool isRead;
   final DateTime createdAt;
 
@@ -31,6 +36,7 @@ class NotificationModel {
     this.body,
     this.etatDeLieuxId,
     this.locataireId,
+    this.demandeId,
     this.isRead = false,
     required this.createdAt,
     this.mediaType,
@@ -47,8 +53,9 @@ class NotificationModel {
         body: m['body'] as String?,
         etatDeLieuxId: m['etat_de_lieux_id'] as int?,
         locataireId: m['locataire_id'] as String?,
+        demandeId: m['demande_id'] as int?,
         isRead: (m['is_read'] as bool?) ?? false,
-        createdAt: DateTime.parse(m['created_at'] as String),
+        createdAt: parseTimestamptz(m['created_at'] as String),
         mediaType: m['media_type'] as String?,
         mediaUrl: m['media_url'] as String?,
       );

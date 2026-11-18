@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Raios de borda padronizados para o sistema de design.
 /// Default = 8px (linguagem unificada de "container").

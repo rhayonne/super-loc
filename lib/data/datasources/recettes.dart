@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:habitafrance/config/env_config.dart';
 import 'package:habitafrance/data/cache/data_cache.dart';
 import 'package:habitafrance/data/cache/realtime_service.dart';
 import 'package:habitafrance/data/datasources/notifications.dart';
@@ -42,7 +45,11 @@ class RecettesDatasource {
           .from(_table)
           .select(_select)
           .eq('owner_id', ownerId)
-          .order('date_echeance');
+          // ⚠️ `order()` est DESCENDANT par défaut en postgrest-dart : sans
+          // `ascending: true` octobre 2027 apparaissait en haut. `id` = départage
+          // stable (le dépôt de garantie est inséré avant le 1er loyer).
+          .order('date_echeance', ascending: true)
+          .order('id', ascending: true);
       return (rows as List).map((r) => RecetteModel.fromMap(r as Map<String, dynamic>)).toList();
     }, refresh: refresh);
   }
@@ -56,7 +63,8 @@ class RecettesDatasource {
           .from(_table)
           .select(_select)
           .or('locataire_id.eq.$locataireId')
-          .order('date_echeance');
+          .order('date_echeance', ascending: true)
+          .order('id', ascending: true);
       return (rows as List).map((r) => RecetteModel.fromMap(r as Map<String, dynamic>)).toList();
     }, refresh: refresh);
   }
@@ -66,37 +74,61 @@ class RecettesDatasource {
         .from(_table)
         .select(_select)
         .eq('etat_de_lieux_id', edlId)
-        .order('date_echeance');
+        .order('date_echeance', ascending: true)
+        .order('id', ascending: true);
     return (rows as List).map((r) => RecetteModel.fromMap(r as Map<String, dynamic>)).toList();
   }
 
   // ── Génération automatique depuis un bail ─────────────────────────────────
 
-  /// Génère les échéances mensuelles pour un EDL d'**entrée** finalisé.
-  /// Idempotent : si des recettes existent déjà pour cet EDL, ne fait rien.
+  /// Génère les échéances (caution + 1 loyer par mois) d'un bail **signé des
+  /// deux parties**, via la RPC SQL `generate_bail_echeances` — source de
+  /// vérité unique (migration `20261116010000_generer_echeances_bail`).
+  /// Idempotent : n'insère que les lignes manquantes, sans toucher aux
+  /// existantes (payées ou non).
+  ///
+  /// Autorisée au propriétaire **et** au locataire de l'EDL : la RLS de
+  /// `Recettes` interdit l'INSERT direct au locataire, mais la fonction est
+  /// `SECURITY DEFINER` (gardée). Un trigger SQL appelle déjà le même cœur dès
+  /// que les deux signatures du bail existent ; cet appel sert de rattrapage
+  /// (réseau, données antérieures au trigger).
   ///
   /// Règle : le locataire paie au début du mois (à l'entrée). La première
-  /// échéance = 1er du mois de [dateDebutBail].
+  /// échéance = 1er du mois de `date_debut_bail`.
   ///
   /// Retourne un diagnostic (`EcheanceGenResult`) au lieu d'échouer en
-  /// silence — sans ça, un bail signé sans échéances générées n'affichait
-  /// aucune erreur ni indice de la cause (dates de bail manquantes, loyer nul…).
+  /// silence (dates de bail manquantes, loyer nul…).
   static Future<EcheanceGenResult> generateFromBail(int edlId) async {
-    // Idempotence : ne pas recréer si déjà générées.
-    final existing = await _db
-        .from(_table)
-        .select('id')
-        .eq('etat_de_lieux_id', edlId)
-        .limit(1);
-    if ((existing as List).isNotEmpty) return EcheanceGenResult.alreadyExists;
+    try {
+      final res = await _db.rpc('generate_bail_echeances', params: {
+        'p_edl_id': edlId,
+      });
+      _invalidate();
+      return echeanceResultFromRpc(res);
+    } on PostgrestException catch (e) {
+      if (e.code == '42501') return EcheanceGenResult.notOwner;
+      rethrow;
+    }
+  }
 
-    final result = await _expectedRowsForBail(edlId);
-    if (result.reason != null) return result.reason!;
-    final rows = result.rows!;
-    if (rows.isEmpty) return EcheanceGenResult.missingDuree;
-    await _db.from(_table).insert(rows);
-    _invalidate();
-    return EcheanceGenResult.generated;
+  /// Convertit la réponse JSON de `generate_bail_echeances` (`{result, inserted}`)
+  /// en [EcheanceGenResult]. Code inconnu / réponse invalide → `missingLoyer`
+  /// (échec générique, jamais un faux « généré »).
+  @visibleForTesting
+  static EcheanceGenResult echeanceResultFromRpc(Object? res) {
+    final code = res is Map ? res['result'] as String? : null;
+    return switch (code) {
+      'generated' => EcheanceGenResult.generated,
+      'already_exists' => EcheanceGenResult.alreadyExists,
+      'bail_not_fully_signed' => EcheanceGenResult.bailNotFullySigned,
+      'not_owner' => EcheanceGenResult.notOwner,
+      'edl_not_found' => EcheanceGenResult.edlNotFound,
+      'not_entree' => EcheanceGenResult.notEntree,
+      'missing_date_debut' => EcheanceGenResult.missingDateDebutBail,
+      'missing_loyer' => EcheanceGenResult.missingLoyer,
+      'missing_duree' => EcheanceGenResult.missingDuree,
+      _ => EcheanceGenResult.missingLoyer,
+    };
   }
 
   /// Réinsère les échéances **manquantes** d'un bail (comparaison par
@@ -147,6 +179,43 @@ class RecettesDatasource {
     _invalidate();
   }
 
+  /// Nombre d'échéances mensuelles (loyers) d'un bail. Fonction **pure**.
+  ///
+  /// Règle :
+  /// 1. [dureeBailMois] > 0 → c'est la durée contractuelle, **prioritaire**
+  ///    sur [fin] (un bail de 12 mois = 12 loyers, quelle que soit la date).
+  /// 2. Sinon, si [fin] est fournie : [fin] est une borne **inclusive** (le
+  ///    dernier jour d'occupation). On mesure l'intervalle
+  ///    `[debut, fin + 1 jour[` en mois calendaires : mois pleins, plus 1 si
+  ///    un reste de jours subsiste (tout mois commencé est dû, jamais de
+  ///    loyer « perdu »). Minimum 1.
+  ///    Ex. 01/12/2026→30/11/2027 = 12 · 15/03/2026→14/03/2027 = 12 ·
+  ///    01/12/2026→01/12/2027 = 13 (le 1er décembre est un jour occupé en
+  ///    plus : renseigner la durée pour obtenir 12) · fin = début = 1.
+  /// 3. Sinon (ni durée ni fin) ou [fin] antérieure à [debut] → 0 : l'appelant
+  ///    doit traiter comme `EcheanceGenResult.missingDuree`.
+  @visibleForTesting
+  static int computeBailMonths({
+    required DateTime debut,
+    DateTime? fin,
+    int? dureeBailMois,
+  }) {
+    if (dureeBailMois != null && dureeBailMois > 0) return dureeBailMois;
+    if (fin == null) return 0;
+    final d = DateTime(debut.year, debut.month, debut.day);
+    final f = DateTime(fin.year, fin.month, fin.day);
+    if (f.isBefore(d)) return 0;
+    final end = DateTime(f.year, f.month, f.day + 1); // exclusive
+    var full = (end.year - d.year) * 12 + (end.month - d.month);
+    if (end.day < d.day) full--;
+    // Ancre = début + `full` mois (jour ramené au dernier jour du mois si besoin).
+    final lastDay = DateTime(d.year, d.month + full + 1, 0).day;
+    final anchor = DateTime(
+        d.year, d.month + full, d.day > lastDay ? lastDay : d.day);
+    final months = anchor.isBefore(end) ? full + 1 : full;
+    return months < 1 ? 1 : months;
+  }
+
   /// Monte les lignes de recette attendues pour le bail de l'EDL [edlId]
   /// (1 caution + 1 loyer par mois du bail). `reason` non-null si l'EDL
   /// n'est pas une entrée exploitable (pas de date de début, pas de montant,
@@ -183,17 +252,15 @@ class RecettesDatasource {
       return (rows: null, reason: EcheanceGenResult.missingLoyer);
     }
 
-    // Calcule la durée en mois.
-    int? dureeMois;
-    if (row['date_fin_bail'] != null) {
-      final fin = DateTime.parse(row['date_fin_bail'] as String);
-      // Nombre de mois entre début et fin (inclus les deux bornes).
-      dureeMois =
-          (fin.year - startDate.year) * 12 + (fin.month - startDate.month);
-    } else if (row['duree_bail_mois'] != null) {
-      dureeMois = row['duree_bail_mois'] as int;
-    }
-    if (dureeMois == null || dureeMois <= 0) {
+    // Calcule la durée en mois (règle unique : voir [computeBailMonths]).
+    final dureeMois = computeBailMonths(
+      debut: startDate,
+      fin: row['date_fin_bail'] != null
+          ? DateTime.parse(row['date_fin_bail'] as String)
+          : null,
+      dureeBailMois: (row['duree_bail_mois'] as num?)?.toInt(),
+    );
+    if (dureeMois <= 0) {
       return (rows: null, reason: EcheanceGenResult.missingDuree);
     }
 
@@ -354,33 +421,97 @@ class RecettesDatasource {
 
   // ── Écriture ─────────────────────────────────────────────────────────────
 
-  /// Marque une recette comme reçue (paiement enregistré).
-  static Future<void> markPaid(int id, DateTime datePaiement) async {
+  /// Marque une recette comme reçue (paiement enregistré) — appel historique à
+  /// un clic. Préférer [recordPayment] (date/mode/montant saisis).
+  static Future<void> markPaid(
+    int id,
+    DateTime datePaiement, {
+    String? modePaiement,
+    double? montantRecu,
+  }) async {
     final row = await _db
         .from(_table)
         .update({
           'statut': 'recu',
-          'date_paiement': datePaiement.toIso8601String().substring(0, 10),
+          'date_paiement': _dateOnly(datePaiement),
+          'mode_paiement': ?modePaiement,
+          'montant_recu': ?montantRecu,
+        })
+        .eq('id', id)
+        .select('etat_de_lieux_id')
+        .maybeSingle();
+    _invalidate();
+    await _markVetusteNotifRead(row?['etat_de_lieux_id'] as int?);
+  }
+
+  /// Enregistre un encaissement saisi par le propriétaire. [montantRecuTotal]
+  /// est le **cumul** encaissé (acomptes précédents + ce paiement) ;
+  /// [statut] vaut `recu` si la ligne est soldée, sinon le statut d'origine
+  /// (`a_recevoir`/`en_retard` — pas de statut `partiel`, voir la migration).
+  static Future<void> recordPayment(
+    int id, {
+    required String statut,
+    required DateTime datePaiement,
+    required String modePaiement,
+    required double montantRecuTotal,
+  }) async {
+    final row = await _db
+        .from(_table)
+        .update({
+          'statut': statut,
+          'date_paiement': _dateOnly(datePaiement),
+          'mode_paiement': modePaiement,
+          'montant_recu': montantRecuTotal,
         })
         .eq('id', id)
         .select('etat_de_lieux_id')
         .maybeSingle();
     _invalidate();
     // Décompte de vétusté payé : la demande « à recevoir » est satisfaite.
-    final edlId = row?['etat_de_lieux_id'] as int?;
-    if (edlId != null) {
-      await NotificationsDatasource.markReadForEdl(
-        edlId,
-        types: const ['vetuste_a_recevoir'],
-      );
+    // (Seulement si soldé ; l'annulation d'un paiement ne la rouvre pas.)
+    if (statut == 'recu') {
+      await _markVetusteNotifRead(row?['etat_de_lieux_id'] as int?);
     }
   }
 
-  /// Annule le marquage « reçu » (remet à « a_recevoir »).
+  /// Remet une ligne dans un état de paiement antérieur (annulation d'une
+  /// action — snackbar « Annuler »). Les 4 champs sont écrits tels quels,
+  /// `null` compris.
+  static Future<void> restorePaymentState(
+    int id, {
+    required String statut,
+    DateTime? datePaiement,
+    String? modePaiement,
+    double? montantRecu,
+  }) async {
+    await _db.from(_table).update({
+      'statut': statut,
+      'date_paiement': datePaiement == null ? null : _dateOnly(datePaiement),
+      'mode_paiement': modePaiement,
+      'montant_recu': montantRecu,
+    }).eq('id', id);
+    _invalidate();
+  }
+
+  static String _dateOnly(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  static Future<void> _markVetusteNotifRead(int? edlId) async {
+    if (edlId == null) return;
+    await NotificationsDatasource.markReadForEdl(
+      edlId,
+      types: const ['vetuste_a_recevoir'],
+    );
+  }
+
+  /// Annule le marquage « reçu » / un paiement partiel (remet à « a_recevoir »
+  /// et efface date, mode et montant reçu).
   static Future<void> markUnpaid(int id) async {
     await _db.from(_table).update({
       'statut': 'a_recevoir',
       'date_paiement': null,
+      'mode_paiement': null,
+      'montant_recu': null,
     }).eq('id', id);
     _invalidate();
   }
@@ -425,4 +556,46 @@ class RecettesDatasource {
     await _db.from(_table).delete().eq('id', id);
     _invalidate();
   }
+
+  /// Prévient le(s) locataire(s) de la ligne que sa quittance / son reçu est
+  /// disponible (RPC `notify_quittance_disponible`, ticket W4-3). Le
+  /// destinataire est dérivé de la ligne côté serveur, jamais fourni ici.
+  /// Retourne le nombre de notifications créées (0 = une notification identique
+  /// est déjà en attente de lecture). Lève une exception si la ligne n'ouvre pas
+  /// droit à un document ou si l'appelant n'est pas le bailleur.
+  static Future<int> notifyQuittanceDisponible(int recetteId) async {
+    final res = await _db.rpc('notify_quittance_disponible',
+        params: {'p_recette_id': recetteId});
+    return (res as num?)?.toInt() ?? 0;
+  }
+
+  /// E-mail « Votre quittance / reçu est disponible » via l'edge function
+  /// `send-quittance` (complément de [notifyQuittanceDisponible]). Le
+  /// destinataire est dérivé côté serveur de la ligne ; seul `recetteId` part
+  /// d'ici (+ `mailTo` en dev, honoré uniquement s'il égale `DEV_TEST_EMAIL`).
+  /// **Best-effort** : toute erreur (réseau, SMTP, 24 h anti-spam…) est absorbée
+  /// → [QuittanceEmailResult.notSent] ; l'appelant n'en dépend jamais.
+  static Future<QuittanceEmailResult> sendQuittanceEmail(int recetteId) async {
+    try {
+      String? mailTo;
+      if (EnvConfig.isDev) {
+        final addr = dotenv.get('ADDR_MAIL_CONFIRMATION', fallback: '').trim();
+        if (addr.isNotEmpty) mailTo = addr;
+      }
+      final res = await _db.functions.invoke(
+        'send-quittance',
+        body: {'recetteId': recetteId, 'mailTo': ?mailTo},
+      );
+      final data = res.data;
+      if (res.status == 200 && data is Map && data['sent'] == true) {
+        return QuittanceEmailResult.sent;
+      }
+      return QuittanceEmailResult.notSent;
+    } catch (_) {
+      return QuittanceEmailResult.notSent;
+    }
+  }
 }
+
+/// Résultat de [RecettesDatasource.sendQuittanceEmail].
+enum QuittanceEmailResult { sent, notSent }

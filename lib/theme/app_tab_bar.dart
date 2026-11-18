@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 
 /// Barre d'onglets **standard** du système, au look « groupe de boutons »
@@ -8,7 +8,7 @@ import 'package:habitafrance/theme/app_colors.dart';
 ///
 /// La **pastille** de l'onglet actif (teal, libellé blanc) et les couleurs de
 /// libellé viennent du thème global (`tabBarTheme` dans
-/// [AppTheme.light] — voir `lib/theme/app_theme.dart`). Ici on n'ajoute que la
+/// [AppTheme.current] — voir `lib/theme/app_theme.dart`). Ici on n'ajoute que la
 /// piste et l'espacement ; changer l'apparence des onglets partout = éditer le
 /// `tabBarTheme` (couleurs/pastille) et/ou ce widget (piste).
 ///

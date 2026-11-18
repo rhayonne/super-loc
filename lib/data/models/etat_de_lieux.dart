@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 import 'package:intl/intl.dart';
 
 /// Durée par défaut (en jours) de la fenêtre « avenant / additions » ouverte
@@ -365,7 +366,7 @@ class EtatDesLieuxModel {
         );
       }(),
       createdAt: map['created_at'] != null
-          ? DateTime.parse(map['created_at'] as String)
+          ? parseTimestamptz(map['created_at'] as String)
           : DateTime.now(),
       actif: (map['actif'] as bool?) ?? true,
       partie: PartieEdl.fromRaw(map['partie'] as String?),
@@ -392,7 +393,7 @@ class EtatDesLieuxModel {
           : null,
       bailResilieMotif: map['bail_resilie_motif'] as String?,
       bailResilieAt: map['bail_resilie_at'] != null
-          ? DateTime.parse(map['bail_resilie_at'] as String)
+          ? parseTimestamptz(map['bail_resilie_at'] as String)
           : null,
       cautionMode: map['caution_mode'] as String?,
       cautionDetails: (map['caution_details'] as Map?)?.cast<String, dynamic>(),
@@ -412,7 +413,7 @@ class EtatDesLieuxModel {
       locataireInvitationEmailSent:
           (loc?['invitation_email_sent'] as bool?) ?? false,
       locataireInvitationSentAt: loc?['invitation_sent_at'] != null
-          ? DateTime.parse(loc!['invitation_sent_at'] as String)
+          ? parseTimestamptz(loc!['invitation_sent_at'] as String)
           : null,
       immeubleNom: imm?['name'] as String?,
       immeubleAdresse: imm?['address'] as String?,
@@ -423,25 +424,25 @@ class EtatDesLieuxModel {
       proprietaireNom: prop?['full_name'] as String?,
       proprietairePhone: prop?['phone'] as String?,
       proprietaireSignedAt: map['proprietaire_signed_at'] != null
-          ? DateTime.parse(map['proprietaire_signed_at'] as String)
+          ? parseTimestamptz(map['proprietaire_signed_at'] as String)
           : null,
       proprietaireSignatureUrl: map['proprietaire_signature_url'] as String?,
       bailProprietaireSignedAt: map['bail_proprietaire_signed_at'] != null
-          ? DateTime.parse(map['bail_proprietaire_signed_at'] as String)
+          ? parseTimestamptz(map['bail_proprietaire_signed_at'] as String)
           : null,
       bailProprietaireSignatureUrl:
           map['bail_proprietaire_signature_url'] as String?,
       bailLocataireSignedAt: map['bail_locataire_signed_at'] != null
-          ? DateTime.parse(map['bail_locataire_signed_at'] as String)
+          ? parseTimestamptz(map['bail_locataire_signed_at'] as String)
           : null,
       bailLocataireSignatureUrl:
           map['bail_locataire_signature_url'] as String?,
       locataireSignedAt: map['locataire_signed_at'] != null
-          ? DateTime.parse(map['locataire_signed_at'] as String)
+          ? parseTimestamptz(map['locataire_signed_at'] as String)
           : null,
       locataireSignatureUrl: map['locataire_signature_url'] as String?,
       lastSignatureRequestAt: map['last_signature_request_at'] != null
-          ? DateTime.parse(map['last_signature_request_at'] as String)
+          ? parseTimestamptz(map['last_signature_request_at'] as String)
           : null,
       preneursNoms: () {
         final raw = map['preneurs'];

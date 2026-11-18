@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habitafrance/data/models/visite.dart';
 
@@ -22,7 +22,7 @@ void main() {
         expect(v.typeVisite, 'visite_entree');
         expect(v.nomVisiteur, 'Jean Dupont');
         expect(v.dateVisite, DateTime.parse('2025-07-10T00:00:00.000Z'));
-        expect(v.createdAt, DateTime.parse('2025-06-01T00:00:00.000Z'));
+        expect(v.createdAt.toUtc(), DateTime.parse('2025-06-01T00:00:00.000Z'));
         expect(v.telephone, isNull);
         expect(v.fournisseurId, isNull);
       });

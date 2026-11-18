@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 /// Statut d'une demande **du point de vue du propriétaire** (qui gère ses
 /// annonces). Remplace l'ancien booléen d'acceptation `contact_etabli`.
 enum StatutDemande {
@@ -97,7 +98,7 @@ class DemandeContactModel {
 
     return DemandeContactModel(
       id: json['id'] as int,
-      createdAt: DateTime.parse(json['created_at'] as String),
+      createdAt: parseTimestamptz(json['created_at'] as String),
       locataireId: json['locataire_id'] as String,
       chambreId: json['chambre_id'] as int?,
       immeubleId: json['immeuble_id'] as int?,

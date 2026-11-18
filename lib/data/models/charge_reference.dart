@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:habitafrance/utils/date_time_utils.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ChargeReferenceModel {
   final int id;
@@ -28,7 +29,7 @@ class ChargeReferenceModel {
         isActive: (map['is_active'] as bool?) ?? true,
         ordre: (map['ordre'] as int?) ?? 0,
         createdAt: map['created_at'] != null
-            ? DateTime.parse(map['created_at'] as String)
+            ? parseTimestamptz(map['created_at'] as String)
             : null,
       );
 

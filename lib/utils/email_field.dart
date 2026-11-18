@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
@@ -74,9 +74,19 @@ class EmailField extends StatelessWidget {
       autofillHints: autofillHints,
       textInputAction: textInputAction,
       onSubmitted: onSubmitted,
-      onChanged: onChanged,
+      onChanged: (v) {
+        // Une erreur déjà affichée (ex. après un envoi refusé) est
+        // ré-évaluée à chaque frappe : elle disparaît dès que la valeur
+        // devient correcte, au lieu de rester rouge jusqu'au prochain envoi.
+        // Pas d'erreur affichée → rien (on ne crie pas « invalide » pendant
+        // qu'on tape encore l'adresse).
+        final field = FormBuilder.of(context)?.fields[name];
+        if (field != null && field.hasError) field.validate();
+        onChanged?.call(v);
+      },
       validator: FormBuilderValidators.compose([
-        if (required) FormBuilderValidators.required(),
+        if (required)
+          FormBuilderValidators.required(errorText: 'Champ obligatoire'),
         (v) {
           final value = v?.trim() ?? '';
           if (value.isEmpty) return null;

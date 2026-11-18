@@ -50,4 +50,36 @@ class PaymentMethodsDatasource {
         .single();
     return PaymentMethods.fromMap(saved);
   }
+
+  /// Coordonnées de paiement du **bailleur** d'un bail, vues par son locataire
+  /// (ou preneur) : RPC `bailleur_payment_methods(p_edl_id)`.
+  ///
+  /// La table reste « propriétaire seul » (RLS) ; la RPC (SECURITY DEFINER) ne
+  /// répond que pour un EDL d'entrée **finalisé** dont l'appelant est une des
+  /// parties, et ne renvoie que ce que le bailleur a renseigné. Sinon 0 ligne.
+  ///
+  /// [bailleurId] = `proprietaire_id` de l'EDL, si connu (la RPC ne renvoie pas d'id).
+  /// **Sans [DataCache]** (coordonnées bancaires : jamais d'ancien IBAN servi
+  /// depuis la mémoire) et **best-effort** : toute erreur (réseau, RPC absente
+  /// sur une base non migrée, refus) → `null`, jamais d'exception. `null` =
+  /// « rien à afficher » ; le bail et l'écran Finances restent utilisables.
+  static Future<PaymentMethods?> forBail(
+    int edlId, {
+    String bailleurId = '',
+  }) async {
+    try {
+      final rows = await _db.rpc(
+        'bailleur_payment_methods',
+        params: {'p_edl_id': edlId},
+      ) as List;
+      if (rows.isEmpty) return null;
+      final pm = PaymentMethods.fromBailleurRow(
+        Map<String, dynamic>.from(rows.first as Map),
+        userId: bailleurId,
+      );
+      return pm.estVide ? null : pm;
+    } catch (_) {
+      return null;
+    }
+  }
 }

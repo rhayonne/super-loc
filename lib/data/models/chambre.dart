@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 class ChambreModel {
   final int id;
   final int immeubleId;
@@ -19,6 +20,11 @@ class ChambreModel {
   final String? immeubleRegion;
   final String? immeubleDepartment;
   final String? immeubleCodePostal;
+
+  /// Coordonnées de l'immeuble qui porte la chambre — une chambre n'a pas
+  /// d'adresse propre, elle se place sur la carte au point de son immeuble.
+  final double? immeubleLatitude;
+  final double? immeubleLongitude;
   final bool immeubleBailLocation;
   final bool immeubleBailIndividuel;
   final bool? immeubleLocationMeuble;
@@ -47,6 +53,8 @@ class ChambreModel {
     this.immeubleRegion,
     this.immeubleDepartment,
     this.immeubleCodePostal,
+    this.immeubleLatitude,
+    this.immeubleLongitude,
     this.immeubleBailLocation = false,
     this.immeubleBailIndividuel = false,
     this.immeubleLocationMeuble,
@@ -79,7 +87,7 @@ class ChambreModel {
       estLoue: (map['est_loue'] as bool?) ?? false,
       mainPhoto: map['main_photo'] as String?,
       createdAt: map['created_at'] != null
-          ? DateTime.parse(map['created_at'] as String)
+          ? parseTimestamptz(map['created_at'] as String)
           : null,
       immeubleName: immeuble is Map ? immeuble['name'] as String? : null,
       immeubleAddress: immeuble is Map ? immeuble['address'] as String? : null,
@@ -89,6 +97,12 @@ class ChambreModel {
           immeuble is Map ? immeuble['department'] as String? : null,
       immeubleCodePostal:
           immeuble is Map ? immeuble['code_postal'] as String? : null,
+      immeubleLatitude: immeuble is Map
+          ? (immeuble['latitude'] as num?)?.toDouble()
+          : null,
+      immeubleLongitude: immeuble is Map
+          ? (immeuble['longitude'] as num?)?.toDouble()
+          : null,
       immeubleBailLocation: immeuble is Map
           ? (immeuble['bail_location'] as bool?) ?? false
           : false,

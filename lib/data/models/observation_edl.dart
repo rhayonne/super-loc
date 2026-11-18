@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 import 'package:intl/intl.dart';
 
 class ObservationEdl {
@@ -63,7 +64,7 @@ class ObservationEdl {
     description: map['description'] as String?,
     photos: (map['photos'] as List?)?.cast<String>() ?? [],
     createdAt: map['created_at'] != null
-        ? DateTime.parse(map['created_at'] as String)
+        ? parseTimestamptz(map['created_at'] as String)
         : null,
     authorRole: map['author_role'] as String?,
     isAddition: (map['is_addition'] as bool?) ?? false,

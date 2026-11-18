@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/theme/app_palette.dart';
 
 /// Construit une [AppPalette] complète à partir de **3 couleurs** — celles

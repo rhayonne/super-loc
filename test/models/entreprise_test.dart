@@ -19,7 +19,7 @@ void main() {
         expect(emp.name, 'ImmoGest SAS');
         expect(emp.domain, 'immogest.fr');
         expect(emp.active, isTrue);
-        expect(emp.createdAt, DateTime.parse('2024-03-15T09:00:00.000Z'));
+        expect(emp.createdAt?.toUtc(), DateTime.parse('2024-03-15T09:00:00.000Z'));
       });
 
       test('domain pode ser null', () {

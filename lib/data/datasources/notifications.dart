@@ -3,8 +3,8 @@ import 'package:habitafrance/data/cache/realtime_service.dart';
 import 'package:habitafrance/data/models/notification_model.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Notifications in-app du propriétaire. La lecture/maj passe par les policies
-/// RLS ; la création est faite côté locataire via la RPC `notify_edl_proprietaire`
+/// Notifications in-app (propriétaire, locataire, super admin). Lecture/maj/
+/// suppression : policies RLS `recipient_id = auth.uid()` uniquement ; la création est faite côté locataire via la RPC `notify_edl_proprietaire`
 /// (SECURITY DEFINER), qui dérive le destinataire du proprietaire de l'EDL.
 class NotificationsDatasource {
   NotificationsDatasource._();
@@ -15,29 +15,19 @@ class NotificationsDatasource {
   static final _cache = DataCache.instance;
   static void _invalidate() => _cache.invalidatePrefix(CacheKeys.notifications);
 
+  /// Alias historique de [listForRecipient] (conservé pour les appelants
+  /// existants). Depuis la migration `notifications_destinataire_uniquement`
+  /// (W0-1), la RLS ne laisse lire QUE les notifications dont on est
+  /// `recipient_id` — super admin compris — et la requête filtre aussi
+  /// explicitement dessus. Ne plus y voir une lecture « par propriétaire ».
   static Future<List<NotificationModel>> listByOwner({
     int limit = 50,
     bool refresh = false,
-  }) {
-    return _cache.get('${CacheKeys.notifications}owner:$limit', () async {
-      final rows = await _db
-          .from(_table)
-          .select()
-          .order('created_at', ascending: false)
-          .limit(limit);
-      return rows.map(NotificationModel.fromMap).toList();
-    }, refresh: refresh);
-  }
+  }) => listForRecipient(limit: limit, refresh: refresh);
 
   /// Notifications **dont je suis le destinataire**, explicitement filtrées sur
-  /// `recipient_id`.
-  ///
-  /// ⚠️ À utiliser pour le **super admin** : la policy `notifications_select`
-  /// contient `OR is_super_admin()`, donc un `select` nu lui renvoie les
-  /// notifications de **tout le monde**. [listByOwner] convient aux autres
-  /// profils (la RLS les borne déjà, et les lignes héritées n'ont pas toujours
-  /// de `recipient_id`), mais afficherait ici la boîte de tous les
-  /// utilisateurs.
+  /// `recipient_id` (en plus de la RLS `recipient_*_notifications`, qui est la
+  /// seule policy restante sur la table). Valable pour tous les profils.
   static Future<List<NotificationModel>> listForRecipient({
     int limit = 50,
     bool refresh = false,
@@ -60,7 +50,13 @@ class NotificationsDatasource {
   }
 
   static Future<int> unreadCount() async {
-    final rows = await _db.from(_table).select('id').eq('is_read', false);
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) return 0;
+    final rows = await _db
+        .from(_table)
+        .select('id')
+        .eq('recipient_id', uid)
+        .eq('is_read', false);
     return (rows as List).length;
   }
 

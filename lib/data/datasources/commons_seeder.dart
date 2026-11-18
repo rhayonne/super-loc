@@ -95,14 +95,23 @@ class CommonsSeeder {
     for (final s in kPiecesCommunesSeed) s.nom: s.equipements,
   };
 
+  /// Map nom de pièce du modèle → son modèle complet.
+  static final Map<String, PieceCommuneSeed> seedParNom = {
+    for (final s in kPiecesCommunesSeed) s.nom: s,
+  };
+
   /// Crée en base les pièces **sélectionnées** (avec quantité → noms numérotés)
   /// et, si [meuble], leur inventaire (issu du modèle, par nom de base).
   /// [selection] : couples (nom du modèle, quantité). Réutilise [expandNoms] et
   /// la même logique d'inventaire que [seed].
+  ///
+  /// [minimal] : inventaire **allégé** (sans vaisselle, ustensiles ni petits
+  /// accessoires — voir `kEquipementsHorsJeuMinimal`). Faux par défaut.
   static Future<void> seedSelection(
     int immeubleId, {
     required bool meuble,
     required List<({String nom, int quantite})> selection,
+    bool minimal = false,
   }) async {
     if (selection.isEmpty) return;
     final now = DateTime.now();
@@ -136,8 +145,9 @@ class CommonsSeeder {
     final articles = <InventaireModel>[];
     for (final piece in pieces) {
       final nomBase = baseParNomConcret[piece.nom];
-      final equipements = nomBase == null ? null : equipementsParNom[nomBase];
-      if (equipements == null) continue;
+      final seed = nomBase == null ? null : seedParNom[nomBase];
+      if (seed == null) continue;
+      final equipements = seed.equipementsPour(minimal: minimal);
       for (final nom in equipements) {
         articles.add(_articleFor(
           nom,

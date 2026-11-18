@@ -146,8 +146,24 @@ class AuthService {
   /// Desconecta em TODOS os dispositivos e invalida o refresh token no servidor.
   /// `SignOutScope.global` revoga a sessão server-side — mesmo que outra pessoa
   /// tenha copiado o refresh token, ele se torna inválido imediatamente.
-  static Future<void> signOut() =>
-      _client.auth.signOut(scope: SignOutScope.global);
+  ///
+  /// [timedOut] : a saída NÃO foi pedida pela pessoa (inatividade —
+  /// `SessionGuard`). O GoTrue a classifica como `userInitiated` ; este flag
+  /// permite a `MyApp` avisar « Votre session a expiré » em vez de devolver a
+  /// pessoa à accueil sem explicação. Um logout voluntário nunca o ativa.
+  static Future<void> signOut({bool timedOut = false}) {
+    if (timedOut) _timedOutSignOut = true;
+    return _client.auth.signOut(scope: SignOutScope.global);
+  }
+
+  static bool _timedOutSignOut = false;
+
+  /// Lê **e zera** o flag de saída por inatividade (ver [signOut]).
+  static bool consumeTimedOutSignOut() {
+    final v = _timedOutSignOut;
+    _timedOutSignOut = false;
+    return v;
+  }
 
   static Future<void> deleteAccount() async {
     final res = await _client.functions.invoke('delete-account');
@@ -203,6 +219,32 @@ class AuthService {
     }
     if (updates.isEmpty) return;
     await _client.from(_profileTable).update(updates).eq('id', user.id);
+  }
+
+  /// Enregistre le domicile de l'utilisateur (`adresse`, `code_postal`,
+  /// `ville`), imprimé dans le bail. Une valeur vide efface la colonne (null).
+  ///
+  /// Ne touche qu'à ces trois colonnes : le trigger `guard_users_client_columns`
+  /// laisse l'adresse modifiable par son titulaire, et par lui seul.
+  /// Lève si l'écriture échoue (ex. schéma sans la migration
+  /// `20261116030000_users_client_adresse`) — l'écran le signale.
+  static Future<void> updateAdresse({
+    required String? adresse,
+    String? codePostal,
+    String? ville,
+  }) async {
+    final user = currentUser;
+    if (user == null) return;
+    String? clean(String? v) {
+      final t = v?.trim();
+      return (t == null || t.isEmpty) ? null : t;
+    }
+
+    await _client.from(_profileTable).update({
+      'adresse': clean(adresse),
+      'code_postal': clean(codePostal),
+      'ville': clean(ville),
+    }).eq('id', user.id);
   }
 
   /// Enregistre les champs que l'utilisateur accepte de montrer à l'autre

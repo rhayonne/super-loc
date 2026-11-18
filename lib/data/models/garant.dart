@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 import 'package:intl/intl.dart';
 
 class GarantModel {
@@ -107,7 +108,7 @@ class GarantModel {
         siret: m['siret'] as String?,
         representantLegal: m['representant_legal'] as String?,
         notes: m['notes'] as String?,
-        createdAt: DateTime.parse(m['created_at'] as String),
+        createdAt: parseTimestamptz(m['created_at'] as String),
       );
 
   Map<String, dynamic> toInsertMap() => {

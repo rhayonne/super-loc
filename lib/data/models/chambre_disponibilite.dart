@@ -14,9 +14,27 @@ class ChambreDisponibiliteModel {
     this.dateDisponible,
   });
 
-  /// Sera libre au plus tard le [date] donné (déjà libre ou date connue ≤ date).
-  bool disponibleAvant(DateTime date) {
+  /// Premier jour où la chambre est réellement **libre**.
+  ///
+  /// Pour une chambre louée, la RPC renvoie la **fin du bail** (dernier jour
+  /// occupé) : la chambre n'est libre que le lendemain. « Libre le 30/11 »
+  /// laissait croire qu'on pouvait emménager le dernier jour du bail en
+  /// cours — d'où « Libre à partir du 01/12 » (fin + 1 jour). Pour une
+  /// chambre déjà libre, c'est la date renvoyée telle quelle (aujourd'hui).
+  /// `null` = louée sans fin de bail connue.
+  DateTime? get dateLibre {
     final d = dateDisponible;
+    if (d == null) return null;
+    if (disponible) return d;
+    // Arithmétique calendaire (pas `+ 24 h`) : insensible au changement
+    // d'heure.
+    return DateTime(d.year, d.month, d.day + 1);
+  }
+
+  /// Sera libre au plus tard le [date] donné (déjà libre ou premier jour libre
+  /// connu ≤ date) — même date que celle affichée (« Libre à partir du … »).
+  bool disponibleAvant(DateTime date) {
+    final d = dateLibre;
     if (d == null) return false;
     return !d.isAfter(date);
   }

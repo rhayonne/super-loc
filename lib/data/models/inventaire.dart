@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 class MeubleReferenceModel {
   final int id;
   final String nom;
@@ -103,7 +104,7 @@ class InventaireModel {
       quantite: (map['quantite'] as num?)?.toInt() ?? 1,
       description: map['description'] as String?,
       photos: photos,
-      createdAt: DateTime.parse(map['created_at'] as String),
+      createdAt: parseTimestamptz(map['created_at'] as String),
       dansAnnonce: (map['dans_annonce'] as bool?) ?? false,
       dateAcquisition: map['date_acquisition'] != null
           ? DateTime.parse(map['date_acquisition'] as String)

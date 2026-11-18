@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/date_time_utils.dart';
 /// Un message d'un fil de discussion rattaché à une demande de contact.
 ///
 /// Le fil est ouvert dès qu'une demande existe (plus d'acceptation préalable) ;
@@ -38,9 +39,9 @@ class MessageModel {
       senderId: json['sender_id'] as String,
       recipientId: json['recipient_id'] as String,
       body: json['body'] as String,
-      createdAt: DateTime.parse(json['created_at'] as String),
+      createdAt: parseTimestamptz(json['created_at'] as String),
       readAt: json['read_at'] != null
-          ? DateTime.parse(json['read_at'] as String)
+          ? parseTimestamptz(json['read_at'] as String)
           : null,
     );
   }

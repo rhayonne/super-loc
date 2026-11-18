@@ -167,6 +167,22 @@ class EdlDetailsDatasource {
     _invalidateEdl();
   }
 
+  /// « Tout en bon état » : met `etat_usure = 'B'` sur les lignes de la section
+  /// qui n'ont PAS d'état (null ou vide), en UNE requête filtrée côté serveur —
+  /// les lignes déjà renseignées (même saisies depuis le dernier chargement)
+  /// ne sont jamais touchées. Retourne le nombre de lignes modifiées (0 si la
+  /// RLS refuse l'écriture : rien n'est alors modifié, sans erreur).
+  static Future<int> setBonEtatPourLignesSansEtat(int sectionId) async {
+    final rows = await _db
+        .from(_lignes)
+        .update({'etat_usure': 'B'})
+        .eq('section_id', sectionId)
+        .or('etat_usure.is.null,etat_usure.eq.')
+        .select('id');
+    _invalidateEdl();
+    return rows.length;
+  }
+
   /// Cria uma section completa (com suas lignes) numa só sequência.
   static Future<EdlSection> createSectionWithLignes(
     EdlSection section,

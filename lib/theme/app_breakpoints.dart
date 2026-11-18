@@ -26,6 +26,13 @@ class AppBreakpoints {
   /// devenir une liste de cartes verticales (lisible et tactile en tablette).
   static const double tableToCards = medium;
 
+  /// Seuil **tableau → cartes** des tableaux de **recettes** (Recettes du
+  /// propriétaire, « Mes Finances » du locataire) : 8-9 colonnes dont Statut /
+  /// Réception / Actions à droite. En dessous de ~1300 px le tableau débordait
+  /// et poussait Actions hors écran sans indice de défilement (W4-14) — les
+  /// cartes prennent le relais plus tôt que [tableToCards].
+  static const double recettesTableToCards = 1300;
+
   /// Hauteur/largeur minimale d'une cible tactile confortable (Material/Android
   /// recommandent 48 dp ; on accepte 44 dp minimum sur les actions secondaires).
   static const double minTouchTarget = 48;

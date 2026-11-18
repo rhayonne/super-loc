@@ -2,8 +2,9 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:habitafrance/theme/app_breakpoints.dart';
 import 'package:habitafrance/data/datasources/signatures.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/presentation/widgets/signature_image_edit.dart';
@@ -197,13 +198,23 @@ typedef SignatureResult = ({String url, bool saveAsDefault});
 /// `MediaQuery` — le pop-up est un overlay plein écran, pas un contenu
 /// contraint par la sidebar (cf. règle « LayoutBuilder, pas MediaQuery » qui
 /// vise le contenu de page, non les overlays top-level).
-const double _kNarrowSignatureBreakpoint = 600;
+const double _kNarrowSignatureBreakpoint = AppBreakpoints.compact;
 
 /// Ouvre le dialog de saisie de signature et retourne l'URL une fois uploadée.
 /// Retourne null si l'utilisateur annule.
+///
+/// Par défaut, la signature saisie est **enregistrée comme signature du profil**
+/// (remplaçant celle du même type, après confirmation). Pour signer **un
+/// document** sans toucher à la signature du profil, passer
+/// [saveAsPrincipalInitial] : une case « Enregistrer comme ma signature
+/// principale » apparaît, initialisée à cette valeur.
+/// - décochée : la signature est seulement téléversée (`saveAsDefault: false`),
+///   la signature enregistrée n'est JAMAIS modifiée ;
+/// - cochée : comportement habituel + devient la signature principale.
 Future<SignatureResult?> showSignatureDialog(
   BuildContext context, {
   String? existingUrl,
+  bool? saveAsPrincipalInitial,
 }) {
   final isNarrow =
       MediaQuery.sizeOf(context).width < _kNarrowSignatureBreakpoint;
@@ -213,14 +224,20 @@ Future<SignatureResult?> showSignatureDialog(
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (_) =>
-          _SignatureDialog(existingUrl: existingUrl, asSheet: true),
+      builder: (_) => _SignatureDialog(
+        existingUrl: existingUrl,
+        asSheet: true,
+        saveAsPrincipalInitial: saveAsPrincipalInitial,
+      ),
     );
   }
   return showDialog<SignatureResult>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _SignatureDialog(existingUrl: existingUrl),
+    builder: (_) => _SignatureDialog(
+      existingUrl: existingUrl,
+      saveAsPrincipalInitial: saveAsPrincipalInitial,
+    ),
   );
 }
 
@@ -231,7 +248,15 @@ class _SignatureDialog extends StatefulWidget {
   /// centré (desktop/tablette).
   final bool asSheet;
 
-  const _SignatureDialog({this.existingUrl, this.asSheet = false});
+  /// Non-null → affiche la case « Enregistrer comme ma signature principale »
+  /// avec cette valeur initiale (voir [showSignatureDialog]).
+  final bool? saveAsPrincipalInitial;
+
+  const _SignatureDialog({
+    this.existingUrl,
+    this.asSheet = false,
+    this.saveAsPrincipalInitial,
+  });
 
   @override
   State<_SignatureDialog> createState() => _SignatureDialogState();
@@ -250,6 +275,10 @@ class _SignatureDialogState extends State<_SignatureDialog> {
 
   bool _busy = false;
   String? _error;
+
+  /// Valeur de la case « signature principale » (seulement si proposée).
+  late bool _saveAsPrincipal = widget.saveAsPrincipalInitial ?? true;
+  bool get _offersChoice => widget.saveAsPrincipalInitial != null;
 
   Future<void> _pickImage() async {
     final picker = ImagePicker();
@@ -330,6 +359,14 @@ class _SignatureDialogState extends State<_SignatureDialog> {
         }
       }
 
+      // Signature « pour ce document » : on téléverse seulement, la signature
+      // enregistrée du profil n'est ni lue ni remplacée.
+      if (_offersChoice && !_saveAsPrincipal) {
+        final ref = await SignaturesDatasource.uploadPng(bytes);
+        if (mounted) Navigator.pop(context, (url: ref, saveAsDefault: false));
+        return;
+      }
+
       // Une seule signature par type → prévenir avant de remplacer.
       final existing = await SignaturesDatasource.getByKind(_kind);
       if (!mounted) return;
@@ -342,7 +379,12 @@ class _SignatureDialogState extends State<_SignatureDialog> {
       }
 
       final ref = await SignaturesDatasource.uploadPng(bytes);
-      await SignaturesDatasource.saveForKind(kind: _kind, ref: ref);
+      await SignaturesDatasource.saveForKind(
+        kind: _kind,
+        ref: ref,
+        // Case cochée explicitement → elle devient la signature principale.
+        asPrincipal: _offersChoice,
+      );
       if (mounted) Navigator.pop(context, (url: ref, saveAsDefault: true));
     } catch (e) {
       if (mounted) {
@@ -467,6 +509,28 @@ class _SignatureDialogState extends State<_SignatureDialog> {
           const SizedBox(height: AppSpacing.sm),
           Text(_error!,
               style: AppTypography.labelSm.copyWith(color: AppColors.error)),
+        ],
+        if (_offersChoice) ...[
+          const SizedBox(height: AppSpacing.sm),
+          CheckboxListTile(
+            key: const ValueKey('signature-save-principal'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _saveAsPrincipal,
+            onChanged: _busy
+                ? null
+                : (v) => setState(() => _saveAsPrincipal = v ?? false),
+            title: const Text('Enregistrer comme ma signature principale'),
+            subtitle: Text(
+              _saveAsPrincipal
+                  ? 'Elle sera réutilisée pour vos prochains documents.'
+                  : 'Utilisée pour ce document uniquement ; votre signature '
+                      'enregistrée ne change pas.',
+              style: AppTypography.labelSm
+                  .copyWith(color: AppColors.onSurfaceVariant),
+            ),
+          ),
         ],
         const SizedBox(height: AppSpacing.lg),
         Row(

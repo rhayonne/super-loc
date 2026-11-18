@@ -48,7 +48,7 @@ void main() {
         expect(model.estLoue, isTrue);
         expect(model.isActive, isFalse);
         expect(model.mainPhoto, 'https://example.com/ph.jpg');
-        expect(model.createdAt, DateTime.parse('2025-03-01T00:00:00.000Z'));
+        expect(model.createdAt?.toUtc(), DateTime.parse('2025-03-01T00:00:00.000Z'));
         expect(model.roomPhotos, hasLength(1));
         expect(model.selectedOptionIds, [1, 3, 5]);
       });

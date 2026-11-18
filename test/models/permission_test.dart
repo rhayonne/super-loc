@@ -59,7 +59,7 @@ void main() {
 
         expect(up.userId, 'uid-abc');
         expect(up.permissionId, 7);
-        expect(up.grantedAt, DateTime.parse('2025-01-15T10:00:00.000Z'));
+        expect(up.grantedAt.toUtc(), DateTime.parse('2025-01-15T10:00:00.000Z'));
         expect(up.permission.key, 'factures.create');
         expect(up.permission.category, 'finances');
       });

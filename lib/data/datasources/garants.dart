@@ -1,5 +1,6 @@
 import 'package:habitafrance/data/cache/data_cache.dart';
 import 'package:habitafrance/data/cache/realtime_service.dart';
+import 'package:habitafrance/data/datasources/documents_locataire.dart';
 import 'package:habitafrance/data/models/garant.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -59,6 +60,9 @@ class GarantsDatasource {
   }
 
   static Future<void> delete(int id) async {
+    // RGPD : les fichiers du coffre rattachés à ce garant partent avec lui
+    // (la ligne SQL partirait en cascade, pas le fichier du stockage).
+    await DocumentsLocataireDatasource.deleteForGarant(id);
     await _db.from(_table).delete().eq('id', id);
     _invalidate();
   }
