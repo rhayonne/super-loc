@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manuel — Enregistrer une chambre · HabitaFrance</title>
+  <style>
+    :root {
+      --primary: #006685;
+      --primary-light: #e0f2f7;
+      --primary-dark: #004d63;
+      --surface: #ffffff;
+      --surface-low: #f5f5f5;
+      --surface-var: #ecf4f7;
+      --border: #cfe0e7;
+      --text: #1a1a2e;
+      --text-muted: #5f6368;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+      --shadow: 0 2px 8px rgba(0, 0, 0, .10);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--text);
+      background: var(--surface-low);
+      line-height: 1.55;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: #fff;
+      padding: 40px 24px;
+      text-align: center;
+    }
+
+    .hero h1 {
+      font-size: 1.8rem;
+      margin-bottom: 8px;
+    }
+
+    .hero p {
+      opacity: .9;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .back-link {
+      display: inline-block;
+      margin-bottom: 20px;
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .back-link:hover {
+      text-decoration: underline;
+    }
+
+    h2 {
+      color: var(--primary-dark);
+      font-size: 1.3rem;
+      margin: 28px 0 12px;
+    }
+
+    p.lead {
+      margin-bottom: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+
+    .mono {
+      font-family: 'SF Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+    }
+
+    /* Anatomie du code */
+    .code-anatomy {
+      text-align: center;
+      padding: 8px 0 4px;
+    }
+
+    .code-big {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: var(--primary-dark);
+      display: inline-flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .seg {
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: var(--surface-var);
+      border: 1px solid var(--border);
+    }
+
+    .seg.c1 { background: #e3f2fd; }
+    .seg.c2 { background: #e8f5e9; }
+    .seg.c3 { background: #fff3e0; }
+    .seg.c4 { background: #f3e5f5; }
+    .seg.c5 { background: #fce4ec; }
+    .seg.c6 { background: #eceff1; }
+
+    .legend {
+      list-style: none;
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      text-align: left;
+    }
+
+    .legend li {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: .92rem;
+    }
+
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      flex: 0 0 auto;
+      border: 1px solid var(--border);
+    }
+
+    .dot.c1 { background: #e3f2fd; }
+    .dot.c2 { background: #e8f5e9; }
+    .dot.c3 { background: #fff3e0; }
+    .dot.c4 { background: #f3e5f5; }
+    .dot.c5 { background: #fce4ec; }
+    .dot.c6 { background: #eceff1; }
+
+    .figure {
+      margin: 12px 0;
+    }
+
+    .figure .cap {
+      font-size: .82rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      text-align: center;
+    }
+
+    /* Mockup ligne de tableau */
+    .mock-table {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    .mock-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .mock-row:last-child { border-bottom: 0; }
+
+    .mock-row .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--primary-light);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      flex: 0 0 auto;
+    }
+
+    .mock-row .title {
+      font-weight: 600;
+    }
+
+    .mock-row .sub {
+      font-size: .82rem;
+      color: var(--text-muted);
+    }
+
+    .mock-row .code-badge {
+      font-size: .8rem;
+      color: var(--text-muted);
+      letter-spacing: .5px;
+    }
+
+    .mock-search {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 14px;
+      color: var(--text-muted);
+      background: var(--surface);
+      max-width: 360px;
+      margin-bottom: 10px;
+    }
+
+    /* Mockup en-tête PDF */
+    .mock-pdf {
+      background: var(--primary);
+      color: #fff;
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    .mock-pdf .big { font-size: 1.1rem; font-weight: 700; }
+    .mock-pdf .light { color: var(--primary-light); font-size: .85rem; }
+    .mock-pdf .ref { font-weight: 700; letter-spacing: .5px; margin-top: 6px; }
+
+    .note {
+      background: var(--primary-light);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      margin: 16px 0;
+      color: var(--primary-dark);
+    }
+  
+    ol.steps { margin: 8px 0 8px 22px; }
+    ol.steps li { margin-bottom: 10px; }
+    ul.list { margin: 8px 0 8px 22px; }
+    ul.list li { margin-bottom: 6px; }
+    .warn {
+      background: #fff4e5; border: 1px solid #f0d3a8; border-radius: var(--radius-md);
+      padding: 14px 16px; margin: 16px 0; color: #7a4a00;
+    }
+    .menu { font-weight: 600; color: var(--primary-dark); }
+</style>
+</head>
+
+<body>
+  <div class="hero">
+    <h1>🚪 Enregistrer une chambre</h1>
+    <p>Ajouter une chambre à un immeuble existant : loyer, photos, dépôt de garantie et durée du bail.</p>
+  </div>
+
+  <div class="container">
+    <a href="index.html" class="back-link">← Retour au menu principal</a>
+
+    <h2>Avant de commencer</h2>
+    <p class="lead">Une chambre appartient toujours à un immeuble. Si vous n'en avez pas encore, l'écran vous le dit (« Créez d'abord un immeuble ») et propose « Ajouter un immeuble » — voir le guide <a href="enregistrer-immeuble.html">Enregistrer un immeuble</a>.</p>
+
+    <h2>Pas à pas</h2>
+    <ol class="steps">
+      <li>Ouvrez <span class="menu">Gestion Immobilière › Mes Chambres</span> puis cliquez sur <strong>Ajouter une chambre</strong>. (Vous pouvez aussi la créer depuis la fiche d'un immeuble.)</li>
+      <li>Choisissez l'<strong>Immeuble</strong>. Les autres champs restent bloqués tant que ce choix n'est pas fait.</li>
+      <li>Renseignez le <strong>Nom de la chambre</strong>, la <strong>Surface (m²)</strong> (supérieure à 0) et le <strong>Prix du loyer (€/mois)</strong> (supérieur à 0, ex. 450 ou 450,50).</li>
+      <li>Ajoutez une <strong>Description</strong> et des <strong>photos</strong> : elles apparaissent dans l'annonce publique.</li>
+      <li>Dans <em>Informations contractuelles</em>, vérifiez le <strong>Dépôt de garantie (mois)</strong> et la <strong>Durée du bail (mois)</strong>. Ils sont repris de l'immeuble, vous pouvez les ajuster (maximum légal : 2 mois meublé / 1 mois non meublé ; durée minimale : 12 mois meublé / 36 non meublé).</li>
+      <li>Cliquez sur <strong>Créer la chambre</strong>. Le message « Chambre créée avec succès » confirme l'enregistrement.</li>
+    </ol>
+
+    <h2>Bon à savoir</h2>
+    <ul class="list">
+      <li>Les équipements (lit, bureau, électroménager…) ne se saisissent plus dans ce formulaire : ils se déclarent dans <span class="menu">Gestion Immobilière › Inventaire</span>, avec « Afficher dans l'annonce » pour les montrer aux candidats.</li>
+      <li><strong>Désactiver chambre</strong> : la chambre n'est plus visible sur le site (elle reste dans votre gestion).</li>
+      <li><strong>Chambre louée</strong> n'est modifiable à la main que s'il n'y a aucun bail lié : la chambre est alors marquée occupée par le propriétaire, sans bail. Avec un bail, c'est l'état des lieux qui la rend « louée » (entrée finalisée) puis « libre » (sortie finalisée).</li>
+      <li>Pour modifier plus tard : <strong>Modifier</strong> sur la ligne de la chambre, puis « Enregistrer les modifications ». Un message « Modifications non sauvegardées » vous protège si vous fermez sans enregistrer.</li>
+      <li>Pour supprimer : <strong>Supprimer la chambre</strong> (irréversible, inventaire inclus). Une chambre liée à un bail ne peut pas être supprimée.</li>
+    </ul>
+
+  </div>
+</body>
+
+</html>

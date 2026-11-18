@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manuel — Recettes : marquer reçu et quittances · HabitaFrance</title>
+  <style>
+    :root {
+      --primary: #006685;
+      --primary-light: #e0f2f7;
+      --primary-dark: #004d63;
+      --surface: #ffffff;
+      --surface-low: #f5f5f5;
+      --surface-var: #ecf4f7;
+      --border: #cfe0e7;
+      --text: #1a1a2e;
+      --text-muted: #5f6368;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+      --shadow: 0 2px 8px rgba(0, 0, 0, .10);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--text);
+      background: var(--surface-low);
+      line-height: 1.55;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: #fff;
+      padding: 40px 24px;
+      text-align: center;
+    }
+
+    .hero h1 {
+      font-size: 1.8rem;
+      margin-bottom: 8px;
+    }
+
+    .hero p {
+      opacity: .9;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .back-link {
+      display: inline-block;
+      margin-bottom: 20px;
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .back-link:hover {
+      text-decoration: underline;
+    }
+
+    h2 {
+      color: var(--primary-dark);
+      font-size: 1.3rem;
+      margin: 28px 0 12px;
+    }
+
+    p.lead {
+      margin-bottom: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+
+    .mono {
+      font-family: 'SF Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+    }
+
+    /* Anatomie du code */
+    .code-anatomy {
+      text-align: center;
+      padding: 8px 0 4px;
+    }
+
+    .code-big {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: var(--primary-dark);
+      display: inline-flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .seg {
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: var(--surface-var);
+      border: 1px solid var(--border);
+    }
+
+    .seg.c1 { background: #e3f2fd; }
+    .seg.c2 { background: #e8f5e9; }
+    .seg.c3 { background: #fff3e0; }
+    .seg.c4 { background: #f3e5f5; }
+    .seg.c5 { background: #fce4ec; }
+    .seg.c6 { background: #eceff1; }
+
+    .legend {
+      list-style: none;
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      text-align: left;
+    }
+
+    .legend li {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: .92rem;
+    }
+
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      flex: 0 0 auto;
+      border: 1px solid var(--border);
+    }
+
+    .dot.c1 { background: #e3f2fd; }
+    .dot.c2 { background: #e8f5e9; }
+    .dot.c3 { background: #fff3e0; }
+    .dot.c4 { background: #f3e5f5; }
+    .dot.c5 { background: #fce4ec; }
+    .dot.c6 { background: #eceff1; }
+
+    .figure {
+      margin: 12px 0;
+    }
+
+    .figure .cap {
+      font-size: .82rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      text-align: center;
+    }
+
+    /* Mockup ligne de tableau */
+    .mock-table {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    .mock-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .mock-row:last-child { border-bottom: 0; }
+
+    .mock-row .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--primary-light);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      flex: 0 0 auto;
+    }
+
+    .mock-row .title {
+      font-weight: 600;
+    }
+
+    .mock-row .sub {
+      font-size: .82rem;
+      color: var(--text-muted);
+    }
+
+    .mock-row .code-badge {
+      font-size: .8rem;
+      color: var(--text-muted);
+      letter-spacing: .5px;
+    }
+
+    .mock-search {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 14px;
+      color: var(--text-muted);
+      background: var(--surface);
+      max-width: 360px;
+      margin-bottom: 10px;
+    }
+
+    /* Mockup en-tête PDF */
+    .mock-pdf {
+      background: var(--primary);
+      color: #fff;
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    .mock-pdf .big { font-size: 1.1rem; font-weight: 700; }
+    .mock-pdf .light { color: var(--primary-light); font-size: .85rem; }
+    .mock-pdf .ref { font-weight: 700; letter-spacing: .5px; margin-top: 6px; }
+
+    .note {
+      background: var(--primary-light);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      margin: 16px 0;
+      color: var(--primary-dark);
+    }
+  
+    ol.steps { margin: 8px 0 8px 22px; }
+    ol.steps li { margin-bottom: 10px; }
+    ul.list { margin: 8px 0 8px 22px; }
+    ul.list li { margin-bottom: 6px; }
+    .warn {
+      background: #fff4e5; border: 1px solid #f0d3a8; border-radius: var(--radius-md);
+      padding: 14px 16px; margin: 16px 0; color: #7a4a00;
+    }
+    .menu { font-weight: 600; color: var(--primary-dark); }
+</style>
+</head>
+
+<body>
+  <div class="hero">
+    <h1>💶 Recettes : marquer reçu et quittances</h1>
+    <p>Suivre les loyers, enregistrer un paiement et remettre une quittance.</p>
+  </div>
+
+  <div class="container">
+    <a href="index.html" class="back-link">← Retour au menu principal</a>
+
+    <h2>D'où viennent les échéances</h2>
+    <p class="lead">Elles se créent toutes seules quand le bail est signé par les deux parties : un dépôt de garantie puis un loyer par mois. Vous les retrouvez dans <span class="menu">Finances › Recettes</span>. Les trois cartes du haut (à recevoir, reçu, en retard) servent de <strong>filtres</strong> du tableau.</p>
+
+    <h2>Marquer un loyer reçu</h2>
+    <ol class="steps">
+      <li>Ouvrez <span class="menu">Finances › Recettes</span> et repérez la ligne de l'échéance.</li>
+      <li>Cliquez sur <strong>Marquer reçu</strong> (bouton visible sur les lignes encore à encaisser). Si un acompte a déjà été versé, le bouton devient <strong>Enregistrer un paiement</strong> ; pour un remboursement dû par vous, c'est <strong>Marquer payé</strong>.</li>
+      <li>Confirmez le montant et la date dans la fenêtre qui s'ouvre. Un paiement partiel laisse un solde à recevoir.</li>
+      <li>Le menu <strong>⋮ Actions</strong> permet aussi de <strong>Marquer en retard</strong> ou de revenir en arrière si vous vous êtes trompé.</li>
+    </ol>
+
+    <h2>Remettre une quittance</h2>
+    <ol class="steps">
+      <li>Sur une ligne soldée, cliquez sur le bouton <strong>Document</strong> : il produit la <em>Quittance de loyer</em>, le <em>Reçu de dépôt de garantie</em> ou le <em>Reçu de paiement partiel</em> (PDF à imprimer ou télécharger).</li>
+      <li>Pour prévenir le locataire, ouvrez <strong>⋮ › Prévenir : document disponible</strong> : il reçoit une notification et un e-mail.</li>
+    </ol>
+    <div class="note">ℹ️ Le locataire retrouve ces documents dans sa propre section Finances (colonne « Document »).</div>
+
+    <h2>Et si le locataire ne paie pas ?</h2>
+    <p class="lead">Les <a href="relances-automatiques.html">relances automatiques</a> rappellent l'échéance, marquent « en retard » les échéances dépassées et relancent le locataire. Vous pouvez les désactiver dans Mon Profil et tout gérer à la main ici.</p>
+
+  </div>
+</body>
+
+</html>

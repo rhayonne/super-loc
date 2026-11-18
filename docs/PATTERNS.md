@@ -174,6 +174,10 @@ Telas que reagem usam `RealtimeRefreshMixin` com `watchedEntities`. Tabelas nova
 | Tela de edição | `FormPageHeader` + `FormHeaderActions` (Enregistrer · Fermer · \| · extras), sem X | [`form_page_header.dart`](../lib/presentation/widgets/form_page_header.dart) |
 | Confirmar ação (destrutiva ou não) | `showConfirmDialog` → `Future<bool>`; `destructive: true` = botão vermelho (`AppButton.delete`) | [`confirm_dialog.dart`](../lib/presentation/widgets/confirm_dialog.dart) |
 | Estado vazio de lista/tela | `AppEmptyState(icon, title, message, action?)` | [`app_empty_state.dart`](../lib/presentation/widgets/app_empty_state.dart) |
+| Erro de carregamento (lista/tela) | `AppErrorState(error:, onRetry:)` — mensagem via `userMessage`, botão « Réessayer » | [`app_error_state.dart`](../lib/presentation/widgets/app_error_state.dart) |
+| Carga parcial (um bloco falhou, o resto aparece) | `PartialLoadBanner` — diz que falta algo em vez de sumir em silêncio | [`partial_load_banner.dart`](../lib/presentation/widgets/partial_load_banner.dart) |
+| Cartão de síntese clicável (filtro) | `FinanceSummaryChip` (teclado + leitor de ecrã) | [`finance_summary_chip.dart`](../lib/presentation/widgets/finance_summary_chip.dart) |
+| Busca global com « Aide » | `SearchResultsWithHelp` (+ `HelpSearchSection`) sobre os resultados de bens | [`help_search_section.dart`](../lib/presentation/widgets/help_search_section.dart) |
 | Sair com mudanças | `showUnsavedChangesDialog` | [`unsaved_changes_dialog.dart`](../lib/presentation/widgets/unsaved_changes_dialog.dart) |
 | Seção de « Mon Profil » | `ProfileSectionCard` (nos **dois** perfis) | [`profile_section_card.dart`](../lib/presentation/widgets/profile_section_card.dart) |
 | Notificações | `NotificationsPanel` (+ histórico das lidas) nos 3 perfis; destino por `bailNotifTarget` | [`notifications_panel.dart`](../lib/presentation/widgets/notifications_panel.dart) |
@@ -213,8 +217,28 @@ Texto em linha/coluna: `maxLines` + `ellipsis`.
   Confirmações com regras próprias ficam em arquivos dedicados. Exemplos: [`edl_confirmations.dart`](../lib/presentation/widgets/edl_confirmations.dart) (`showConfirmUnlinkGarant`, `showConfirmSignerAvecEtatsManquants`).
   Ações **irreversíveis em dados** (assinar) mostram o documento antes (« Confirmer ma signature », W2-7).
 - Validadores em francês: o locale da app é só `fr` (`appSupportedLocales`); com `en` na lista os validadores saíam em inglês.
-- Erros de auth passam por `authErrorMessage` ([`auth_error.dart`](../lib/utils/auth_error.dart)).
+- Erros de auth passam por `authErrorMessage` ([`auth_error.dart`](../lib/utils/auth_error.dart)). **Qualquer outro erro técnico** (Postgrest, Storage, rede, timeout)
+  passa por **`userMessage(e, contexte: …)`** ([`user_message.dart`](../lib/utils/user_message.dart)): traduz para uma frase em francês e manda o detalhe para `debugPrint`.
+  **Nunca** `Text('Erreur : $e')` — o utilizador não deve ver `PostgrestException(…)`.
 - Marcar o campo que falta em vez de deixar o botão mudo; botão desabilitado **explica** por quê (ex.: « Rompre le bail » cinzento com texto).
+
+### 5.5 Busca de texto
+
+**Regra.** Filtro de texto em lista/tabela = **por palavras**, sem acento nem maiúscula, qualquer ordem: use `matchesSearchTokens(query, [campo1, campo2, …])`
+([`search_match.dart`](../lib/utils/search_match.dart)). Cada palavra da consulta deve aparecer em **algum** campo (« Lucas décembre 2026 » acha « Loyer — décembre 2026 » do locataire « Lucas Martin »).
+Não use `field.contains(query)` sobre **um só** campo — a consulta que cruza duas colunas devolvia vazio.
+**Busca global da sidebar (proprietaire)**: os resultados de bens vêm embrulhados em `SearchResultsWithHelp` → a seção « Aide » (« onde faço … ? ») vem de [`help_index.dart`](../lib/data/help_index.dart)
+(`searchHelp`: tolera acento/terminação, « résilier » ↔ « résiliation »). O host diz que destinos sabe abrir (`kProprietaireHelpDestinations`; o teste exige que **toda** entrada de ajuda do proprietaire seja navegável)
+e traduz `HelpDestination` em navegação (`_goToHelpDestination` em `proprietaire_profil.dart`). **Os chemins da ajuda reproduzem os rótulos reais dos menus** — renomeou um menu, atualize `help_index.dart`.
+O perfil do **locataire não tem busca na sidebar** (só a aba « Rechercher location »), logo as entradas `HelpAudience.locataire` existem no índice mas ainda não têm onde ser mostradas.
+**Texto voltado ao locataire**: escreva « état des lieux », nunca a sigla « EDL » (o proprietaire conhece a sigla; o locataire não). Em widgets compartilhados vale a mesma regra.
+
+### 5.6 Intenção de contato (visitante → cadastro → ficha)
+
+**Regra.** Quando um visitante quer contactar um proprietário mas precisa criar conta, **a intenção não se perde**: [`contact_intent.dart`](../lib/data/contact_intent.dart) guarda (SharedPreferences, **TTL 6 h**,
+consumo único; só um id de anúncio, nunca a mensagem) a chambre vista (`ContactIntentStore.viewing`, publicada pela `HomePage`). Depois do login/cadastro, `resumeContactIntent` (`login_dialog.dart`)
+abre `/chambre` com `ChambreRouteArgs(id, resumeContact: true)`; `ChambreDetailView` decide por **`shouldResumeContact`** (função pura: locataire, sem discussão existente, uma só vez) e então chama `showContactDialog`.
+Outros tipos de conta descartam a intenção em silêncio. A rota `/chambre` aceita `int` (padrão) **ou** `ChambreRouteArgs`.
 
 **Checklist de tela nova:** [ ] `AppTopBar` · [ ] `AppButton` · [ ] tokens (sem cor em dur, sem `Colors.white` sobre acento) · [ ] `LayoutBuilder` · [ ] 360 px sem overflow ·
 [ ] `maxLines`/`ellipsis` · [ ] confirmação destrutiva · [ ] textos em francês · [ ] rótulos de acessibilidade em ícones/switches.
@@ -224,13 +248,16 @@ Texto em linha/coluna: `maxLines` + `ellipsis`.
 ## 6. Estados vazios, erros e carregamento
 
 **Regra.** Toda lista/tela tem **três** estados desenhados: carregando (indicador), vazio (**texto que explica** o que é e o que fazer — nunca tela em branco) e erro (mensagem em francês +
-« Réessayer » quando possível). **Erro nunca é silencioso**: `catch` vazio só em *best-effort* declarado (notificação complementar, geocodificação, POI) e comentado como tal.
+« Réessayer » quando possível — use `AppErrorState`). **Erro nunca é silencioso**: `catch` vazio só em *best-effort* declarado (notificação complementar, geocodificação, POI) e comentado como tal.
 **Por quê.** Nesta campanha, vários « bugs » eram na verdade estados vazios mudos (Finances do locataire sem échéances, « Mes baux » sem explicação, fio sem mensagens).
 **Exemplos.** Vue générale de Finances: cartões sempre exibidos, com estado vazio explicado ([`finances_summary.dart`](../lib/presentation/finances/finances_summary.dart));
 dashboard « Vous êtes à jour ✓ »; sessão expirada: `kSessionExpiredMessage` + `actionForSignedOut` em [`my_app.dart`](../lib/presentation/my_app.dart);
 `isFailedRecoveryCodeExchange` → página « lien expiré » (erro de rede **não** conta como expirado).
 Estado vazio **pleno** (lista/tela inteira): `AppEmptyState(icon:, title:, message:, action:)` ([`app_empty_state.dart`](../lib/presentation/widgets/app_empty_state.dart)) — título curto + 1 frase + ação opcional.
-Já usado em « Contrats archivés », « Mes baux » (locataire) e « Garants »; os demais textos de vazio (≈ 40) ainda são improvisados e migram aos poucos. Para uma simples linha « rien de nouveau » dentro de um painel
+Já usado em 9 telas (« Contrats archivés », « Mes baux », « Garants », listas de chambres/immeubles, accueil, dossier…); os demais textos de vazio ainda são improvisados e migram aos poucos.
+**Erro de carregamento**: `AppErrorState(error: snap.error!, onRetry: _reload)` ([`app_error_state.dart`](../lib/presentation/widgets/app_error_state.dart)) — frase em francês via `userMessage`, nunca `Erreur : $e`.
+Já usado em ~15 telas (chambres, immeubles, Vue générale, Fournisseurs, Factures, Inventaire, Garants, espace locataire, fiche de chambre). **Falha parcial** (a tela carrega, mas um bloco não): `PartialLoadBanner`
+([`partial_load_banner.dart`](../lib/presentation/widgets/partial_load_banner.dart)) em vez de deixar o bloco sumir (hoje só na Vue générale do proprietaire). Para uma simples linha « rien de nouveau » dentro de um painel
 (ex. `NotificationsPanel`) um `Text` com `AppTypography.bodyMd` + `AppColors.onSurfaceVariant` basta.
 **Checklist:** [ ] loading · [ ] vazio explicado · [ ] erro com mensagem útil · [ ] nenhum `catch (_) {}` sem comentário · [ ] `if (!mounted) return;` após `await`.
 
@@ -353,7 +380,8 @@ Já usado em « Contrats archivés », « Mes baux » (locataire) e « Garants �
 Levantadas em 18/11/2026 ao redigir este guia. **R** = o código viola a regra; **D** = documentação desatualizada; **L** = lacuna/dívida.
 
 ### Violações reais (R)
-- **R2. `Colors.white` a verificar (restante)** — texto das fatias do gráfico em `etat_de_lieux_page.dart` fica branco **de propósito** (fatias usam a paleta categórica fixa `_kContratColors`, não um acento do tema; agora comentado no código). Pendente só: estado « não marcado » em `creer_piece_page.dart:483`/`photo_picker_field.dart:270` (sobre foto, com sombra — provavelmente aceitável). As demais ocorrências são exceções legítimas.
+- **R2. `Colors.white` a verificar (restante)** — texto das fatias do gráfico em `etat_de_lieux_page.dart` fica branco **de propósito** (fatias usam a paleta categórica fixa `_kContratColors`, não um acento do tema; comentado no código). `photo_picker_field.dart` já usa `onError` (resolvido). Pendente só: estado « não marcado » em `creer_piece_page.dart:~483` (estrela sobre foto, com sombra — provavelmente aceitável). As demais ocorrências são exceções legítimas.
+- **R11. `Erreur : $e` bruto ainda em ~70 pontos** — a fiche de chambre, a lista pública e as telas de Finances/messagerie já passam por `userMessage`/`AppErrorState`; restam sobretudo as telas de **super admin** (`meuble_categories_page`, `charges_reference_page`, `payment_types_page`, `comptes_entreprises_page`, `utilisateurs_admin_page`, `communication_page`, `admin_edl_page`, `connection_logs_page`) e as fiches públicas `immeuble_public_detail_page`/`immeubles_list_page` (`grep -rn "Erreur : " lib`).
 - **R3. Limiares de largura (restante)** — `recettesTableToCards` (1300) e `compact`/`tableToCards` já substituem os números crus nas tabelas de Recettes e em 9 telas de semântica idêntica. Ficam crus, por semântica própria: `< 720` em `etat_de_lieux_page.dart:~1820`, `< 800` (`MediaQuery` do shell: `home_page`, `chambre_detail_page`, `locataire_profil`, `proprietaire_profil`, `super_admin_profil`), `< 450` (`agenda_page`) e demais valores 360–700 de layout interno.
 - **R7. Edge functions sem testes e sem código compartilhado** — não existe `supabase/functions/_shared`; `esc()` está copiado em 6 funções; zero testes Deno (só `notify_edl_*curl.sh`). `send-quittance` **nunca foi executada** (sem deno; sintaxe verificada por parser).
 - **R8. Arquivo gigante** — `etat_de_lieux_page.dart` tem ~13,7 mil linhas; qualquer `dart format`/merge nele é de alto risco.
@@ -362,11 +390,10 @@ Levantadas em 18/11/2026 ao redigir este guia. **R** = o código viola a regra; 
 
 ### Lacunas (L)
 - **L1. RGPD residual** — 7 `.ttf` (Archivo, PublicSans-Medium/SemiBold/Bold, IBMPlexMono-Medium) ainda de `fonts.gstatic.com` (`--dart-define=FONTS_BUNDLED=true` só com os 9); pdf.js de `unpkg.com` (`web/pdfjs/` só tem README); repli de glifos do Flutter; em build de dev o CanvasKit ainda vem de `gstatic`.
-- **L2. Adoção parcial dos widgets compartilhados** — `AppEmptyState` e `showConfirmDialog` existem (seção 5/6) mas só 3 + 3 usos migraram; faltam ≈ 53 `showDialog<bool>` ad hoc e ≈ 40 textos de vazio.
+- **L2. Adoção parcial dos widgets compartilhados** — `AppEmptyState` (9 usos), `AppErrorState` e `showConfirmDialog` (6 usos) existem (seção 5/6) mas ainda restam ≈ 50 `showDialog<bool>` ad hoc e vários textos de vazio improvisados (`grep -rn "showDialog<bool>" lib`).
 - **L3. Recursos de build** — memória indicada como 3G (nota de infra), 4G + `old_gen_heap_size` (`FLUTTER_UPGRADE.md`), 6G (LOG, build que funcionou).
 - **L4. `pdftotext`** — testes de PDF dão `skip` se o binário faltar: « testado com pdftotext » é condicional ao ambiente.
 - **L5. Pendências de produto/deploy** — 15 migrations só em local; `notify-activation` e `admin_systeme` sem doc nem openapi; sessão expirada « não verificada com token real inválido »; sem seletor de PDF no cofre; ficheiros do coffre não apagados por `delete-account`.
 
 ### Documentação desatualizada (D)
 - **D3. `CLAUDE.md`** (pessoal, local) está defasado em pontos: seção « Ressources web locales » ainda diz que os PDF carregam Noto Sans do Google (resolvido: `pdf_fonts.dart`); seção Bail ainda trata a morada em falta como « bandeau não bloqueante » (agora bloqueia a assinatura — W2-4/W2-5); menção a `AppTheme.light` (renomeado para `AppTheme.current`; o comentário em `lib/theme/app_tab_bar.dart` já foi corrigido); `notify-activation` ausente. Como o arquivo é gitignorado, a correção não fica no repositório.
-- **D4. `TODO_DOCS.md`** acumula atualizações de documentação ainda pendentes (changelogs, `docs/modules`, `docs/manual` ficaram fora do escopo da última rodada de documentação).

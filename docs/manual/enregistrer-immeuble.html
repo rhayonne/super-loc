@@ -1356,13 +1356,15 @@
             <div class="step-number">8</div>
             <div class="step-header-text">
               <h3>Parties communes et inventaire</h3>
-              <p>Génération automatique des pièces communes standard</p>
+              <p>Sélection des pièces communes, créées à l'enregistrement</p>
             </div>
           </div>
           <div class="step-body">
             <p style="margin-bottom:16px">
-              Cette section permet de créer d'un seul clic les <strong>7 pièces communes standard</strong>
-              de l'immeuble et, si la location est meublée, leur inventaire de base.
+              Cette section liste les <strong>7 pièces communes standard</strong>. Les pièces courantes
+              sont déjà cochées : décochez celles que le logement n'a pas, et indiquez une quantité pour
+              en créer plusieurs (ex. 2 WC). Elles sont créées — avec leur inventaire de base si la
+              location est meublée — <strong>quand vous cliquez sur « Enregistrer »</strong> en haut de la page.
             </p>
 
             <div class="field-list">
@@ -1375,10 +1377,10 @@
                     <strong>Non</strong> sinon. Ce choix détermine si un inventaire
                     de base sera créé avec les pièces communes.
                     <br><br>
-                    <strong>⚠ Ce champ doit être défini avant de cliquer sur
-                      "Ajouter les pièces communes".</strong>
+                    <strong>Le récapitulatif sous la liste</strong> indique le nombre de pièces
+                    (et d'articles d'inventaire) qui seront créés.
                   </div>
-                  <div class="field-required">⚠ Requis avant de créer les pièces</div>
+                  <div class="field-required">Détermine la création de l'inventaire</div>
                 </div>
               </div>
             </div>
@@ -1388,7 +1390,7 @@
               style="margin:16px 0;background:var(--surface-var);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden">
               <div
                 style="padding:10px 16px;background:var(--primary-light);border-bottom:1px solid var(--border);font-size:12px;font-weight:700;color:var(--primary-dark)">
-                🏠 7 PIÈCES COMMUNES CRÉÉES AUTOMATIQUEMENT
+                🏠 7 PIÈCES COMMUNES PROPOSÉES
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border)">
                 <div style="background:#fff;padding:10px 14px;font-size:13px">🛋️ Séjour</div>
@@ -1404,25 +1406,23 @@
             <div class="callout warn">
               <span class="callout-icon">⚠️</span>
               <span>
-                <strong>Le bouton "Ajouter les pièces communes et inventaire"
-                  ne peut être utilisé qu'une seule fois</strong> par immeuble.
-                Après création, il devient grisé pour éviter les doublons.
-                Si vous avez besoin d'ajouter ou de modifier des pièces, rendez-vous
-                dans le détail de l'immeuble après la sauvegarde.
+                <strong>Il n'y a plus de bouton « Ajouter les pièces communes ».</strong>
+                Un texte rappelle que « les pièces cochées (et leur inventaire si meublé) seront créées
+                à l'enregistrement ». Pour ajouter ou modifier des pièces plus tard, rendez-vous
+                dans la fiche de l'immeuble.
               </span>
             </div>
 
             <div class="callout tip">
               <span class="callout-icon">💡</span>
               <span>
-                Cliquer sur ce bouton <strong>sauvegarde automatiquement l'immeuble</strong>
-                si ce n'est pas encore fait (nécessaire pour obtenir l'identifiant
-                de l'immeuble avant de rattacher les pièces).
+                Rien n'est écrit en base tant que vous n'avez pas cliqué sur <strong>Enregistrer</strong> :
+                vous pouvez cocher et décocher librement, ou quitter sans rien créer.
               </span>
             </div>
 
             <div class="screenshot-box">
-              <div class="screenshot-caption">📸 Section « Parties communes » avec le sélecteur meublée et le bouton
+              <div class="screenshot-caption">📸 Section « Parties communes » avec le sélecteur meublée et le récapitulatif
               </div>
               <img class="screenshot-img" src="screenshots/step8-pieces-communes.png" alt="Section Parties communes"
                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
@@ -1544,7 +1544,7 @@
                   individuel</span></li>
               <li><span class="check">✓</span> <span><strong>Location meublée ?</strong> → Oui ou Non sélectionné</span>
               </li>
-              <li><span class="check">✓</span> <span><strong>Pièces communes créées</strong> via le bouton dédié
+              <li><span class="check">✓</span> <span><strong>Pièces communes cochées</strong> (créées à l'enregistrement)
                   <em>(recommandé pour les états des lieux)</em></span></li>
               <li><span class="check">✓</span> <span>Bouton <strong>Enregistrer</strong> cliqué — confirmation de succès
                   reçue</span></li>
