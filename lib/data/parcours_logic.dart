@@ -20,7 +20,7 @@ import 'package:habitafrance/data/models/recette.dart';
 enum ParcoursEtape {
   contact('Contact'),
   visite('Visite'),
-  edlEntree("EDL d'entrée"),
+  edlEntree('État des lieux'),
   bail('Bail signé'),
   echeances('Échéances');
 

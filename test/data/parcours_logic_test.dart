@@ -281,7 +281,7 @@ void main() {
               final bailFait = r.etatDe(ParcoursEtape.bail) == EtapeEtat.fait;
 
               expect(bailFait, info.kind == EdlParcoursKind.signe, reason: ctx);
-              if (info.kind == EdlParcoursKind.aSigner && info.label == 'EDL à signer') {
+              if (info.kind == EdlParcoursKind.aSigner && info.label == kLabelEdlASigner) {
                 expect(edlFait, isFalse, reason: ctx);
                 expect(r.etatDe(ParcoursEtape.edlEntree), EtapeEtat.enCours);
               }

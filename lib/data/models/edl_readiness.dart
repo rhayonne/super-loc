@@ -53,6 +53,18 @@ class EdlReadiness {
     return out;
   }
 
+  /// Infobulle du bouton « Finaliser et signer » grisé : liste ce qu'il reste
+  /// à compléter (« Complétez : Locataire, Fenêtre d'avenant »). Chaîne vide si
+  /// rien ne manque. Le locataire figure en tête : sans lui, rien d'autre n'a
+  /// de sens.
+  static String completezMessage({
+    required bool hasLocataire,
+    required Iterable<String> manquants,
+  }) {
+    final items = [if (!hasLocataire) 'Locataire', ...manquants];
+    return items.isEmpty ? '' : 'Complétez : ${items.join(', ')}';
+  }
+
   /// Points **non bloquants** mais à signaler (ticket W2-5). Volontairement
   /// séparés de [missing] : celui-ci alimente le badge de l'onglet « Bail » et
   /// le verrou de finalisation — y ajouter le DPE changerait ces deux

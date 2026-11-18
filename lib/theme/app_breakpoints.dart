@@ -33,6 +33,12 @@ class AppBreakpoints {
   /// cartes prennent le relais plus tôt que [tableToCards].
   static const double recettesTableToCards = 1300;
 
+  /// Seuil **tableau → cartes** du tableau d'états des lieux du **locataire** :
+  /// sa colonne d'actions (bouton « État des lieux » + bouton principal sur 2
+  /// lignes, 44 px de haut) prend ~250 px ; sous 1000 px les colonnes Immeuble
+  /// / Propriétaire n'avaient plus que ~50 px. Les cartes prennent le relais.
+  static const double edlLocataireTableToCards = 1000;
+
   /// Hauteur/largeur minimale d'une cible tactile confortable (Material/Android
   /// recommandent 48 dp ; on accepte 44 dp minimum sur les actions secondaires).
   static const double minTouchTarget = 48;

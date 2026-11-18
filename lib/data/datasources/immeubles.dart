@@ -1,7 +1,17 @@
 import 'package:habitafrance/data/cache/data_cache.dart';
 import 'package:habitafrance/data/cache/realtime_service.dart';
+import 'package:habitafrance/data/immeuble_delete_policy.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Suppression refusée par la règle métier ([evaluateImmeubleDelete]) : le
+/// message est déjà en français et destiné à l'utilisateur.
+class ImmeubleDeleteBlocked implements Exception {
+  final String message;
+  const ImmeubleDeleteBlocked(this.message);
+  @override
+  String toString() => message;
+}
 
 class ImmeublesDatasource {
   ImmeublesDatasource._();
@@ -110,25 +120,52 @@ class ImmeublesDatasource {
     return ImmeublesModel.fromMap(updated);
   }
 
-  /// Supprime un immeuble et son contenu directement rattaché (inventaire,
-  /// pièces, chambres, charges). **Bloqué** s'il existe des états des lieux liés
-  /// (un immeuble avec contrats ne doit pas être supprimé). Utilisé notamment à
-  /// la fin du **tour guidé** (« supprimer l'immeuble d'essai »).
-  static Future<void> delete(int id) async {
-    // Garde : pas de suppression si des EDL référencent l'immeuble.
-    final edl = await _client
-        .from('etat_de_lieux')
-        .select('id')
-        .eq('immeuble_id', id)
-        .limit(1);
-    if ((edl as List).isNotEmpty) {
-      throw Exception(
-        "Impossible de supprimer : cet immeuble a des états des lieux liés.",
-      );
+  /// Compteurs servant à la règle de suppression
+  /// ([evaluateImmeubleDelete]) et au texte de confirmation.
+  static Future<ImmeubleDeleteCounts> deleteCounts(int id) async {
+    Future<int> n(String table, {String col = 'immeuble_id'}) async {
+      final rows = await _client.from(table).select('id').eq(col, id);
+      return (rows as List).length;
     }
-    // Contenu rattaché — enfants d'abord pour respecter les FK.
+
+    final chambres = await _client
+        .from('Chambres')
+        .select('id, est_loue')
+        .eq('immeuble_id', id);
+    final chambresList = (chambres as List).cast<Map<String, dynamic>>();
+    return ImmeubleDeleteCounts(
+      edl: await n('etat_de_lieux'),
+      recettes: await n('Recettes'),
+      factures: await n('Factures'),
+      demandes: await n('Demandes_Contact'),
+      decomptes: await n('vetuste_decompte'),
+      chambresLouees: chambresList.where((c) => c['est_loue'] == true).length,
+      chambres: chambresList.length,
+      pieces: await n('Pieces'),
+      inventaire: await n('Inventaire'),
+      lots: await n('Immeuble_Lots'),
+    );
+  }
+
+  /// Supprime un immeuble **sans historique** et sa structure (inventaire →
+  /// pièces → lots détachés → chambres → charges → immeuble), dans l'ordre qui
+  /// respecte les clés étrangères. **Bloqué** (exception au message français,
+  /// affichable tel quel) s'il existe des états des lieux/baux, recettes,
+  /// factures, demandes de contact, décomptes de vétusté ou chambres louées — voir
+  /// [evaluateImmeubleDelete]. Utilisé aussi à la fin du **tour guidé**
+  /// (« supprimer l'immeuble d'essai »).
+  static Future<void> delete(int id) async {
+    final verdict = evaluateImmeubleDelete(await deleteCounts(id));
+    if (!verdict.allowed) throw ImmeubleDeleteBlocked(verdict.message);
+
+    // Inventaire (immeuble, pièces, chambres) d'abord, puis les pièces.
     await _client.from('Inventaire').delete().eq('immeuble_id', id);
     await _client.from('Pieces').delete().eq('immeuble_id', id);
+    // Les lots appartiennent au catalogue du propriétaire : on les détache.
+    await _client
+        .from('Immeuble_Lots')
+        .update({'immeuble_id': null}).eq('immeuble_id', id);
+    // Chambres (vides : aucune n'est louée, vérifié plus haut).
     await _client.from('Chambres').delete().eq('immeuble_id', id);
     await _client.from('Immeuble_Charges').delete().eq('immeuble_id', id);
     await _client.from(_table).delete().eq('id', id);
