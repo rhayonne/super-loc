@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/utils/user_message.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_extra_fields/form_builder_extra_fields.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
@@ -182,7 +183,7 @@ class _NouvelleFacturePageState extends State<NouvelleFacturePage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+          .showSnackBar(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

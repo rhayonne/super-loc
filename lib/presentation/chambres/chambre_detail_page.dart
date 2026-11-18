@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/data/contact_intent.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/inventaire.dart';
@@ -13,6 +14,7 @@ import 'package:habitafrance/presentation/chambres/chambre_conditions.dart';
 import 'package:habitafrance/presentation/login_dialog.dart';
 import 'package:habitafrance/presentation/nav/app_sidebar.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 import 'package:habitafrance/presentation/widgets/photo_carousel.dart';
 import 'package:habitafrance/presentation/messagerie/discussion_page.dart';
 import 'package:habitafrance/presentation/widgets/contact_dialog.dart';
@@ -44,6 +46,12 @@ class ChambreDetailView extends StatefulWidget {
   /// ouverte. Null (ou chambre sans coordonnées) → bouton absent.
   final VoidCallback? onVoirSurCarte;
 
+  /// Reprise d'une intention de contact (inscription → confirmation → connexion) :
+  /// une fois la fiche chargée, ouvre **une seule fois** le pop-up « Entrer en
+  /// contact » si la personne est un locataire sans discussion existante
+  /// (voir [shouldResumeContact]).
+  final bool resumeContact;
+
   const ChambreDetailView({
     super.key,
     required this.chambreId,
@@ -51,6 +59,7 @@ class ChambreDetailView extends StatefulWidget {
     this.onVoirImmeuble,
     this.onOuvrirDiscussion,
     this.onVoirSurCarte,
+    this.resumeContact = false,
   });
 
   @override
@@ -59,11 +68,48 @@ class ChambreDetailView extends StatefulWidget {
 
 class _ChambreDetailViewState extends State<ChambreDetailView> {
   late Future<_DetailBundle> _future;
+  bool _resumeHandled = false;
 
   @override
   void initState() {
     super.initState();
     _future = _load();
+    if (widget.resumeContact) _resumeContactWhenLoaded(_future);
+  }
+
+  /// Après le 1er chargement, ouvre le pop-up de contact si la décision pure
+  /// [shouldResumeContact] le demande. Une erreur de chargement n'ouvre rien
+  /// (l'écran d'erreur propose « Réessayer »).
+  Future<void> _resumeContactWhenLoaded(Future<_DetailBundle> f) async {
+    final _DetailBundle bundle;
+    try {
+      bundle = await f;
+    } catch (_) {
+      return; // affichée par le FutureBuilder
+    }
+    if (!mounted) return;
+    final profile = bundle.currentProfile;
+    final go = shouldResumeContact(
+      resumeRequested: widget.resumeContact,
+      alreadyHandled: _resumeHandled,
+      userType: profile?.resolvedType,
+      demandeId: bundle.demandeId,
+    );
+    _resumeHandled = true; // consommation unique, même si on n'ouvre rien
+    if (!go) return;
+    // Attend que le FutureBuilder ait posé la fiche avant d'empiler le pop-up.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showContactDialog(
+        context,
+        profile: profile!,
+        immeubleId: bundle.chambre.immeubleId,
+        immeubleName: bundle.immeuble?.name ?? '—',
+        chambreId: bundle.chambre.id,
+        chambreName: bundle.chambre.roomName,
+        onSent: _reload,
+      );
+    });
   }
 
   @override
@@ -179,11 +225,10 @@ class _ChambreDetailViewState extends State<ChambreDetailView> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Text('Erreur : ${snapshot.error}'),
-            ),
+          return AppErrorState(
+            error: snapshot.error!,
+            title: 'Impossible de charger cette chambre.',
+            onRetry: _reload,
           );
         }
         return _DetailContent(
@@ -205,7 +250,14 @@ class _ChambreDetailViewState extends State<ChambreDetailView> {
 
 class ChambreDetailPage extends StatefulWidget {
   final int chambreId;
-  const ChambreDetailPage({super.key, required this.chambreId});
+
+  /// Voir [ChambreDetailView.resumeContact].
+  final bool resumeContact;
+  const ChambreDetailPage({
+    super.key,
+    required this.chambreId,
+    this.resumeContact = false,
+  });
 
   @override
   State<ChambreDetailPage> createState() => _ChambreDetailPageState();
@@ -290,7 +342,10 @@ class _ChambreDetailPageState extends State<ChambreDetailPage> {
   Widget build(BuildContext context) {
     final isNarrow = MediaQuery.sizeOf(context).width < 800;
     final sidebar = _buildSidebar(isNarrow: isNarrow);
-    final body = ChambreDetailView(chambreId: widget.chambreId);
+    final body = ChambreDetailView(
+      chambreId: widget.chambreId,
+      resumeContact: widget.resumeContact,
+    );
 
     if (isNarrow) {
       return Scaffold(

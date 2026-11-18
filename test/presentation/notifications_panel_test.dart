@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/data/models/bail_notifications.dart';
 import 'package:habitafrance/data/models/notification_model.dart';
 import 'package:habitafrance/presentation/widgets/notification_card.dart';
@@ -80,22 +81,21 @@ void main() {
     });
 
     testWidgets('« Voir les notifications lues » déplie puis replie '
-        'l’historique, en style atténué', (tester) async {
+        'l’historique, en teinte secondaire', (tester) async {
       await _pump(tester, notifs: [_n(1), _n(3, read: true)]);
 
       await tester.tap(_toggle);
       await tester.pump();
       expect(find.text('Notif 3'), findsOneWidget);
       expect(find.text('Masquer les notifications lues'), findsOneWidget);
-      // Lue = atténuée ; non lue = pleine opacité (pas d'Opacity autour).
-      final attenuee = tester.widget<Opacity>(
-        find.byKey(const ValueKey('notif-read-3')),
-      );
-      expect(attenuee.opacity, lessThan(1));
-      expect(
-        find.ancestor(of: find.text('Notif 1'), matching: find.byType(Opacity)),
-        findsNothing,
-      );
+      // Lue = teinte secondaire (onSurfaceVariant), SANS Opacity (contraste AA).
+      expect(find.byKey(const ValueKey('notif-read-3')), findsOneWidget);
+      expect(find.byType(Opacity), findsNothing);
+      Color? titreColor(String t) =>
+          tester.widget<Text>(find.text(t)).style?.color;
+      expect(titreColor('Notif 3'), AppColors.onSurfaceVariant);
+      // Non lue : texte plein, pas la teinte secondaire.
+      expect(titreColor('Notif 1'), isNot(AppColors.onSurfaceVariant));
 
       await tester.tap(_toggle);
       await tester.pump();

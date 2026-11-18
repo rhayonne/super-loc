@@ -1,3 +1,4 @@
+import 'package:habitafrance/utils/search_match.dart';
 import 'package:habitafrance/data/models/recette.dart';
 
 // Logique **pure** (ni widget ni Supabase) de la liste des recettes : tri,
@@ -109,7 +110,7 @@ enum RecettePeriode {
 /// sur la **sélection** — recherche, locataire, chambre, période — sinon
 /// cliquer « À recevoir » mettrait « Reçu » à zéro.
 class RecetteFilter {
-  /// Texte déjà passé en minuscules.
+  /// Saisie de recherche (les mots sont comparés sans casse ni accent).
   final String query;
   final String? locataireId;
   final int? chambreId;
@@ -154,15 +155,17 @@ class RecetteFilter {
     if (locataireId != null && r.locataireId != locataireId) return false;
     if (chambreId != null && r.chambreId != chambreId) return false;
     if (!periode.matches(r.dateEcheance, today)) return false;
-    if (query.isNotEmpty) {
-      final hay = [
-        r.lieuLabel,
-        r.locataireNom ?? '',
-        r.notes ?? '',
-        r.libelle,
-        r.nature.label,
-      ].join(' ').toLowerCase();
-      if (!hay.contains(query)) return false;
+    // Recherche par mots (tous doivent figurer, ordre libre, sans accent ni
+    // casse) : « Lucas décembre 2026 » croise le locataire et le libellé.
+    if (query.isNotEmpty &&
+        !matchesSearchTokens(query, [
+          r.lieuLabel,
+          r.locataireNom,
+          r.notes,
+          r.libelle,
+          r.nature.label,
+        ])) {
+      return false;
     }
     return true;
   }

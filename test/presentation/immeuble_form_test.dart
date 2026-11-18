@@ -245,4 +245,20 @@ void main() {
       );
     });
   });
+
+  group('message après enregistrement (prochain pas)', () {
+    test('création avec écran hôte : dit d\'ajouter une chambre', () {
+      expect(immeubleSavedMessage(isEditing: false, hasNextStep: true),
+          'Immeuble créé. Ensuite : ajoutez une chambre.');
+    });
+    test('création sans prochain pas (formulaire imbriqué) : confirmation simple',
+        () {
+      expect(immeubleSavedMessage(isEditing: false, hasNextStep: false),
+          'Immeuble créé avec succès');
+    });
+    test('modification : jamais de « Ensuite »', () {
+      expect(immeubleSavedMessage(isEditing: true, hasNextStep: true),
+          'Immeuble modifié avec succès');
+    });
+  });
 }

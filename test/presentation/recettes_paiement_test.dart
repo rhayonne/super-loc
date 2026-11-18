@@ -410,6 +410,16 @@ void main() {
       expect(res, isNull);
     });
 
+    testWidgets('champs avec libellé intégré (labelText) : date, montant, date annoncée comme bouton', (tester) async {
+      final h = tester.ensureSemantics();
+      await ouvrir(tester, rec(id: 1), (_) {});
+      InputDecoration deco(Finder f) => tester.widget<InputDecorator>(f).decoration;
+      expect(deco(find.descendant(of: find.byKey(const Key('paiement_date')), matching: find.byType(InputDecorator))).labelText, 'Date de réception');
+      expect(tester.widget<TextField>(find.byKey(const Key('paiement_montant'))).decoration!.labelText, 'Montant reçu (€)');
+      expect(find.bySemanticsLabel('Date de réception'), findsOneWidget);
+      h.dispose();
+    });
+
     testWidgets('remboursement : libellés « payé »', (tester) async {
       await ouvrir(tester, rec(id: 1, sens: 'payer'), (_) {});
       expect(find.text('Marquer payé'), findsOneWidget);

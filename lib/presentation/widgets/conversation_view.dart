@@ -6,7 +6,11 @@ import 'package:habitafrance/data/datasources/messages.dart';
 import 'package:habitafrance/data/models/demande_contact.dart';
 import 'package:habitafrance/data/models/message.dart';
 import 'package:habitafrance/data/models/profile_card_data.dart';
+import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 import 'package:habitafrance/presentation/widgets/user_profile_card.dart';
+import 'package:habitafrance/theme/app_button_sizes.dart';
+import 'package:habitafrance/utils/user_message.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
@@ -16,10 +20,8 @@ import 'package:habitafrance/theme/app_typography.dart';
 /// parties** (locataire et proprietaire) : le rôle ne change que l'interlocuteur
 /// affiché, jamais les règles.
 ///
-/// Le fil n'est ouvert qu'une fois la demande acceptée
-/// (`DemandeContactModel.discussionOuverte`) ; sinon on affiche un bandeau
-/// d'attente et le champ de saisie est masqué. C'est la RLS qui fait foi —
-/// l'UI ne fait que la refléter.
+/// Le fil est **toujours ouvert** (`DemandeContactModel.discussionOuverte` vaut
+/// `true` : plus d'acceptation préalable) ; c'est la RLS qui fait foi.
 ///
 /// Se rafraîchit tout seul via le Realtime (table `Messages`).
 class ConversationView extends StatefulWidget {
@@ -139,7 +141,7 @@ class _ConversationViewState extends State<ConversationView>
       widget.onSent?.call();
     } catch (e) {
       // Ne pas avaler l'erreur : l'envoi a échoué, il faut le dire.
-      _snack('Impossible d\'envoyer le message : $e');
+      _snack('Impossible d\'envoyer le message. ${userMessage(e, contexte: 'envoi message')}');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -157,7 +159,6 @@ class _ConversationViewState extends State<ConversationView>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _header(d),
-        if (!d.discussionOuverte) _bandeauEnAttente(),
         Expanded(
           child: FutureBuilder<List<MessageModel>>(
             future: _future,
@@ -166,26 +167,42 @@ class _ConversationViewState extends State<ConversationView>
                 return const Center(child: CircularProgressIndicator());
               }
               if (snap.hasError) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Text('Erreur : ${snap.error}'),
-                  ),
+                return AppErrorState(
+                  error: snap.error!,
+                  title: 'Impossible de charger la discussion.',
+                  onRetry: _reload,
                 );
               }
               final msgs = snap.data ?? const <MessageModel>[];
-              if (msgs.isEmpty) return _vide(d);
+              if (msgs.isEmpty) return _vide();
+              final now = DateTime.now();
               return ListView.builder(
                 controller: _scrollCtrl,
                 padding: const EdgeInsets.all(AppSpacing.md),
                 itemCount: msgs.length,
-                itemBuilder: (_, i) =>
-                    _Bulle(message: msgs[i], isMine: msgs[i].isMine(_uid)),
+                itemBuilder: (_, i) {
+                  final bulle =
+                      _Bulle(message: msgs[i], isMine: msgs[i].isMine(_uid));
+                  // Séparateur de jour quand on change de date (ou au 1er).
+                  final nouveauJour = i == 0 ||
+                      !isSameMessageDay(
+                          msgs[i - 1].createdAt, msgs[i].createdAt);
+                  if (!nouveauJour) return bulle;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _SeparateurJour(
+                        label: messageDayLabel(msgs[i].createdAt, now: now),
+                      ),
+                      bulle,
+                    ],
+                  );
+                },
               );
             },
           ),
         ),
-        if (d.discussionOuverte) _composer(),
+        _composer(),
       ],
     );
   }
@@ -260,35 +277,7 @@ class _ConversationViewState extends State<ConversationView>
     );
   }
 
-  Widget _bandeauEnAttente() {
-    final jeSuisLeProprio = _uid == widget.demande.proprietaireId;
-    return Container(
-      margin: const EdgeInsets.all(AppSpacing.md),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainer,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border(left: BorderSide(color: AppColors.primary, width: 3)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.lock_clock, color: AppColors.onSurfaceVariant, size: 20),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              jeSuisLeProprio
-                  ? 'Acceptez la demande pour ouvrir la discussion avec ce locataire.'
-                  : 'En attente de l\'acceptation du propriétaire. '
-                        'Vous pourrez échanger des messages dès qu\'il aura accepté.',
-              style: AppTypography.bodyMd,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _vide(DemandeContactModel d) => Center(
+  Widget _vide() => Center(
     child: Padding(
       padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
@@ -301,9 +290,7 @@ class _ConversationViewState extends State<ConversationView>
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            d.discussionOuverte
-                ? 'Aucun message pour l\'instant — écrivez le premier.'
-                : 'La discussion n\'est pas encore ouverte.',
+            'Aucun message pour l\'instant — écrivez le premier.',
             textAlign: TextAlign.center,
             style: AppTypography.bodyMd.copyWith(
               color: AppColors.onSurfaceVariant,
@@ -341,27 +328,74 @@ class _ConversationViewState extends State<ConversationView>
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          FilledButton(
+          // Libellé « Envoyer » explicite (une icône seule n'est pas annoncée
+          // par les lecteurs d'écran) + alerte tactile ≥ 44 pt (compact).
+          AppButton.primary(
+            size: AppButtonSize.compact,
+            icon: Icons.send,
+            label: 'Envoyer',
+            isBusy: _sending,
             onPressed: _sending ? null : _send,
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: 14,
-              ),
-            ),
-            child: _sending
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.send),
           ),
         ],
       ),
     );
   }
 
+}
+
+/// Même jour calendaire (heure locale) ? Sert à placer les séparateurs de jour.
+@visibleForTesting
+bool isSameMessageDay(DateTime a, DateTime b) {
+  final la = a.toLocal();
+  final lb = b.toLocal();
+  return la.year == lb.year && la.month == lb.month && la.day == lb.day;
+}
+
+/// Libellé d'un séparateur de jour : « Aujourd'hui », « Hier », sinon
+/// `dd/MM/yyyy`. [now] est injectable pour les tests.
+@visibleForTesting
+String messageDayLabel(DateTime when, {required DateTime now}) {
+  final d = when.toLocal();
+  final n = now.toLocal();
+  final jour = DateTime(d.year, d.month, d.day);
+  final aujourdhui = DateTime(n.year, n.month, n.day);
+  // Calendaire (pas « 24 h ») : on compare des dates, DST-sûr via day/month.
+  final hier = DateTime(n.year, n.month, n.day - 1);
+  if (jour == aujourdhui) return "Aujourd'hui";
+  if (jour == hier) return 'Hier';
+  return DateFormat('dd/MM/yyyy').format(d);
+}
+
+/// Pastille centrée « Aujourd'hui / Hier / date » entre deux jours de messages.
+class _SeparateurJour extends StatelessWidget {
+  final String label;
+  const _SeparateurJour({required this.label});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Center(
+          child: Semantics(
+            header: true,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xs,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceContainer,
+                borderRadius: AppRadius.borderFull,
+              ),
+              child: Text(
+                label,
+                style: AppTypography.labelSm
+                    .copyWith(color: AppColors.onSurfaceVariant),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Une bulle de message. Les miennes à droite (couleur d'action), celles de
@@ -374,7 +408,8 @@ class _Bulle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final heure = DateFormat('dd/MM/yyyy HH:mm').format(message.createdAt.toLocal());
+    // La date vient du séparateur de jour ; la bulle ne garde que l'heure.
+    final heure = DateFormat('HH:mm').format(message.createdAt.toLocal());
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(

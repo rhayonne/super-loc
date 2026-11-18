@@ -404,7 +404,7 @@ class _SidebarHeader extends StatelessWidget {
                       builder: (_, _) => TextField(
                         controller: searchCtrl,
                         decoration: InputDecoration(
-                          hintText: 'Immeuble, chambre…',
+                          hintText: 'Immeuble, chambre, aide…',
                           prefixIcon: const Icon(Icons.search, size: 18),
                           suffixIcon: searchCtrl!.text.isNotEmpty
                               ? IconButton(

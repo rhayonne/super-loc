@@ -8,6 +8,8 @@ import 'package:habitafrance/data/models/chambre.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
 import 'package:habitafrance/data/permissions/permissions_service.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/presentation/widgets/app_empty_state.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 import 'package:habitafrance/presentation/widgets/permission_gate.dart';
 import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/theme/app_colors.dart';
@@ -71,7 +73,19 @@ class _MesImmeublesPageState extends State<MesImmeublesPage>
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
-          return Center(child: Text('Erreur : ${snapshot.error}'));
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const AppTopBar(title: 'Mes Propriétés'),
+              Expanded(
+                child: AppErrorState(
+                  error: snapshot.error!,
+                  title: 'Impossible de charger vos propriétés.',
+                  onRetry: onRealtimeChange,
+                ),
+              ),
+            ],
+          );
         }
         final bundle = snapshot.data!;
 
@@ -452,37 +466,17 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.home_work_outlined,
-              size: 64,
-              color: AppColors.outline,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text('Aucun immeuble enregistré', style: AppTypography.titleLg),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Ajoutez votre premier immeuble pour commencer.',
-              style: AppTypography.bodyMd.copyWith(
-                color: AppColors.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            PermissionGate(
-              permission: Perm.immeublesCreate,
-              child: AppButton.primary(
-                icon: Icons.add,
-                label: 'Ajouter un immeuble',
-                onPressed: onAjouter,
-              ),
-            ),
-          ],
+    return AppEmptyState(
+      icon: Icons.home_work_outlined,
+      title: 'Aucun immeuble enregistré',
+      message: 'Ajoutez votre premier immeuble pour commencer : vous '
+          'pourrez ensuite y créer vos chambres.',
+      action: PermissionGate(
+        permission: Perm.immeublesCreate,
+        child: AppButton.primary(
+          icon: Icons.add,
+          label: 'Ajouter un immeuble',
+          onPressed: onAjouter,
         ),
       ),
     );

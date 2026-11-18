@@ -9,7 +9,7 @@
 ///  - sinon, question **seulement** si une modification réelle a été faite
 ///    ([dirty]) depuis l'ouverture ou le dernier enregistrement, ou si la
 ///    création automatique d'un EDL encore sans locataire doit être confirmée
-///    ou annulée ([pendingEmptyCreation] : « Annuler la création »).
+///    ou abandonnée ([pendingEmptyCreation] : « Supprimer ce brouillon »).
 bool shouldConfirmClose({
   required bool finalise,
   required bool dirty,
@@ -53,3 +53,11 @@ const String kEdlDraftKeptLabel = 'Fermer — le brouillon reste dans la liste';
 
 /// Infobulle de « Enregistrer » grisé (fiche verrouillée).
 const String kEdlLockedTooltip = 'État des lieux verrouillé';
+
+/// Boîte « Modifications non sauvegardées » d'un EDL neuf **sans locataire** :
+/// le bouton qui supprime la fiche dit EXACTEMENT ça. « Annuler la création »
+/// se lisait comme « Annuler » (= rester sur la fiche) — ambigu.
+const String kEdlEmptyDraftDiscardLabel = 'Supprimer ce brouillon';
+const String kEdlEmptyDraftMessage =
+    "Aucun locataire n'a été sélectionné. Si vous quittez sans sauvegarder, "
+    'ce brouillon d\'état des lieux sera supprimé.';

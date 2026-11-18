@@ -91,4 +91,16 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  testWidgets('M8 : le titre est un en-tête sémantique (header)', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: AppTopBar(title: 'Mes Chambres')),
+    ));
+    final sem = tester.widget<Semantics>(find.byWidgetPredicate((w) =>
+        w is Semantics &&
+        w.properties.header == true &&
+        w.child is Text &&
+        (w.child as Text).data == 'Mes Chambres'));
+    expect(sem.properties.header, isTrue);
+  });
 }

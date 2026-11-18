@@ -159,8 +159,12 @@ class RecetteCard extends StatelessWidget {
               Text(r.echeanceLabel, style: AppTypography.dataMd),
               const SizedBox(width: AppSpacing.sm),
               RecetteNatureBadge(nature: r.nature),
-              const Spacer(),
-              actions,
+              // Les actions se replient sur plusieurs lignes si la carte est
+              // étroite (360 px : bouton principal + document + menu ⋮).
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Align(alignment: Alignment.centerRight, child: actions),
+              ),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),

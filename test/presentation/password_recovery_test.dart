@@ -585,7 +585,7 @@ void main() {
 
     testWidgets('7 caractères refusés (8 exigés), en français', (tester) async {
       await pumpPage(tester);
-      final pwd = find.widgetWithText(TextField, '••••••••').first;
+      final pwd = find.widgetWithText(TextField, 'Mot de passe').first;
       await tester.enterText(pwd, '1234567');
       await tester.tap(find.text('Finaliser mon inscription'));
       await tester.pump();

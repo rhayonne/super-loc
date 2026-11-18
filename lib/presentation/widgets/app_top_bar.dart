@@ -92,11 +92,15 @@ class AppTopBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          title,
-          style: AppTypography.titleLg,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        // `header` : les lecteurs d'écran peuvent sauter de titre en titre.
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: AppTypography.titleLg,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         if (subtitle != null && subtitle!.isNotEmpty)
           Text(

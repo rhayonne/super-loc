@@ -2,11 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:habitafrance/data/datasources/storage_service.dart';
+import 'package:habitafrance/presentation/widgets/confirm_dialog.dart';
 import 'package:habitafrance/presentation/widgets/private_image.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Campo de seleção e upload de fotos com miniaturas e seleção de foto principal.
 /// - Desktop/Web: abre o explorador de arquivos (múltipla seleção).
@@ -125,13 +127,26 @@ class _PhotoPickerFieldState extends State<PhotoPickerField> {
         widget.onChanged(List.from(_urls));
       }
     } catch (e) {
-      if (mounted) setState(() => _errorMsg = 'Erreur de téléversement : $e');
+      if (mounted) {
+        setState(() => _errorMsg =
+            'Téléversement impossible. ${userMessage(e, contexte: 'upload photo')}');
+      }
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
   }
 
   Future<void> _remove(int index) async {
+    // Le fichier est effacé du stockage tout de suite : on demande d'abord.
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Retirer cette photo ?',
+      message: 'La photo sera retirée et supprimée définitivement. '
+          'Cette action est irréversible.',
+      confirmLabel: 'Retirer',
+      destructive: true,
+    );
+    if (!ok || !mounted || index >= _urls.length) return;
     final url = _urls[index];
     setState(() {
       _urls.removeAt(index);
@@ -237,41 +252,43 @@ class _Thumbnail extends StatelessWidget {
             child: PrivateImage(ref: url, fit: BoxFit.cover),
           ),
         ),
-        // Botão remover (canto superior direito)
+        // Botão remover (canto superior direito) — zone tactile 44 px autour
+        // d'un disque visuel de 24 px.
         Positioned(
-          top: 4,
-          right: 4,
-          child: GestureDetector(
+          top: 0,
+          right: 0,
+          child: _PhotoAction(
+            tooltip: 'Retirer cette photo',
             onTap: onRemove,
             child: Container(
-              width: 22,
-              height: 22,
+              width: 24,
+              height: 24,
               decoration: BoxDecoration(
                 color: AppColors.error,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.close, size: 14, color: Colors.white),
+              // Jamais `Colors.white` sur un accent : `onError` suit le thème.
+              child: Icon(Icons.close, size: 16, color: AppColors.onError),
             ),
           ),
         ),
-        // Botão foto principal (canto inferior esquerdo)
+        // Botão foto principal (canto inferior esquerdo) — focalisable.
         Positioned(
-          bottom: 4,
-          left: 4,
-          child: Tooltip(
-            message: isMain
-                ? 'Photo principale'
+          bottom: 0,
+          left: 0,
+          child: _PhotoAction(
+            tooltip: isMain
+                ? 'Photo principale (toucher pour retirer)'
                 : 'Définir comme photo principale',
-            child: GestureDetector(
-              onTap: onToggleMain,
-              child: Icon(
-                isMain ? Icons.star_rounded : Icons.star_border_rounded,
-                size: 22,
-                color: isMain ? AppColors.secondary : Colors.white,
-                shadows: const [
-                  Shadow(color: Colors.black54, blurRadius: 6),
-                ],
-              ),
+            onTap: onToggleMain,
+            child: Icon(
+              isMain ? Icons.star_rounded : Icons.star_border_rounded,
+              size: 24,
+              // Posée sur une PHOTO : blanc + ombre (exception documentée).
+              color: isMain ? AppColors.secondary : Colors.white,
+              shadows: const [
+                Shadow(color: Colors.black54, blurRadius: 6),
+              ],
             ),
           ),
         ),
@@ -296,6 +313,41 @@ class _Thumbnail extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Action ronde posée sur une vignette : **zone tactile 44 px**, infobulle,
+/// libellé pour les lecteurs d'écran et focus clavier ([InkResponse]).
+class _PhotoAction extends StatelessWidget {
+  final String tooltip;
+  final VoidCallback onTap;
+  final Widget child;
+  const _PhotoAction({
+    required this.tooltip,
+    required this.onTap,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: tooltip,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: tooltip,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 22,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(child: child),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -11,8 +11,10 @@ import 'package:habitafrance/presentation/chambres/chambre_card.dart';
 import 'package:habitafrance/presentation/home/listings_map_view.dart';
 import 'package:habitafrance/presentation/home/listings_model.dart';
 import 'package:habitafrance/presentation/immeubles/immeuble_card.dart';
+import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/presentation/widgets/app_empty_state.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
-import 'package:habitafrance/theme/app_typography.dart';
 
 /// Section de résultats de l'accueil — **grille de cartes ou carte
 /// géographique**, selon [showMap]. Les deux vues partent des mêmes données
@@ -45,6 +47,14 @@ class HomeListingsGrid extends StatefulWidget {
   final void Function(int immeubleId)? onTapImmeuble;
   final ValueChanged<List<ChambreModel>>? onChambresLoaded;
 
+  /// Remet les filtres à zéro (action de l'état « aucun résultat »). Null =
+  /// l'action n'est pas proposée.
+  final VoidCallback? onResetFilters;
+
+  /// Remplace le chargement réseau (tests).
+  @visibleForTesting
+  final Future<ListingsData> Function()? loader;
+
   const HomeListingsGrid({
     super.key,
     required this.filter,
@@ -57,6 +67,8 @@ class HomeListingsGrid extends StatefulWidget {
     this.onTapChambre,
     this.onTapImmeuble,
     this.onChambresLoaded,
+    this.onResetFilters,
+    this.loader,
   });
 
   @override
@@ -72,7 +84,16 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
     _future = _load();
   }
 
+  /// Relance le chargement (bouton « Réessayer » de l'état d'erreur).
+  void _retry() {
+    final f = _load();
+    setState(() {
+      _future = f;
+    });
+  }
+
   Future<ListingsData> _load() async {
+    if (widget.loader != null) return widget.loader!();
     final results = await Future.wait([
       ChambresDatasource.listAll(),
       ImmeublesDatasource.listAll(),
@@ -123,15 +144,10 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
           );
         }
         if (snapshot.hasError) {
-          return SizedBox(
-            height: 240,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Text('Erreur : ${snapshot.error}',
-                    style: AppTypography.bodyMd),
-              ),
-            ),
+          return AppErrorState(
+            error: snapshot.error!,
+            title: 'Impossible de charger les annonces.',
+            onRetry: _retry,
           );
         }
 
@@ -173,16 +189,25 @@ class _HomeListingsGridState extends State<HomeListingsGrid> {
         }
 
         if (items.isEmpty) {
-          return SizedBox(
-            height: 240,
-            child: Center(
-              child: Text(
-                widget.searchQuery.isNotEmpty || !widget.filter.isEmpty
-                    ? 'Aucune annonce ne correspond aux filtres.'
-                    : 'Aucune annonce disponible.',
-                style: AppTypography.bodyLg,
-              ),
-            ),
+          final filtree = widget.searchQuery.isNotEmpty || !widget.filter.isEmpty;
+          return AppEmptyState(
+            icon: filtree ? Icons.search_off : Icons.home_work_outlined,
+            title: filtree
+                ? 'Aucune annonce ne correspond'
+                : 'Aucune annonce pour le moment',
+            message: filtree
+                ? 'Essayez d\'élargir la zone, le budget ou les critères.'
+                : 'Revenez bientôt : de nouvelles annonces sont ajoutées '
+                    'régulièrement.',
+            // Seulement s'il y a des filtres à retirer : un bouton qui ne
+            // change rien serait pire que pas de bouton.
+            action: (!widget.filter.isEmpty && widget.onResetFilters != null)
+                ? AppButton.primary(
+                    icon: Icons.filter_alt_off_outlined,
+                    label: 'Réinitialiser les filtres',
+                    onPressed: widget.onResetFilters,
+                  )
+                : null,
           );
         }
 

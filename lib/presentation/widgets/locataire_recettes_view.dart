@@ -1,19 +1,17 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/utils/search_match.dart';
 import 'package:habitafrance/data/models/recette.dart';
 import 'package:habitafrance/presentation/finances/quittance_model.dart';
 import 'package:habitafrance/presentation/finances/quittance_pdf_builder.dart';
 import 'package:habitafrance/presentation/widgets/document_pdf_button.dart';
+import 'package:habitafrance/presentation/widgets/finance_summary_chip.dart';
 import 'package:habitafrance/presentation/widgets/recette_nature_badge.dart';
 import 'package:habitafrance/presentation/widgets/recette_row_widgets.dart';
 import 'package:habitafrance/presentation/widgets/recette_selection.dart';
 import 'package:habitafrance/theme/app_breakpoints.dart';
 import 'package:habitafrance/theme/app_colors.dart';
-import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
-import 'package:intl/intl.dart';
 
 /// Corps de « Mes Finances » (locataire) : recherche, 4 cartes de synthèse
 /// (par **solde** — un acompte compte comme payé pour sa part), puis tableau
@@ -66,13 +64,19 @@ class _LocataireRecettesViewState extends State<LocataireRecettesView> {
           .toList();
     }
     if (_query.isNotEmpty) {
-      result = result.where((r) {
-        return r.moisLabel.toLowerCase().contains(_query) ||
-            r.libelle.toLowerCase().contains(_query) ||
-            r.nature.label.toLowerCase().contains(_query) ||
-            r.lieuLabel.toLowerCase().contains(_query) ||
-            (r.notes ?? '').toLowerCase().contains(_query);
-      }).toList();
+      // Mêmes règles que la recherche du propriétaire : tous les mots, ordre
+      // libre, sans accent ni casse.
+      result = result
+          .where(
+            (r) => matchesSearchTokens(_query, [
+              r.moisLabel,
+              r.libelle,
+              r.nature.label,
+              r.lieuLabel,
+              r.notes,
+            ]),
+          )
+          .toList();
     }
     // Ordre croissant d'échéance (dépôt avant loyer le même jour).
     return sortRecettes(result);
@@ -94,71 +98,73 @@ class _LocataireRecettesViewState extends State<LocataireRecettesView> {
     );
   }
 
-  Widget _buildCards(List<RecetteModel> rows) => ListView.separated(
-    itemCount: rows.length,
-    separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-    itemBuilder: (_, i) => RecetteCard(
-      recette: rows[i],
-      pointDeVue: RecettePointDeVue.locataire,
-      actions: _documentAction(rows[i], empty: const SizedBox.shrink()),
-    ),
+  // La page entière défile (une seule barre de défilement) : la liste prend sa
+  // hauteur naturelle au lieu de défiler dans une boîte de hauteur fixe.
+  Widget _buildCards(List<RecetteModel> rows) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (var i = 0; i < rows.length; i++) ...[
+        if (i > 0) const SizedBox(height: AppSpacing.sm),
+        RecetteCard(
+          recette: rows[i],
+          pointDeVue: RecettePointDeVue.locataire,
+          actions: _documentAction(rows[i], empty: const SizedBox.shrink()),
+        ),
+      ],
+    ],
   );
 
   Widget _buildTable(List<RecetteModel> rows, double maxWidth) {
     return SingleChildScrollView(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: maxWidth),
-          child: DataTable(
-            columnSpacing: AppSpacing.lg,
-            headingRowColor: WidgetStateProperty.all(
-              AppColors.surfaceContainerLow,
-            ),
-            columns: const [
-              DataColumn(label: Text('Échéance')),
-              DataColumn(label: Text('Nature')),
-              DataColumn(label: Text('Libellé')),
-              DataColumn(label: Text('Bien')),
-              DataColumn(label: Text('Montant (€)'), numeric: true),
-              DataColumn(label: Text('Statut')),
-              DataColumn(label: Text('Payé le')),
-              DataColumn(label: Text('Document')),
-            ],
-            rows: [
-              for (final r in rows)
-                DataRow(
-                  cells: [
-                    DataCell(
-                      Text(r.echeanceLabel, style: AppTypography.dataMd),
-                    ),
-                    DataCell(RecetteNatureBadge(nature: r.nature)),
-                    DataCell(Text(r.libelle, style: AppTypography.bodyMd)),
-                    DataCell(
-                      Text(
-                        r.lieuLabel,
-                        style: AppTypography.bodyMd,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    DataCell(
-                      RecetteMontantCell(
-                        recette: r,
-                        align: CrossAxisAlignment.end,
-                      ),
-                    ),
-                    DataCell(
-                      RecetteStatutBadge(
-                        recette: r,
-                        pointDeVue: RecettePointDeVue.locataire,
-                      ),
-                    ),
-                    DataCell(RecetteReceptionText(recette: r)),
-                    DataCell(_documentAction(r)),
-                  ],
-                ),
-            ],
+      scrollDirection: Axis.horizontal,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: maxWidth),
+        child: DataTable(
+          columnSpacing: AppSpacing.lg,
+          headingRowColor: WidgetStateProperty.all(
+            AppColors.surfaceContainerLow,
           ),
+          columns: const [
+            DataColumn(label: Text('Échéance')),
+            DataColumn(label: Text('Nature')),
+            DataColumn(label: Text('Libellé')),
+            DataColumn(label: Text('Bien')),
+            DataColumn(label: Text('Montant (€)'), numeric: true),
+            DataColumn(label: Text('Statut')),
+            DataColumn(label: Text('Payé le')),
+            DataColumn(label: Text('Document')),
+          ],
+          rows: [
+            for (final r in rows)
+              DataRow(
+                cells: [
+                  DataCell(Text(r.echeanceLabel, style: AppTypography.dataMd)),
+                  DataCell(RecetteNatureBadge(nature: r.nature)),
+                  DataCell(Text(r.libelle, style: AppTypography.bodyMd)),
+                  DataCell(
+                    Text(
+                      r.lieuLabel,
+                      style: AppTypography.bodyMd,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  DataCell(
+                    RecetteMontantCell(
+                      recette: r,
+                      align: CrossAxisAlignment.end,
+                    ),
+                  ),
+                  DataCell(
+                    RecetteStatutBadge(
+                      recette: r,
+                      pointDeVue: RecettePointDeVue.locataire,
+                    ),
+                  ),
+                  DataCell(RecetteReceptionText(recette: r)),
+                  DataCell(_documentAction(r)),
+                ],
+              ),
+          ],
         ),
       ),
     );
@@ -247,7 +253,7 @@ class _LocataireRecettesViewState extends State<LocataireRecettesView> {
                           spacing: AppSpacing.sm,
                           runSpacing: AppSpacing.xs,
                           children: [
-                            _LocFinanceChip(
+                            FinanceSummaryChip(
                               label: 'À payer',
                               amount: totals.aPayer,
                               color: AppColors.primary,
@@ -258,7 +264,7 @@ class _LocataireRecettesViewState extends State<LocataireRecettesView> {
                                     : 'a_payer',
                               ),
                             ),
-                            _LocFinanceChip(
+                            FinanceSummaryChip(
                               label: 'À recevoir',
                               amount: totals.aRecevoir,
                               color: AppColors.secondary,
@@ -269,7 +275,7 @@ class _LocataireRecettesViewState extends State<LocataireRecettesView> {
                                     : 'a_recevoir',
                               ),
                             ),
-                            _LocFinanceChip(
+                            FinanceSummaryChip(
                               label: 'Payé',
                               amount: totals.paye,
                               color: AppColors.tertiary,
@@ -280,7 +286,7 @@ class _LocataireRecettesViewState extends State<LocataireRecettesView> {
                                     : 'recu',
                               ),
                             ),
-                            _LocFinanceChip(
+                            FinanceSummaryChip(
                               label: 'En retard',
                               amount: totals.enRetard,
                               color: AppColors.error,
@@ -295,101 +301,33 @@ class _LocataireRecettesViewState extends State<LocataireRecettesView> {
                         ),
                         const SizedBox(height: AppSpacing.md),
 
-                        // ── Tableau ───────────────────────────────────────────
-                        SizedBox(
-                          height: math.max(360.0, vp.maxHeight * 0.7),
-                          child: filtered.isEmpty
-                              ? Center(
-                                  child: Text(
-                                    'Aucune échéance pour ce filtre.',
-                                    style: AppTypography.bodyMd.copyWith(
-                                      color: AppColors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                )
-                              : LayoutBuilder(
-                                  builder: (ctx, constraints) =>
-                                      constraints.maxWidth < _cardsBreakpoint
-                                      ? _buildCards(filtered)
-                                      : _buildTable(
-                                          filtered,
-                                          constraints.maxWidth,
-                                        ),
+                        // ── Tableau / cartes (hauteur naturelle : la page
+                        // défile en entier, pas de boîte qui défile dedans) ──
+                        if (filtered.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(AppSpacing.xl),
+                            child: Center(
+                              child: Text(
+                                'Aucune échéance pour ce filtre.',
+                                style: AppTypography.bodyMd.copyWith(
+                                  color: AppColors.onSurfaceVariant,
                                 ),
-                        ),
+                              ),
+                            ),
+                          )
+                        else
+                          LayoutBuilder(
+                            builder: (ctx, constraints) =>
+                                constraints.maxWidth < _cardsBreakpoint
+                                ? _buildCards(filtered)
+                                : _buildTable(filtered, constraints.maxWidth),
+                          ),
                       ],
                     ),
                   ),
                 ),
         ),
       ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _LocFinanceChip extends StatelessWidget {
-  final String label;
-  final double amount;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _LocFinanceChip({
-    required this.label,
-    required this.amount,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  static final _fmt = NumberFormat.currency(
-    locale: 'fr_FR',
-    symbol: '€',
-    decimalDigits: 2,
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          color: selected
-              ? color.withValues(alpha: 0.12)
-              : AppColors.surfaceContainerLowest,
-          border: Border.all(
-            color: selected ? color : AppColors.outlineVariant,
-            width: selected ? 2 : 1,
-          ),
-          borderRadius: AppRadius.borderMd,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: AppTypography.labelSm.copyWith(
-                color: AppColors.onSurfaceVariant,
-              ),
-            ),
-            Text(
-              _fmt.format(amount),
-              style: AppTypography.titleLs.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

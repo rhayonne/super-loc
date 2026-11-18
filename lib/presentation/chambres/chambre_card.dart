@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/presentation/widgets/public_photo.dart';
 import 'package:habitafrance/presentation/chambres/chambre_conditions.dart';
+import 'package:habitafrance/presentation/home/listings_model.dart' show ChambreListing;
 import 'package:habitafrance/data/models/chambre.dart';
 import 'package:habitafrance/data/models/chambre_charge.dart';
 import 'package:habitafrance/data/models/chambre_disponibilite.dart';
@@ -61,9 +62,9 @@ class _ChambreCardState extends State<ChambreCard> {
     final charges = widget.charges;
     final disponibilite = widget.disponibilite;
 
-    final cover = chambre.roomPhotos.isNotEmpty
-        ? chambre.roomPhotos.first
-        : null;
+    // Photo principale d'abord — même ordre que la fiche détail et la carte
+    // (`ChambreListing.photos`), pas simplement la 1re de la liste.
+    final cover = ChambreListing(chambre).photos.firstOrNull;
 
     // Conditions connues (Meublée / Dépôt / Bail) : en tête des puces, avant
     // les équipements — c'est ce que le visiteur compare d'abord.
@@ -101,6 +102,10 @@ class _ChambreCardState extends State<ChambreCard> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
+            // Un seul arrêt de focus par annonce : le bouton « Voir détails »
+            // (libellé explicite, activable au clavier) porte le focus ; la
+            // surface de la carte reste cliquable à la souris/au doigt.
+            canRequestFocus: false,
             child: LayoutBuilder(
               builder: (context, cell) {
                 final photo = Stack(

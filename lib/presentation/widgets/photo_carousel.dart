@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,8 +13,12 @@ import 'package:habitafrance/theme/app_spacing.dart';
 ///   changement de photo) ;
 /// - **flèches** ‹ › et compteur ;
 /// - **clic = plein écran** zoomable (`InteractiveViewer`) avec flèches pour
-///   changer de photo. Le défilement automatique **s'arrête** pendant le zoom
-///   plein écran et reprend à la fermeture.
+///   changer de photo (aussi au clavier : ← → et Échap). Le défilement
+///   automatique **s'arrête** pendant le zoom plein écran et reprend à la
+///   fermeture ;
+/// - **accessibilité** : un bouton **Pause/Lecture** permet d'arrêter le
+///   défilement (WCAG 2.2.2), et il n'y a **aucun défilement automatique** si le
+///   système demande de réduire les animations (`MediaQuery.disableAnimations`).
 class PhotoCarousel extends StatefulWidget {
   final List<String> photos;
   final double height;
@@ -44,20 +49,61 @@ class _PhotoCarouselState extends State<PhotoCarousel>
   late final AnimationController _progress;
   bool _paused = false;
 
+  /// L'utilisateur a mis le défilement en pause avec le bouton dédié.
+  bool _userPaused = false;
+
+  /// Le système demande de réduire les animations → pas d'auto-avance.
+  bool _reduceMotion = false;
+
   static const _interval = Duration(seconds: 5);
 
   bool get _multi => widget.photos.length > 1;
+
+  /// Le défilement automatique est-il permis en ce moment ?
+  bool get _autoplay => _multi && !_userPaused && !_reduceMotion;
 
   @override
   void initState() {
     super.initState();
     _progress = AnimationController(vsync: this, duration: _interval)
       ..addStatusListener((status) {
-        if (status == AnimationStatus.completed && mounted && !_paused) {
+        if (status == AnimationStatus.completed &&
+            mounted &&
+            !_paused &&
+            _autoplay) {
           _ctrl.nextPage(duration: const Duration(milliseconds: 450));
         }
       });
-    if (_multi) _progress.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final premiere = !_started;
+    if (premiere || reduce != _reduceMotion) {
+      _reduceMotion = reduce;
+      _started = true;
+      _restartAutoplay();
+    }
+  }
+
+  bool _started = false;
+
+  /// (Re)lance la minuterie si le défilement est permis, sinon l'arrête et
+  /// remet la barre à zéro.
+  void _restartAutoplay() {
+    if (_autoplay && !_paused) {
+      _progress.forward(from: 0);
+    } else {
+      _progress.stop();
+      _progress.value = 0;
+    }
+  }
+
+  void _toggleUserPause() {
+    setState(() => _userPaused = !_userPaused);
+    _restartAutoplay();
   }
 
   @override
@@ -68,7 +114,7 @@ class _PhotoCarouselState extends State<PhotoCarousel>
 
   void _onPage(int i) {
     setState(() => _index = i);
-    if (_multi && !_paused) _progress.forward(from: 0);
+    if (_autoplay && !_paused) _progress.forward(from: 0);
   }
 
   Future<void> _openFullscreen(int initialIndex) async {
@@ -86,7 +132,7 @@ class _PhotoCarouselState extends State<PhotoCarousel>
     );
     if (!mounted) return;
     _paused = false;
-    if (_multi) _progress.forward(from: 0);
+    _restartAutoplay();
   }
 
   @override
@@ -108,7 +154,13 @@ class _PhotoCarouselState extends State<PhotoCarousel>
           CarouselSlider(
             carouselController: _ctrl,
             items: widget.photos.asMap().entries.map((entry) {
-              return GestureDetector(
+              return Semantics(
+                button: true,
+                label: 'Agrandir la photo ${entry.key + 1} sur '
+                    '${widget.photos.length}',
+                onTap: () => _openFullscreen(entry.key),
+                excludeSemantics: true,
+                child: GestureDetector(
                 onTap: () => _openFullscreen(entry.key),
                 // Miniature calée sur la largeur du carrousel ; le plein écran
                 // (_FullscreenGallery) garde l'original, zoom oblige.
@@ -133,7 +185,7 @@ class _PhotoCarouselState extends State<PhotoCarousel>
                     ),
                   ),
                 ),
-              );
+              ));
             }).toList(),
             options: CarouselOptions(
               height: widget.height,
@@ -160,6 +212,7 @@ class _PhotoCarouselState extends State<PhotoCarousel>
               child: Center(
                 child: _ArrowButton(
                   icon: Icons.chevron_left,
+                  tooltip: 'Photo précédente',
                   onTap: () => _ctrl.previousPage(),
                 ),
               ),
@@ -171,14 +224,32 @@ class _PhotoCarouselState extends State<PhotoCarousel>
               child: Center(
                 child: _ArrowButton(
                   icon: Icons.chevron_right,
+                  tooltip: 'Photo suivante',
                   onTap: () => _ctrl.nextPage(),
                 ),
               ),
             ),
           ],
 
-          // Barre de progression (timelapse) — fine, blanche, en bas.
-          if (_multi)
+          // Pause / lecture du défilement (absent si le système réduit déjà
+          // les animations : il n'y a alors rien à arrêter).
+          if (_multi && !_reduceMotion)
+            Positioned(
+              top: AppSpacing.xs,
+              left: AppSpacing.xs,
+              child: _ArrowButton(
+                key: const ValueKey('carousel-pause'),
+                icon: _userPaused ? Icons.play_arrow : Icons.pause,
+                tooltip: _userPaused
+                    ? 'Reprendre le défilement des photos'
+                    : 'Mettre en pause le défilement des photos',
+                onTap: _toggleUserPause,
+              ),
+            ),
+
+          // Barre de progression (timelapse) — fine, blanche, en bas. Sans
+          // défilement automatique elle n'a rien à indiquer.
+          if (_autoplay)
             Positioned(
               left: 0,
               right: 0,
@@ -219,23 +290,33 @@ class _Badge extends StatelessWidget {
   }
 }
 
+/// Bouton rond posé SUR une photo (flèches, fermer, pause) : vrai bouton
+/// focalisable au clavier, **44 px**, avec infobulle + libellé pour les lecteurs
+/// d'écran. Fond sombre + icône blanche : exception assumée, le fond est une
+/// photo (pas une surface du thème).
 class _ArrowButton extends StatelessWidget {
   final IconData icon;
+  final String tooltip;
   final VoidCallback onTap;
-  const _ArrowButton({required this.icon, required this.onTap});
+  const _ArrowButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: const BoxDecoration(
-          color: Colors.black45,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: Colors.white, size: 24),
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      icon: Icon(icon, size: 24),
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.black45,
+        foregroundColor: Colors.white,
+        fixedSize: const Size(44, 44),
+        minimumSize: const Size(44, 44),
+        padding: EdgeInsets.zero,
       ),
     );
   }
@@ -284,6 +365,24 @@ class _FullscreenGalleryState extends State<_FullscreenGallery> {
 
   @override
   Widget build(BuildContext context) {
+    // Clavier : ← / → changent de photo, Échap ferme (un utilisateur sans
+    // souris n'avait aucun moyen de sortir ou de naviguer ici).
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
+          if (_multi) _go(-1);
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () {
+          if (_multi) _go(1);
+        },
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.of(context).maybePop(),
+      },
+      child: Focus(autofocus: true, child: _buildGallery(context)),
+    );
+  }
+
+  Widget _buildGallery(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
@@ -310,6 +409,7 @@ class _FullscreenGalleryState extends State<_FullscreenGallery> {
             right: AppSpacing.md,
             child: _ArrowButton(
               icon: Icons.close,
+              tooltip: 'Fermer la photo en plein écran',
               onTap: () => Navigator.of(context).pop(),
             ),
           ),
@@ -323,6 +423,7 @@ class _FullscreenGalleryState extends State<_FullscreenGallery> {
               child: Center(
                 child: _ArrowButton(
                   icon: Icons.chevron_left,
+                  tooltip: 'Photo précédente',
                   onTap: () => _go(-1),
                 ),
               ),
@@ -334,6 +435,7 @@ class _FullscreenGalleryState extends State<_FullscreenGallery> {
               child: Center(
                 child: _ArrowButton(
                   icon: Icons.chevron_right,
+                  tooltip: 'Photo suivante',
                   onTap: () => _go(1),
                 ),
               ),

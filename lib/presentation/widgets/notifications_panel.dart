@@ -152,15 +152,14 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
             for (final n in read)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                // Atténuée : déjà traitée, elle ne doit pas rivaliser avec
-                // les non lues. Reste cliquable.
-                child: Opacity(
+                // Déjà traitée : se distingue par une teinte secondaire
+                // (`onSurfaceVariant`, contraste AA garanti par les paliers du
+                // thème) et non par une `Opacity` qui faisait passer le texte
+                // sous 4,5:1. Reste cliquable.
+                child: NotificationCard(
                   key: ValueKey('notif-read-${n.id}'),
-                  opacity: 0.72,
-                  child: NotificationCard(
-                    notification: n,
-                    onTap: () => widget.onTap(n),
-                  ),
+                  notification: n,
+                  onTap: () => widget.onTap(n),
                 ),
               ),
             if (tronque)

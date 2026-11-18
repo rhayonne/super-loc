@@ -3,8 +3,10 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
+import 'package:habitafrance/data/contact_intent.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/models/users_client.dart';
+import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/presentation/widgets/forgot_password_form.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
@@ -24,6 +26,12 @@ import 'package:habitafrance/utils/email_field.dart';
 ///   `/profile` — le pop-up se ferme et la page appelante reste telle quelle
 ///   (fiche d'annonce), pour qu'elle enchaîne sur l'action interrompue.
 ///
+/// - [contactIntent] : annonce que le visiteur voulait contacter. Si — au lieu
+///   de se connecter — il choisit « S'inscrire », l'intention est mémorisée
+///   (voir [ContactIntentStore]) pour le ramener à l'annonce après
+///   l'inscription. Par défaut (null) : l'annonce affichée par l'accueil
+///   (`ContactIntentStore.viewing`), s'il y en a une.
+///
 /// Retourne `true` uniquement si [stayOnPage] est actif ET que la connexion a
 /// réussi ; fermer le pop-up (clic dehors) ou suivre le chemin d'inscription
 /// retourne `false`.
@@ -32,6 +40,7 @@ Future<bool> showConnexionDialog(
   String? message,
   bool stayOnPage = false,
   bool startWithForgotPassword = false,
+  ContactIntent? contactIntent,
 }) async {
   final result = await showGeneralDialog<bool>(
     context: context,
@@ -50,6 +59,7 @@ Future<bool> showConnexionDialog(
             message: message,
             stayOnPage: stayOnPage,
             startWithForgotPassword: startWithForgotPassword,
+            contactIntent: contactIntent,
           ),
         ),
       );
@@ -58,14 +68,54 @@ Future<bool> showConnexionDialog(
   return result ?? false;
 }
 
+/// Reprend l'intention « contacter ce propriétaire » mémorisée avant une
+/// inscription, **une fois le visiteur connecté** (consommation unique).
+///
+/// - Rien de valide (absente / expirée) → ne fait rien.
+/// - Pas un locataire (un propriétaire ne contacte pas) → l'intention est
+///   jetée en silence : elle ne concernait pas ce compte.
+/// - Chambre connue → ouvre sa fiche (`/chambre`) et dit pourquoi, pour que
+///   « Entrer en contact » soit à un clic. Immeuble → un message seulement.
+///
+/// [loadProfile] est injectable pour les tests.
+Future<void> resumeContactIntent(
+  NavigatorState nav, {
+  Future<UsersClient?> Function()? loadProfile,
+}) async {
+  final intent = await ContactIntentStore.take();
+  if (intent == null) return;
+  UsersClient? profile;
+  try {
+    profile = await (loadProfile ?? AuthService.loadCurrentProfile)();
+  } catch (_) {
+    return; // profil illisible : on n'impose pas de navigation incertaine
+  }
+  if (profile?.resolvedType != UserType.locataire) return;
+  if (!nav.mounted) return;
+  final cible = intent.label ??
+      (intent.chambreId != null ? 'cette chambre' : 'cet immeuble');
+  if (intent.chambreId != null) {
+    nav.pushNamed('/chambre',
+        arguments: ChambreRouteArgs(intent.chambreId!, resumeContact: true));
+  }
+  ScaffoldMessenger.maybeOf(nav.context)?.showSnackBar(SnackBar(
+    content: Text(intent.chambreId != null
+        ? 'Vous vouliez contacter « $cible » — nous reprenons votre demande.'
+        : 'Vous vouliez contacter « $cible » — retrouvez l\'annonce dans '
+            '« Rechercher » pour reprendre.'),
+  ));
+}
+
 class _ConnexionDialogContent extends StatelessWidget {
   final String? message;
   final bool stayOnPage;
   final bool startWithForgotPassword;
+  final ContactIntent? contactIntent;
   const _ConnexionDialogContent({
     this.message,
     this.stayOnPage = false,
     this.startWithForgotPassword = false,
+    this.contactIntent,
   });
 
   @override
@@ -83,13 +133,27 @@ class _ConnexionDialogContent extends StatelessWidget {
               startWithForgotPassword: startWithForgotPassword,
               onSuccess: () {
                 if (stayOnPage) {
+                  // La page appelante enchaîne elle-même sur l'action
+                  // interrompue : une intention mémorisée avant doublonnerait.
+                  ContactIntentStore.clear();
                   rootNav.pop(true); // fermer le pop-up, rester sur la page
                   return;
                 }
                 rootNav.pop(); // fermer le pop-up
                 rootNav.pushReplacementNamed('/profile');
+                // Revient à l'annonce visée avant l'inscription, le cas échéant.
+                resumeContactIntent(rootNav);
               },
-              onNavigate: (route) {
+              onNavigate: (route) async {
+                // Visiteur venu pour contacter une annonce et qui choisit de
+                // créer un compte : on garde l'intention (B1). Seulement pour
+                // le compte locataire — c'est lui qui contacte.
+                final intent = contactIntent ?? ContactIntentStore.viewing;
+                if (stayOnPage &&
+                    intent != null &&
+                    route == '/inscription-locataire') {
+                  await ContactIntentStore.save(intent);
+                }
                 rootNav.pop();
                 rootNav.pushNamed(route);
               },
@@ -146,6 +210,7 @@ class _LoginCardState extends State<LoginCard> {
   final _formKey = GlobalKey<FormBuilderState>();
 
   bool _isLoading = false;
+  bool _obscurePassword = true; // M12 : bouton afficher/masquer
   bool _isSignUp = false;
   late bool _isForgot = widget.startWithForgotPassword;
   String _lastEmail = ''; // e-mail saisi, conservé entre les vues de la carte
@@ -228,13 +293,14 @@ class _LoginCardState extends State<LoginCard> {
           Navigator.of(context).pushReplacementNamed('/profile');
         }
       } else {
-        // Échec : message dans le bandeau de la carte ET en SnackBar.
+        // Échec : message UNIQUEMENT dans le bandeau de la carte (zone
+        // `liveRegion` : annoncé par les lecteurs d'écran). Un snackbar en plus
+        // doublait l'information et recouvrait le formulaire.
         final message = result.errorMessage ?? 'Échec de la connexion.';
         setState(() {
           _error = message;
           _isLoading = false;
         });
-        _showErrorSnackBar(message);
       }
     } catch (e) {
       debugPrint('[login] exception inattendue dans _submit: $e');
@@ -244,32 +310,7 @@ class _LoginCardState extends State<LoginCard> {
         _error = message;
         _isLoading = false;
       });
-      _showErrorSnackBar(message);
     }
-  }
-
-  void _showErrorSnackBar(String message) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.error,
-          content: Row(
-            children: [
-              Icon(Icons.error_outline, color: AppColors.onError, size: 20),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  message,
-                  style: TextStyle(color: AppColors.onError),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
   }
 
   @override
@@ -376,10 +417,9 @@ class _LoginCardState extends State<LoginCard> {
                 // passe par `signInWithPassword(email:)` : un identifiant sans
                 // « @ » partait au serveur pour revenir en « identifiants
                 // invalides », sans jamais dire que le format était en cause.
-                _label('E-MAIL'),
                 EmailField(
                   name: 'email',
-                  labelText: null,
+                  labelText: 'E-mail',
                   required: true,
                   hintText: 'nom@exemple.fr',
                   // `username` d'abord : c'est lui qui relie ce champ au mot
@@ -393,10 +433,12 @@ class _LoginCardState extends State<LoginCard> {
                   initialValue: _lastEmail.isEmpty ? null : _lastEmail,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                _label('MOT DE PASSE'),
                 FormBuilderTextField(
                   name: 'password',
-                  obscureText: true,
+                  obscureText: _obscurePassword,
+                  // L'erreur « Champ obligatoire » disparaît dès qu'on tape (F6),
+                  // au lieu de rester affichée jusqu'au prochain envoi.
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   autofillHints: const [AutofillHints.password],
                   textInputAction: TextInputAction.done,
                   // No-op : empêche le unfocus automatique de « Entrée »
@@ -405,14 +447,26 @@ class _LoginCardState extends State<LoginCard> {
                   // gèle l'UI. La soumission passe par onSubmitted (post-frame).
                   onEditingComplete: () {},
                   onSubmitted: (_) => _onEnterPressed(),
-                  decoration: const InputDecoration(hintText: '••••••••'),
-                  validator: FormBuilderValidators.compose([
-                    FormBuilderValidators.required(),
-                    FormBuilderValidators.minLength(
-                      6,
-                      errorText: '6 caractères minimum',
+                  decoration: InputDecoration(
+                    labelText: 'Mot de passe',
+                    suffixIcon: IconButton(
+                      icon: Icon(_obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined),
+                      tooltip: _obscurePassword
+                          ? 'Afficher le mot de passe'
+                          : 'Masquer le mot de passe',
+                      onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword),
                     ),
-                  ]),
+                  ),
+                  // Pas de minLength ici : à la CONNEXION le serveur est seul
+                  // juge. Une règle de longueur côté client bloquait (avec un
+                  // message trompeur) un ancien mot de passe plus court que la
+                  // règle actuelle d'inscription.
+                  validator: FormBuilderValidators.required(
+                    errorText: 'Champ obligatoire',
+                  ),
                 ),
                 Align(
                   alignment: Alignment.centerRight,
@@ -429,21 +483,11 @@ class _LoginCardState extends State<LoginCard> {
             _ErrorBanner(message: _error!),
           ],
           const SizedBox(height: AppSpacing.xl),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: _isLoading ? null : _submit,
-              child: _isLoading
-                  ? SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: AppColors.onPrimary,
-                      ),
-                    )
-                  : const Text('Se connecter'),
-            ),
+          AppButton.primary(
+            label: 'Se connecter',
+            fullWidth: true,
+            isBusy: _isLoading,
+            onPressed: _isLoading ? null : _submit,
           ),
           const SizedBox(height: AppSpacing.sm),
           // Bouton « Aller à l'accueil » sous « Se connecter » : permet de
@@ -470,17 +514,6 @@ class _LoginCardState extends State<LoginCard> {
       ),
     );
   }
-
-  Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-        child: Text(
-          text,
-          style: AppTypography.labelSm.copyWith(
-            color: AppColors.onSurfaceVariant,
-            letterSpacing: 1.2,
-          ),
-        ),
-      );
 }
 
 /// Bandeau d'information (neutre) : explique pourquoi la connexion est
@@ -518,6 +551,14 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: _buildBanner(),
+    );
+  }
+
+  Widget _buildBanner() {
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,

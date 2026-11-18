@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/utils/user_message.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:habitafrance/data/cache/realtime_refresh_mixin.dart';
@@ -152,7 +153,7 @@ class _MessagerieViewState extends State<MessagerieView>
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = userMessage(e);
           _loading = false;
         });
       }
@@ -220,7 +221,7 @@ class _MessagerieViewState extends State<MessagerieView>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+            .showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -323,7 +324,7 @@ class _MessagerieViewState extends State<MessagerieView>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Erreur : $_error',
+              Text(_error!,
                   textAlign: TextAlign.center,
                   style:
                       AppTypography.bodyMd.copyWith(color: AppColors.error)),

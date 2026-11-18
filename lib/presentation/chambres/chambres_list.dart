@@ -8,7 +8,8 @@ import 'package:habitafrance/data/models/chambre_disponibilite.dart';
 import 'package:habitafrance/data/models/filter_state.dart';
 import 'package:habitafrance/presentation/chambres/chambre_card.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
-import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/presentation/widgets/app_empty_state.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 export 'package:habitafrance/data/models/filter_state.dart' show BailTypeFilter;
 
@@ -44,6 +45,13 @@ class _ChambresListState extends State<ChambresList> {
   void initState() {
     super.initState();
     _future = _loadData();
+  }
+
+  void _retry() {
+    final f = _loadData();
+    setState(() {
+      _future = f;
+    });
   }
 
   Future<_ListData> _loadData() async {
@@ -145,14 +153,10 @@ class _ChambresListState extends State<ChambresList> {
           );
         }
         if (snapshot.hasError) {
-          return SizedBox(
-            height: 240,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Text('Erreur : ${snapshot.error}', style: AppTypography.bodyMd),
-              ),
-            ),
+          return AppErrorState(
+            error: snapshot.error!,
+            title: 'Impossible de charger les chambres.',
+            onRetry: _retry,
           );
         }
 
@@ -167,16 +171,17 @@ class _ChambresListState extends State<ChambresList> {
             .toList();
 
         if (filtered.isEmpty) {
-          return SizedBox(
-            height: 240,
-            child: Center(
-              child: Text(
-                widget.filter.isNotEmpty || !widget.chambreFilter.isEmpty
-                    ? 'Aucune chambre ne correspond aux filtres.'
-                    : 'Aucune chambre disponible.',
-                style: AppTypography.bodyLg,
-              ),
-            ),
+          final filtree =
+              widget.filter.isNotEmpty || !widget.chambreFilter.isEmpty;
+          return AppEmptyState(
+            icon: filtree ? Icons.search_off : Icons.bed_outlined,
+            title: filtree
+                ? 'Aucune chambre ne correspond'
+                : 'Aucune chambre pour le moment',
+            message: filtree
+                ? 'Essayez d\'élargir la zone, le budget ou les critères.'
+                : 'Revenez bientôt : de nouvelles chambres sont ajoutées '
+                    'régulièrement.',
           );
         }
 

@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
+import 'package:habitafrance/utils/user_message.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/etat_de_lieux.dart';
 import 'package:habitafrance/data/cache/realtime_refresh_mixin.dart';
 import 'package:habitafrance/data/datasources/immeubles.dart';
 import 'package:habitafrance/data/datasources/notifications.dart';
+import 'package:habitafrance/data/datasources/recettes.dart';
+import 'package:habitafrance/data/models/recette.dart';
 import 'package:habitafrance/data/datasources/signatures.dart';
 import 'package:habitafrance/data/models/bail_notifications.dart';
 import 'package:habitafrance/data/models/chambre.dart';
@@ -13,11 +17,18 @@ import 'package:habitafrance/data/models/immeubles.dart';
 import 'package:habitafrance/data/models/notification_model.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/data/parcours_logic.dart';
+import 'package:habitafrance/data/permissions/permissions_service.dart';
+import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/presentation/widgets/inviter_locataire_dialog.dart';
+import 'package:habitafrance/presentation/widgets/owner_finance_cards.dart';
+import 'package:habitafrance/presentation/widgets/partial_load_banner.dart';
+import 'package:habitafrance/presentation/widgets/permission_gate.dart';
 import 'package:habitafrance/presentation/widgets/parcours_sections.dart';
 import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
 import 'package:habitafrance/presentation/widgets/notifications_panel.dart';
 import 'package:habitafrance/presentation/widgets/bail_requirements_dialog.dart';
 import 'package:habitafrance/presentation/widgets/readiness_checklist.dart';
+import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
@@ -41,6 +52,10 @@ class VueGeneralePage extends StatefulWidget {
   /// Ouvre « Finances » (clic sur « Échéances du bail créées »).
   final VoidCallback? onAllerFinances;
 
+  /// Ouvre « Documentation › Baux » : la liste où le bailleur **signe** les
+  /// baux acceptés par le locataire (et non la liste des états des lieux).
+  final VoidCallback? onAllerBaux;
+
   const VueGeneralePage({
     super.key,
     this.onCompleterProfil,
@@ -49,6 +64,7 @@ class VueGeneralePage extends StatefulWidget {
     this.onAllerEtatsDesLieux,
     this.onOuvrirDiscussion,
     this.onAllerFinances,
+    this.onAllerBaux,
   });
 
   @override
@@ -66,7 +82,10 @@ class _VueGeneralePageState extends State<VueGeneralePage>
   }
 
   @override
-  void onRealtimeChange() {
+  void onRealtimeChange() => _reload();
+
+  /// Recharge le tableau de bord (aussi utilisé par « Réessayer »).
+  void _reload() {
     final f = _load();
     setState(() {
       _future = f;
@@ -96,10 +115,16 @@ class _VueGeneralePageState extends State<VueGeneralePage>
     // Notifications (lues ET non lues, 50 dernières) — inclut les nouvelles
     // demandes de contact (notify_nouvelle_demande). Les lues restent
     // consultables via « Voir les notifications lues » (NotificationsPanel).
+    // Échec = on affiche le reste + un bandeau « Réessayer » (jamais un bloc
+    // qui disparaît en silence : « Baux à signer » vide ≠ « rien à signer »).
     List<NotificationModel> notifs = [];
+    var notifsFailed = false;
     try {
       notifs = await NotificationsDatasource.listForRecipient(refresh: true);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[VueGenerale] notifications : $e');
+      notifsFailed = true;
+    }
 
     // Baux en attente de la signature du propriétaire : EDL d'entrée éligibles,
     // acceptés par le locataire, mais que le bailleur n'a pas encore signés.
@@ -107,6 +132,7 @@ class _VueGeneralePageState extends State<VueGeneralePage>
     // Tous les EDL du propriétaire : alimentent aussi « Parcours des
     // locataires » (aucune lecture supplémentaire).
     List<EtatDesLieuxModel> allEdls = [];
+    var edlsFailed = false;
     try {
       final edls = await EtatDesLieuxDatasource.listByProprietaire(
         ownerId,
@@ -121,7 +147,22 @@ class _VueGeneralePageState extends State<VueGeneralePage>
                 !e.bailSignedBy('proprietaire'),
           )
           .toList();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[VueGenerale] états des lieux : $e');
+      edlsFailed = true;
+    }
+
+    // Échéances (cartouches « En retard » / « À recevoir ce mois-ci ») : même
+    // lecture, en cache, que Finances › Recettes — aucune requête de plus
+    // quand on y passe ensuite.
+    List<RecetteModel> recettes = [];
+    var recettesFailed = false;
+    try {
+      recettes = await RecettesDatasource.listByOwner(ownerId, refresh: true);
+    } catch (e) {
+      debugPrint('[VueGenerale] échéances : $e');
+      recettesFailed = true;
+    }
 
     final profile = await AuthService.loadCurrentProfile();
     final signatureUrl = await SignaturesDatasource.getSavedUrl();
@@ -134,6 +175,8 @@ class _VueGeneralePageState extends State<VueGeneralePage>
       allEdls: allEdls,
       profile: profile,
       hasSignature: signatureUrl != null,
+      recettes: recettes,
+      partialFailure: notifsFailed || edlsFailed || recettesFailed,
     );
   }
 
@@ -152,7 +195,7 @@ class _VueGeneralePageState extends State<VueGeneralePage>
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -305,9 +348,21 @@ class _VueGeneralePageState extends State<VueGeneralePage>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Barre standard du système — même gabarit que « Mes Propriétés ».
-        const AppTopBar(
+        AppTopBar(
           title: 'Vue générale',
           subtitle: 'Résumé de votre patrimoine immobilier.',
+          // Raccourci « Inviter un locataire » : on n'a plus besoin d'ouvrir un
+          // état des lieux pour inviter quelqu'un (audit M23).
+          trailing: PermissionGate(
+            permission: Perm.locatairesInvite,
+            child: AppButton.primary(
+              key: const Key('vue_generale_inviter_locataire'),
+              label: 'Inviter un locataire',
+              icon: Icons.person_add_outlined,
+              size: AppButtonSize.compact,
+              onPressed: () => showInviterLocataireDialog(context),
+            ),
+          ),
         ),
         Expanded(
           child: Padding(
@@ -319,13 +374,9 @@ class _VueGeneralePageState extends State<VueGeneralePage>
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (snapshot.hasError) {
-                  return Center(
-                    child: Text(
-                      'Erreur : ${snapshot.error}',
-                      style: AppTypography.bodyMd.copyWith(
-                        color: AppColors.error,
-                      ),
-                    ),
+                  return AppErrorState(
+                    error: snapshot.error!,
+                    onRetry: _reload,
                   );
                 }
                 final data = snapshot.data!;
@@ -333,12 +384,23 @@ class _VueGeneralePageState extends State<VueGeneralePage>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (data.partialFailure) ...[
+                        PartialLoadBanner(onRetry: _reload),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
                       ReadinessChecklist(items: _checklistItems(data)),
                       const SizedBox(height: AppSpacing.xl),
                       _StatCards(
                         immeubles: data.immeubles,
                         chambres: data.chambres,
                       ),
+                      if (data.recettes.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        OwnerFinanceCards(
+                          recettes: data.recettes,
+                          onVoirRecettes: widget.onAllerFinances,
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.xl),
                       // Frise « du contact au bail » par contrat + suivi
                       // post-signature (la section s'efface si rien à suivre).
@@ -349,7 +411,10 @@ class _VueGeneralePageState extends State<VueGeneralePage>
                       if (data.bauxASigner.isNotEmpty) ...[
                         _BauxASignerSection(
                           baux: data.bauxASigner,
-                          onAller: widget.onAllerEtatsDesLieux,
+                          // Un bail se signe dans Documentation › Baux ; repli
+                          // sur les EDL si la coquille ne fournit pas le lien.
+                          onAller:
+                              widget.onAllerBaux ?? widget.onAllerEtatsDesLieux,
                         ),
                         const SizedBox(height: AppSpacing.xl),
                       ],
@@ -470,7 +535,7 @@ class _StatCard extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Bloc « Baux à signer » : baux acceptés par le locataire en attente de la
-/// signature du bailleur. Carte d'alerte (orange) cliquable → section EDL.
+/// signature du bailleur. Carte cliquable → Documentation › Baux.
 class _BauxASignerSection extends StatelessWidget {
   final List<EtatDesLieuxModel> baux;
   final VoidCallback? onAller;
@@ -492,6 +557,15 @@ class _BauxASignerSection extends StatelessWidget {
               label: Text('${baux.length}'),
               visualDensity: VisualDensity.compact,
             ),
+            const Spacer(),
+            if (onAller != null)
+              TextButton.icon(
+                key: const Key('baux_a_signer_voir_tout'),
+                onPressed: onAller,
+                label: const Text('Voir tout'),
+                icon: const Icon(Icons.arrow_forward, size: 16),
+                iconAlignment: IconAlignment.end,
+              ),
           ],
         ),
         const SizedBox(height: AppSpacing.md),
@@ -560,6 +634,11 @@ class _VueData {
   final List<EtatDesLieuxModel> allEdls;
   final UsersClient? profile;
   final bool hasSignature;
+  final List<RecetteModel> recettes;
+
+  /// Une lecture secondaire (EDL, notifications, échéances) a échoué : le
+  /// reste s'affiche, avec un bandeau « Réessayer ».
+  final bool partialFailure;
 
   const _VueData({
     required this.immeubles,
@@ -569,6 +648,8 @@ class _VueData {
     this.allEdls = const [],
     this.profile,
     this.hasSignature = false,
+    this.recettes = const [],
+    this.partialFailure = false,
   });
 
   factory _VueData.empty() => const _VueData(immeubles: [], chambres: []);

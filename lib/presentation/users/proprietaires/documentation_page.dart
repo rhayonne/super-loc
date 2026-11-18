@@ -148,7 +148,8 @@ class _VisionGeneralePage extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
               Text(
                 'Gérez vos contrats de location (baux) et votre signature électronique. '
-                "Un bail est généré automatiquement après signature de l'état des lieux par le locataire.",
+                "Le bail est généré à partir de l'état des lieux d'entrée finalisé, "
+                'puis se signe séparément, par les deux parties (locataire et bailleur).',
                 style: AppTypography.bodyMd
                     .copyWith(color: AppColors.onSurface),
               ),

@@ -11,6 +11,8 @@ import 'package:habitafrance/data/models/immeubles.dart';
 import 'package:habitafrance/data/permissions/permissions_service.dart';
 import 'package:habitafrance/presentation/chambres/chambre_conditions.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/presentation/widgets/app_empty_state.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 import 'package:habitafrance/presentation/widgets/permission_gate.dart';
 import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/theme/app_colors.dart';
@@ -95,7 +97,19 @@ class _MesChambresPageState extends State<MesChambresPage>
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
-          return Center(child: Text('Erreur : ${snapshot.error}'));
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const AppTopBar(title: 'Mes Chambres'),
+              Expanded(
+                child: AppErrorState(
+                  error: snapshot.error!,
+                  title: 'Impossible de charger vos chambres.',
+                  onRetry: _reload,
+                ),
+              ),
+            ],
+          );
         }
         final groups = snapshot.data!;
 
@@ -115,11 +129,17 @@ class _MesChambresPageState extends State<MesChambresPage>
             ),
             Expanded(
               child: groups.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Aucune chambre enregistrée.',
-                        style: AppTypography.bodyMd.copyWith(
-                          color: AppColors.onSurfaceVariant,
+                  ? AppEmptyState(
+                      icon: Icons.bed_outlined,
+                      title: 'Aucune chambre enregistrée',
+                      message: 'Une chambre est ce que vous louez : ajoutez-la '
+                          'à l\'un de vos immeubles pour la publier.',
+                      action: PermissionGate(
+                        permission: Perm.chambresCreate,
+                        child: AppButton.primary(
+                          icon: Icons.add,
+                          label: 'Ajouter une chambre',
+                          onPressed: widget.onCreerChambre,
                         ),
                       ),
                     )
@@ -368,8 +388,9 @@ class _ChambreCardState extends State<_ChambreCard> {
                             top: 0,
                             bottom: 0,
                             child: Center(
-                              child: _CardArrow(
+                              child: PhotoArrowButton(
                                 icon: Icons.chevron_left,
+                                tooltip: 'Photo précédente',
                                 onTap: () => _carouselCtrl.previousPage(),
                               ),
                             ),
@@ -379,8 +400,9 @@ class _ChambreCardState extends State<_ChambreCard> {
                             top: 0,
                             bottom: 0,
                             child: Center(
-                              child: _CardArrow(
+                              child: PhotoArrowButton(
                                 icon: Icons.chevron_right,
+                                tooltip: 'Photo suivante',
                                 onTap: () => _carouselCtrl.nextPage(),
                               ),
                             ),
@@ -528,22 +550,49 @@ class _PhotoPlaceholder extends StatelessWidget {
   );
 }
 
-class _CardArrow extends StatelessWidget {
+/// Flèche de défilement posée SUR une photo de carte. Disque visuel de 28 px,
+/// mais **zone tactile de 44 px** (WCAG 2.5.5 / Apple HIG), avec infobulle et
+/// libellé pour les lecteurs d'écran. Le véu sombre + icône blanche est une
+/// exception assumée : le fond est une photo, pas une surface du thème.
+@visibleForTesting
+class PhotoArrowButton extends StatelessWidget {
   final IconData icon;
+  final String tooltip;
   final VoidCallback onTap;
-  const _CardArrow({required this.icon, required this.onTap});
+  const PhotoArrowButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: tooltip,
     onTap: onTap,
-    child: Container(
-      width: 28,
-      height: 28,
-      decoration: const BoxDecoration(
-        color: Colors.black45,
-        shape: BoxShape.circle,
+    excludeSemantics: true,
+    child: Tooltip(
+      message: tooltip,
+      child: InkResponse(
+        onTap: onTap,
+        radius: 22,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: Container(
+              width: 28,
+              height: 28,
+              decoration: const BoxDecoration(
+                color: Colors.black45,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: Colors.white, size: 18),
+            ),
+          ),
+        ),
       ),
-      child: Icon(icon, color: Colors.white, size: 18),
     ),
   );
 }

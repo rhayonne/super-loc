@@ -15,6 +15,7 @@ import 'package:habitafrance/data/models/address_suggestion.dart';
 import 'package:habitafrance/data/models/charge_reference.dart';
 import 'package:habitafrance/data/models/immeuble_charge.dart';
 import 'package:habitafrance/data/models/immeuble_draft.dart';
+import 'package:habitafrance/data/immeuble_form_dirty.dart';
 import 'package:habitafrance/presentation/widgets/pieces_communes_selector.dart';
 import 'package:habitafrance/data/models/immeuble_lot.dart';
 import 'package:habitafrance/data/models/immeuble_type.dart';
@@ -110,10 +111,29 @@ String? codePostalError(String? raw) {
   return null;
 }
 
+/// Message affiché après l'enregistrement d'un immeuble. À la **création**, si
+/// l'écran hôte sait ouvrir le formulaire de chambre ([hasNextStep]), on dit
+/// quoi faire ensuite ; sinon (formulaire imbriqué dans « Nouvelle chambre »)
+/// la phrase serait trompeuse et on reste sur la confirmation simple.
+String immeubleSavedMessage({
+  required bool isEditing,
+  required bool hasNextStep,
+}) {
+  if (isEditing) return 'Immeuble modifié avec succès';
+  return hasNextStep
+      ? 'Immeuble créé. Ensuite : ajoutez une chambre.'
+      : 'Immeuble créé avec succès';
+}
+
 class NouveauImmeublePage extends StatefulWidget {
   final ImmeublesModel? immeuble;
   final VoidCallback? onSaved;
   final VoidCallback? onBack;
+
+  /// « Ajouter une chambre » : action du message affiché après la **création**
+  /// d'un immeuble (prochaine étape logique). Null → le message n'a pas
+  /// d'action (écrans qui ne savent pas ouvrir le formulaire de chambre).
+  final VoidCallback? onAjouterChambre;
 
   /// Démarre automatiquement le **tour guidé** à l'ouverture (lien du manuel
   /// `?tour=immeuble` ou bouton « Oui » de la boîte de dialogue d'accueil).
@@ -124,6 +144,7 @@ class NouveauImmeublePage extends StatefulWidget {
     this.immeuble,
     this.onSaved,
     this.onBack,
+    this.onAjouterChambre,
     this.startTour = false,
   });
 
@@ -211,6 +232,7 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
     super.initState();
     _typesFuture = ReferenceDatasource.immeubleTypes();
     _bundleFuture = _loadBundle();
+    _captureBaselineWhenReady();
     final imm = widget.immeuble;
     if (imm != null) {
       _address = imm.address ?? '';
@@ -313,7 +335,7 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
         key: _kCommunes,
         title: "Parties communes",
         text:
-            "Optionnel : générez automatiquement les pièces communes (et leur inventaire si la location est meublée).",
+            "Cochez les pièces communes du logement : elles (et leur inventaire si la location est meublée) seront créées à l'enregistrement.",
       ),
       TourStep(
         key: _kHeader,
@@ -488,9 +510,42 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
     }
   }
 
+  /// Instantané des valeurs une fois le formulaire chargé et normalisé
+  /// (type, adresse, surface…) : référence de [_hasRealChanges].
+  Map<String, Object?>? _baseline;
+
+  Map<String, Object?> _currentValues() => {
+    ...?_formKey.currentState?.instantValue,
+    '__address': _address,
+    '__photos': _photos,
+    '__main_photo': _mainPhoto,
+  };
+
+  /// Prend l'instantané quand types et bundle sont chargés **et** que les
+  /// `didChange` de chargement sont passés (deux frames).
+  Future<void> _captureBaselineWhenReady() async {
+    try {
+      await Future.wait([_typesFuture, _bundleFuture]);
+      await WidgetsBinding.instance.endOfFrame;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      _baseline = Map.of(_currentValues());
+    } catch (_) {
+      // Chargement en échec : pas d'instantané → aucune alerte « non
+      // sauvegardé » (rien n'a pu être édité sur un formulaire absent).
+    }
+  }
+
+  /// Vrai seulement si une valeur diffère de l'instantané (et non dès qu'un
+  /// champ a reçu un `didChange` — voir `immeuble_form_dirty.dart`).
+  bool get _hasRealChanges {
+    final base = _baseline;
+    if (base == null) return false;
+    return immeubleFormChanged(base, _currentValues());
+  }
+
   Future<void> _handleBack() async {
-    final isDirty = _formKey.currentState?.isDirty ?? false;
-    if (!isDirty) {
+    if (!_hasRealChanges) {
       widget.onBack?.call();
       return;
     }
@@ -670,10 +725,20 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _isEditing
-                ? 'Immeuble modifié avec succès'
-                : 'Immeuble créé avec succès',
+            immeubleSavedMessage(
+              isEditing: _isEditing,
+              hasNextStep: widget.onAjouterChambre != null,
+            ),
           ),
+          duration: _isEditing
+              ? const Duration(seconds: 4)
+              : const Duration(seconds: 8),
+          action: (!_isEditing && widget.onAjouterChambre != null)
+              ? SnackBarAction(
+                  label: 'Ajouter une chambre',
+                  onPressed: widget.onAjouterChambre!,
+                )
+              : null,
         ),
       );
       // Création pendant le tour guidé → proposer de conserver ou supprimer.
@@ -698,21 +763,6 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
   }
 
   // ── Parties communes (sélection en brouillon) ─────────────────────────────
-
-  /// « Génère » la sélection dans le brouillon (aucune écriture en base — la
-  /// création réelle a lieu au clic « Enregistrer »).
-  void _genererCommunesDraft() {
-    if (_meuble == null) {
-      _snack('Sélectionnez « Location meublée ? » d\'abord.');
-      return;
-    }
-    if (_draft.pieces.isEmpty) {
-      _snack('Sélectionnez au moins une pièce commune.');
-      return;
-    }
-    setState(() => _draft.inventaireGenere = true);
-    _snack(PiecesCommunesSelector.recapLabel(_draft, _meuble));
-  }
 
   // En création, les électroménagers vivent dans le brouillon (créés au save) ;
   // en édition, l'immeuble existe → on les crée tout de suite dans son
@@ -873,17 +923,13 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
           onChanged: () => setState(() {}),
         ),
         const SizedBox(height: AppSpacing.sm),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: KeyedSubtree(
-            key: _kCommunes,
-            child: AppButton.primary(
-              icon: Icons.meeting_room_outlined,
-              label: _meuble == true
-                  ? 'Ajouter les pièces communes et inventaire'
-                  : 'Ajouter les pièces communes',
-              onPressed: _genererCommunesDraft,
-            ),
+        // Pas de bouton « Ajouter » : la sélection ci-dessus est déjà le
+        // brouillon, matérialisé par « Enregistrer » (`_persistDraft`).
+        KeyedSubtree(
+          key: _kCommunes,
+          child: _editNote(
+            'Les pièces cochées (et leur inventaire si meublé) seront créées '
+            "à l'enregistrement.",
           ),
         ),
       ],

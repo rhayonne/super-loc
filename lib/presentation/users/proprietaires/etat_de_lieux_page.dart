@@ -7,7 +7,8 @@ import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_form_builder/flutter_form_builder.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
+import 'package:habitafrance/utils/user_message.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:habitafrance/data/cache/realtime_refresh_mixin.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
@@ -57,6 +58,7 @@ import 'package:habitafrance/presentation/widgets/edl_prefill_banner.dart';
 import 'package:habitafrance/data/datasources/edl_prefill.dart';
 import 'package:habitafrance/data/edl_prefill_logic.dart';
 import 'package:habitafrance/presentation/widgets/edl_parcours_badge.dart';
+import 'package:habitafrance/presentation/widgets/inviter_locataire_dialog.dart';
 import 'package:habitafrance/presentation/widgets/edl_filter_bar.dart';
 import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
 import 'package:habitafrance/presentation/widgets/form_page_header.dart';
@@ -66,7 +68,6 @@ import 'package:habitafrance/presentation/widgets/unsaved_changes_dialog.dart';
 import 'package:habitafrance/presentation/widgets/photo_picker_field.dart';
 import 'package:habitafrance/presentation/widgets/private_image.dart';
 import 'package:habitafrance/utils/edl_dates.dart';
-import 'package:habitafrance/utils/phone_field.dart';
 import 'package:habitafrance/utils/signature_pad.dart';
 import 'package:habitafrance/presentation/widgets/edl_finalisation_recap.dart';
 import 'package:habitafrance/presentation/widgets/edl_signature_flow.dart';
@@ -1041,7 +1042,7 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur de chargement : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
       return;
     }
@@ -1110,7 +1111,7 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e))));
     }
   }
 
@@ -1134,7 +1135,7 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur de chargement : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e))));
     }
 
     // Charger l'immeuble pour connaître bail / location_meuble.
@@ -1263,7 +1264,7 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e))));
     }
   }
 
@@ -1436,7 +1437,7 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
     } on TimeoutException {
       error = 'Le chargement a pris trop de temps. Vérifiez votre connexion.';
     } catch (e) {
-      error = 'Erreur de chargement : $e';
+      error = userMessage(e);
     }
     // Ignore un résultat périmé (fiche fermée / autre EDL / retour au résumé).
     if (!mounted ||
@@ -1645,7 +1646,7 @@ class _EtatDesLieuxPageState extends State<EtatDesLieuxPage>
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
-          return Center(child: Text('Erreur : ${snapshot.error}'));
+          return AppErrorState(error: snapshot.error!, onRetry: _reload);
         }
         final data = snapshot.data;
         final all = data?.edls ?? [];
@@ -1908,7 +1909,7 @@ class _LocatairesInvitesCardState extends State<_LocatairesInvitesCard> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _sending.remove(loc.id));
     }
@@ -1951,7 +1952,7 @@ class _LocatairesInvitesCardState extends State<_LocatairesInvitesCard> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _deleting.remove(loc.id));
     }
@@ -2783,7 +2784,7 @@ class _EdlActionButtonState extends State<_EdlActionButton> {
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('$e'.replaceFirst('Exception: ', '')),
+          content: Text(userMessage(e)),
           backgroundColor: AppColors.error,
         ),
       );
@@ -3287,7 +3288,7 @@ class _EdlRow extends StatelessWidget {
             // Visualiser (œil + libellé « EDL ») — colonne réservée pour l'alignement.
             SizedBox(
               width: _colEye,
-              height: 38,
+              height: 44,
               child: onVisualiser == null
                   ? null
                   : Tooltip(
@@ -3308,7 +3309,7 @@ class _EdlRow extends StatelessWidget {
                             Text(
                               'EDL',
                               style: TextStyle(
-                                fontSize: 8,
+                                fontSize: 11,
                                 height: 1,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -3808,7 +3809,7 @@ class _EdlFormOverlayState extends State<_EdlFormOverlay> {
       }
       return true;
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
       return false;
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -4014,7 +4015,7 @@ class _EdlFormOverlayState extends State<_EdlFormOverlay> {
       );
       if (mounted) widget.onClose(true);
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     } finally {
       if (mounted) setState(() => _isFinalising = false);
     }
@@ -4024,7 +4025,7 @@ class _EdlFormOverlayState extends State<_EdlFormOverlay> {
     final uid = AuthService.currentUser?.id ?? '';
     final result = await showDialog<CreerLocataireResult>(
       context: context,
-      builder: (ctx) => _CreerLocataireDialog(
+      builder: (ctx) => CreerLocataireDialog(
         proprietaireId: uid,
         initialName: _locataire == null ? _locataireSearchCtrl.text : null,
         immeubleNom: _immeuble?.name,
@@ -4037,7 +4038,7 @@ class _EdlFormOverlayState extends State<_EdlFormOverlay> {
     );
     if (result == null || !mounted) return;
     _selectLocataire(result.user);
-    _showInvitationSnack(context, result);
+    showInvitationSnack(context, result);
   }
 
   Future<void> _deleteEdl() async {
@@ -4072,7 +4073,7 @@ class _EdlFormOverlayState extends State<_EdlFormOverlay> {
       await EtatDesLieuxDatasource.delete(id);
       if (mounted) widget.onClose(true);
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     } finally {
       if (mounted) setState(() => _isDeleting = false);
     }
@@ -4949,7 +4950,7 @@ class _EdlFormOverlayState extends State<_EdlFormOverlay> {
       await ObservationsEdlDatasource.deleteById(obsId);
       await _loadObservations();
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -4988,7 +4989,7 @@ class _EdlFormOverlayState extends State<_EdlFormOverlay> {
       }
       await _loadObservations();
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -5025,7 +5026,7 @@ class _EdlFormOverlayState extends State<_EdlFormOverlay> {
       }
       await _loadObservations();
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 }
@@ -6002,287 +6003,6 @@ class _StatCard extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Dialogue création locataire
-
-/// Nom proposé dans « Enregistrer un nouveau locataire » à partir de ce qui a
-/// été tapé dans la recherche : vide si la saisie ressemble à un e-mail (« @ »)
-/// ou ne contient aucune lettre ; sinon espaces réduits et initiale de chaque
-/// mot en majuscule (aussi après « - » et « ' »). Le reste n'est pas touché.
-@visibleForTesting
-String prepareLocataireName(String? typed) {
-  final t = (typed ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
-  if (t.isEmpty ||
-      t.contains('@') ||
-      !RegExp(r'\p{L}', unicode: true).hasMatch(t)) {
-    return '';
-  }
-  final out = StringBuffer();
-  var startOfWord = true;
-  for (final ch in t.runes.map(String.fromCharCode)) {
-    out.write(startOfWord ? ch.toUpperCase() : ch);
-    startOfWord = ch == ' ' || ch == '-' || ch == "'" || ch == '’';
-  }
-  return out.toString();
-}
-
-/// Résultat du dialogue de création : le locataire + l'e-mail d'invitation
-/// est-il réellement parti ?
-typedef CreerLocataireResult = ({UsersClient user, bool emailSent});
-
-/// Message affiché après « Créer et inviter » : succès si l'e-mail est parti,
-/// sinon avertissement (le compte existe, mais personne n'a été prévenu).
-@visibleForTesting
-({String message, bool isWarning}) invitationFeedback({
-  required String email,
-  required bool emailSent,
-}) => emailSent
-    ? (message: 'Invitation envoyée à $email.', isWarning: false)
-    : (
-        message:
-            'Compte créé mais l\'e-mail n\'a pas pu être envoyé : utilisez '
-            '« Renvoyer » dans Locataires invités.',
-        isWarning: true,
-      );
-
-/// Date d'entrée annoncée dans l'e-mail d'invitation : début du bail s'il est
-/// déjà connu, sinon date de l'EDL d'entrée ; rien pour une sortie.
-@visibleForTesting
-DateTime? invitationDateEntree({
-  required String typeEdl,
-  required DateTime edlDate,
-  DateTime? dateDebutBail,
-}) => typeEdl == 'entree' ? (dateDebutBail ?? edlDate) : null;
-
-/// Snackbar PERSISTANT (croix, ~10 s) de fin de création : remplace les
-/// messages en file (un snackbar « Enregistré » encore affiché retardait le
-/// nôtre de 4 s) et reste lisible assez longtemps pour un avertissement.
-void _showInvitationSnack(
-  BuildContext context,
-  CreerLocataireResult r, {
-  bool clearQueue = true,
-}) {
-  final f = invitationFeedback(email: r.user.email, emailSent: r.emailSent);
-  final messenger = ScaffoldMessenger.of(context);
-  if (clearQueue) messenger.clearSnackBars();
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        f.message,
-        style: f.isWarning ? TextStyle(color: AppColors.onError) : null,
-      ),
-      backgroundColor: f.isWarning ? AppColors.error : null,
-      duration: Duration(seconds: f.isWarning ? 15 : 10),
-      showCloseIcon: true,
-      closeIconColor: f.isWarning ? AppColors.onError : null,
-    ),
-  );
-}
-
-class _CreerLocataireDialog extends StatefulWidget {
-  final String proprietaireId;
-
-  /// Texte tapé dans la recherche (prérempli dans « Nom complet » s'il n'est
-  /// pas un e-mail — voir [prepareLocataireName]).
-  final String? initialName;
-
-  /// Contexte transmis à l'e-mail d'invitation (le logement concerné).
-  final String? immeubleNom;
-  final String? chambreNom;
-  final DateTime? dateEntree;
-
-  const _CreerLocataireDialog({
-    required this.proprietaireId,
-    this.initialName,
-    this.immeubleNom,
-    this.chambreNom,
-    this.dateEntree,
-  });
-
-  @override
-  State<_CreerLocataireDialog> createState() => _CreerLocataireDialogState();
-}
-
-class _CreerLocataireDialogState extends State<_CreerLocataireDialog> {
-  final _formKey = GlobalKey<FormBuilderState>();
-  late final _nameCtrl = TextEditingController(
-    text: prepareLocataireName(widget.initialName),
-  );
-  final _emailCtrl = TextEditingController();
-
-  bool _isSaving = false;
-  String? _emailError;
-  String? _phoneError;
-  String? _error;
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _emailCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final name = _nameCtrl.text.trim();
-    final email = _emailCtrl.text.trim();
-    _formKey.currentState?.save();
-    final phone = (_formKey.currentState?.value['telephone'] as String? ?? '')
-        .trim();
-
-    if (name.isEmpty || email.isEmpty) {
-      setState(() => _error = 'Le nom et l\'e-mail sont obligatoires.');
-      return;
-    }
-
-    setState(() {
-      _isSaving = true;
-      _emailError = null;
-      _phoneError = null;
-      _error = null;
-    });
-
-    try {
-      if (await EtatDesLieuxDatasource.emailExists(email)) {
-        setState(() {
-          _emailError =
-              'Cet e-mail est déjà enregistré. Recherchez ce locataire par son '
-              'e-mail complet dans le champ de recherche.';
-          _isSaving = false;
-        });
-        return;
-      }
-
-      if (phone.isNotEmpty && await EtatDesLieuxDatasource.phoneExists(phone)) {
-        setState(() {
-          _phoneError = 'Ce numéro de téléphone est déjà enregistré.';
-          _isSaving = false;
-        });
-        return;
-      }
-
-      final invited = await EtatDesLieuxDatasource.inviteLocataireWithStatus(
-        fullName: name,
-        email: email,
-        proprietaireId: widget.proprietaireId,
-        phone: phone.isEmpty ? null : phone,
-        immeubleNom: widget.immeubleNom,
-        chambreNom: widget.chambreNom,
-        dateEntree: widget.dateEntree,
-      );
-
-      if (mounted) {
-        Navigator.of(context).pop<CreerLocataireResult>((
-          user: UsersClient(
-            id: invited.userId,
-            createdAt: DateTime.now(),
-            email: email,
-            fullName: name,
-            phone: phone.isEmpty ? null : phone,
-          ),
-          emailSent: invited.emailSent,
-        ));
-      }
-    } catch (e) {
-      final msg = e.toString();
-      if (mounted) {
-        if (msg.contains('déjà enregistré') ||
-            msg.contains('already been registered') ||
-            msg.contains('already registered')) {
-          setState(() {
-            _emailError = 'Un compte avec cet e-mail existe déjà.';
-            _isSaving = false;
-          });
-        } else {
-          setState(() {
-            _error = 'Erreur lors de la création : $msg';
-            _isSaving = false;
-          });
-        }
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Créer un locataire'),
-      content: SizedBox(
-        width: 400,
-        child: SingleChildScrollView(
-          child: FormBuilder(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: AppSpacing.xs),
-                TextField(
-                  controller: _nameCtrl,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Nom complet *',
-                    hintText: 'Jean Dupont',
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  controller: _emailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: InputDecoration(
-                    labelText: 'E-mail *',
-                    hintText: 'jean@example.com',
-                    errorText: _emailError,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                PhoneField(name: 'telephone', labelText: 'Téléphone'),
-                if (_phoneError != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    _phoneError!,
-                    style: AppTypography.bodyMd.copyWith(
-                      color: AppColors.error,
-                    ),
-                  ),
-                ],
-                if (_error != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    _error!,
-                    style: AppTypography.bodyMd.copyWith(
-                      color: AppColors.error,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-      actions: [
-        OutlinedButton(
-          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
-          style: AppTheme.cancelButtonStyle,
-          child: const Text('Annuler'),
-        ),
-        FilledButton(
-          onPressed: _isSaving ? null : _save,
-          child: _isSaving
-              ? SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.onPrimary,
-                  ),
-                )
-              : const Text('Créer et inviter'),
-        ),
-      ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Diagramme 2D de la chambre
 
 class _RoomDiagram extends StatelessWidget {
@@ -6603,6 +6323,15 @@ class _EntreeContrepoint extends StatelessWidget {
   }
 }
 
+/// Libellé lu par un lecteur d'écran (et infobulle) d'une zone cliquable du
+/// plan : « Mur du fond, 2 observations ». Pur → testé sans widget.
+@visibleForTesting
+String edlZoneSemanticLabel(String label, int obsCount) => switch (obsCount) {
+  0 => '$label, aucune observation',
+  1 => '$label, 1 observation',
+  _ => '$label, $obsCount observations',
+};
+
 class _WallPanel extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -6639,7 +6368,7 @@ class _WallPanel extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontSize: 9,
+            fontSize: 11,
             color: fgColor,
             fontWeight: hasContent ? FontWeight.bold : FontWeight.normal,
           ),
@@ -6652,7 +6381,7 @@ class _WallPanel extends StatelessWidget {
           Text(
             '$obsCount obs.',
             style: TextStyle(
-              fontSize: 9,
+              fontSize: 11,
               color: fgColor,
               fontWeight: FontWeight.bold,
             ),
@@ -6665,7 +6394,15 @@ class _WallPanel extends StatelessWidget {
       content = RotatedBox(quarterTurns: 1, child: content);
     }
 
-    return Material(
+    final zoneLabel = edlZoneSemanticLabel(label, obsCount);
+    return Semantics(
+      button: true,
+      label: zoneLabel,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Tooltip(
+        message: zoneLabel,
+        child: Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
@@ -6681,6 +6418,8 @@ class _WallPanel extends StatelessWidget {
           // scaleDown : si le contenu (icône + libellé 2 lignes + « N obs. »)
           // dépasse la hauteur fixe du panneau, on le réduit au lieu de déborder.
           child: FittedBox(fit: BoxFit.scaleDown, child: content),
+        ),
+      ),
         ),
       ),
     );
@@ -6750,17 +6489,28 @@ class _InnerZone extends StatelessWidget {
       ),
     );
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        hoverColor: Colors.lightBlue.withValues(alpha: 0.18),
-        splashColor: Colors.lightBlue.withValues(alpha: 0.25),
-        child: Align(
-          alignment: alignTop ? Alignment.topCenter : Alignment.bottomCenter,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: pill,
+    final zoneLabel = edlZoneSemanticLabel(label, obsCount);
+    return Semantics(
+      button: true,
+      label: zoneLabel,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Tooltip(
+        message: zoneLabel,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            hoverColor: Colors.lightBlue.withValues(alpha: 0.18),
+            splashColor: Colors.lightBlue.withValues(alpha: 0.25),
+            child: Align(
+              alignment:
+                  alignTop ? Alignment.topCenter : Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: pill,
+              ),
+            ),
           ),
         ),
       ),
@@ -7716,7 +7466,7 @@ class _EdlCollectifNonMeubleePageState
             : '$n lignes mises en bon état.',
       );
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     }
   }
 
@@ -7975,7 +7725,7 @@ class _EdlCollectifNonMeubleePageState
       _dirty = false; // la date (seul champ propre à l'EDL) est enregistrée
       return true;
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
       return false;
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -8087,7 +7837,7 @@ class _EdlCollectifNonMeubleePageState
           } catch (e) {
             // On reste sur la fiche : fermer en laissant l'EDL ferait mentir
             // le libellé « sans sauvegarder ».
-            _snack('Suppression impossible : $e');
+            _snack('Suppression impossible : ${userMessage(e)}');
             return;
           }
           if (mounted) widget.onClose(true);
@@ -8123,7 +7873,7 @@ class _EdlCollectifNonMeubleePageState
       await _loadPreneurs();
       await _applyPrefill(user.id, _edlId!);
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     }
   }
 
@@ -8133,7 +7883,7 @@ class _EdlCollectifNonMeubleePageState
       _markDirty(content: false);
       await _loadPreneurs();
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     }
   }
 
@@ -8144,7 +7894,7 @@ class _EdlCollectifNonMeubleePageState
     final uid = AuthService.currentUser?.id ?? '';
     final created = await showDialog<CreerLocataireResult>(
       context: context,
-      builder: (_) => _CreerLocataireDialog(
+      builder: (_) => CreerLocataireDialog(
         proprietaireId: uid,
         initialName: _lastLocataireQuery,
         immeubleNom: widget.immeuble.name,
@@ -8162,7 +7912,7 @@ class _EdlCollectifNonMeubleePageState
     // Le locataire a-t-il bien été ajouté ? Sinon un « Erreur : … » est déjà
     // à l'écran : on le laisse passer avant notre message (file d'attente).
     final added = _preneurs.any((p) => p.locataireId == created.user.id);
-    _showInvitationSnack(context, created, clearQueue: added);
+    showInvitationSnack(context, created, clearQueue: added);
   }
 
   Future<void> _openWall(
@@ -8203,7 +7953,7 @@ class _EdlCollectifNonMeubleePageState
       _markDirty();
       await _loadObservations();
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     }
   }
 
@@ -8240,7 +7990,7 @@ class _EdlCollectifNonMeubleePageState
       _markDirty();
       await _loadObservations();
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     }
   }
 
@@ -8250,7 +8000,7 @@ class _EdlCollectifNonMeubleePageState
       _markDirty();
       await _loadObservations();
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     }
   }
 
@@ -8359,7 +8109,7 @@ class _EdlCollectifNonMeubleePageState
         await proposerVetusteSiDegradation(context, _edlId!);
       }
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     } finally {
       if (mounted) setState(() => _isFinalising = false);
     }
@@ -8406,7 +8156,7 @@ class _EdlCollectifNonMeubleePageState
                   'rouvrez le document pour vérifier.',
       );
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     } finally {
       if (mounted) setState(() => _isFinalising = false);
     }
@@ -8458,7 +8208,7 @@ class _EdlCollectifNonMeubleePageState
         }
       }
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     } finally {
       if (mounted) setState(() => _isSigningBail = false);
     }
@@ -8561,7 +8311,12 @@ class _EdlCollectifNonMeubleePageState
           child: Tooltip(
             // Propriétaire : finaliser exige au moins un locataire.
             message: (!_isLocataire && _preneurs.isEmpty)
-                ? "Choisissez d'abord le locataire de cet état des lieux."
+                ? EdlReadiness.completezMessage(
+                    hasLocataire: false,
+                    manquants: widget.typeEdl == 'entree'
+                        ? _missingBailLoc
+                        : const [],
+                  )
                 : '',
             child: FilledButton.icon(
               onPressed: (_isFinalising || (!_isLocataire && _preneurs.isEmpty))
@@ -8573,7 +8328,7 @@ class _EdlCollectifNonMeubleePageState
               // Locataire : « Accepter et signer l'EDL » (libellé unifié).
               label: Text(
                 _isLocataire
-                    ? "Accepter et signer l'EDL"
+                    ? "Accepter et signer l'état des lieux"
                     : 'Finaliser et signer',
               ),
             ),
@@ -8588,7 +8343,7 @@ class _EdlCollectifNonMeubleePageState
             icon: _isSigningBail
                 ? spinner()
                 : const Icon(Icons.assignment_turned_in_outlined),
-            label: const Text('Signer bail'),
+            label: const Text('Signer le bail'),
           ),
         ),
     ];
@@ -8707,7 +8462,7 @@ class _EdlCollectifNonMeubleePageState
       // chaque preneur ; les preneurs sans garant sont prévenus (in-app).
       if (v) await _autoRattacherGarantsLoc();
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -8772,7 +8527,7 @@ class _EdlCollectifNonMeubleePageState
       await EtatDesLieuxDatasource.linkGarant(_edlId!, garantId);
       await _loadGarantsLoc();
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -8792,7 +8547,7 @@ class _EdlCollectifNonMeubleePageState
       await EtatDesLieuxDatasource.unlinkGarant(_edlId!, garantId);
       await _loadGarantsLoc();
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -8802,7 +8557,7 @@ class _EdlCollectifNonMeubleePageState
     try {
       await EtatDesLieuxDatasource.setEdlAvenantWindow(_edlId!, days);
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -8815,7 +8570,7 @@ class _EdlCollectifNonMeubleePageState
     try {
       await EtatDesLieuxDatasource.setCaution(_edlId!, mode: m.raw, details: d);
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -10359,7 +10114,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
             : '$n lignes mises en bon état.',
       );
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     }
   }
 
@@ -10563,7 +10318,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       _dirty = false; // la date (seul champ propre à l'EDL) est enregistrée
       return true;
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
       return false;
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -10692,7 +10447,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     }
     final noLocataire = _preneurs.isEmpty;
     // Fiche verrouillée ou rien à enregistrer : fermeture directe. Un EDL
-    // auto-créé encore SANS locataire garde sa boîte (« Annuler la création »,
+    // auto-créé encore SANS locataire garde sa boîte (« Supprimer ce brouillon »,
     // qui supprime l'EDL vide via _discardIfEmpty).
     if (!shouldConfirmClose(
       finalise: _locked,
@@ -10727,15 +10482,14 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     final choice = await showUnsavedChangesDialog(
       context,
       message: noLocataire
-          ? "Aucun locataire n'a été sélectionné. Si vous quittez sans "
-                'sauvegarder, ce nouvel état des lieux sera annulé.'
+          ? kEdlEmptyDraftMessage
           : willDelete
           ? kEdlDraftDiscardMessage
           : keepsDraft
           ? kEdlDraftKeptMessage
           : 'Voulez-vous enregistrer les modifications avant de quitter ?',
       discardLabel: noLocataire
-          ? 'Annuler la création'
+          ? kEdlEmptyDraftDiscardLabel
           : keepsDraft
           ? kEdlDraftKeptLabel
           : 'Quitter sans sauvegarder',
@@ -10751,7 +10505,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
           } catch (e) {
             // On reste sur la fiche : fermer en laissant l'EDL ferait mentir
             // le libellé « sans sauvegarder ».
-            _snack('Suppression impossible : $e');
+            _snack('Suppression impossible : ${userMessage(e)}');
             return;
           }
         } else {
@@ -10818,7 +10572,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       await _loadPreneurs();
       await _applyPrefill(user.id, _privatifId!);
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     }
   }
 
@@ -10834,7 +10588,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       _privatifLocataireId = null;
       await _loadPreneurs();
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     }
   }
 
@@ -10842,7 +10596,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     final uid = AuthService.currentUser?.id ?? '';
     final created = await showDialog<CreerLocataireResult>(
       context: context,
-      builder: (_) => _CreerLocataireDialog(
+      builder: (_) => CreerLocataireDialog(
         proprietaireId: uid,
         initialName: _lastLocataireQuery,
         immeubleNom: widget.immeuble.name,
@@ -10859,7 +10613,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     await _addPreneur(created.user);
     if (!mounted) return;
     final added = _preneurs.any((p) => p.locataireId == created.user.id);
-    _showInvitationSnack(context, created, clearQueue: added);
+    showInvitationSnack(context, created, clearQueue: added);
   }
 
   // ── Observations (wall + générale) ─────────────────────────────────────────
@@ -10899,7 +10653,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       _markDirty();
       await _loadObservations();
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     }
   }
 
@@ -10933,7 +10687,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       _markDirty();
       await _loadObservations();
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     }
   }
 
@@ -10943,7 +10697,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       _markDirty();
       await _loadObservations();
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     }
   }
 
@@ -11097,7 +10851,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         await proposerVetusteSiDegradation(context, _privatifId!);
       }
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     } finally {
       if (mounted) setState(() => _isFinalising = false);
     }
@@ -11136,7 +10890,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       await _reloadFresh();
       _snack('État des lieux accepté.');
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
     } finally {
       if (mounted) setState(() => _isFinalising = false);
     }
@@ -11198,7 +10952,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         }
       }
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     } finally {
       if (mounted) setState(() => _isSigningBail = false);
     }
@@ -11348,7 +11102,12 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
           child: Tooltip(
             // Propriétaire : finaliser exige au moins un locataire.
             message: (!_isLocataire && _preneurs.isEmpty)
-                ? "Choisissez d'abord le locataire de cet état des lieux."
+                ? EdlReadiness.completezMessage(
+                    hasLocataire: false,
+                    manquants: widget.typeEdl == 'entree'
+                        ? _missingReq.map((r) => r.label)
+                        : const [],
+                  )
                 : '',
             child: FilledButton.icon(
               onPressed: (_isFinalising || (!_isLocataire && _preneurs.isEmpty))
@@ -11360,7 +11119,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
               // Locataire : « Accepter et signer l'EDL » (libellé unifié).
               label: Text(
                 _isLocataire
-                    ? "Accepter et signer l'EDL"
+                    ? "Accepter et signer l'état des lieux"
                     : 'Finaliser et signer',
               ),
             ),
@@ -11375,7 +11134,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
             icon: _isSigningBail
                 ? spinner()
                 : const Icon(Icons.assignment_turned_in_outlined),
-            label: const Text('Signer bail'),
+            label: const Text('Signer le bail'),
           ),
         ),
     ];
@@ -12225,7 +11984,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         ),
       );
     } catch (e) {
-      _snack('Erreur : $e');
+      _snack(userMessage(e));
       return;
     }
     // Retour immédiat à l'utilisateur : la liste est rechargée et le succès
@@ -12277,7 +12036,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     try {
       await EtatDesLieuxDatasource.setBailPreavis(_privatifId!, mois);
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -12319,7 +12078,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         _snack('Bail résilié — fin effective le $dateLabel.');
       }
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -12334,7 +12093,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       });
       _snack('Résiliation annulée. Les échéances retirées ont été restaurées.');
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -12350,7 +12109,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         ),
       );
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -12362,7 +12121,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     try {
       await EtatDesLieuxDatasource.setEdlAvenantWindow(_privatifId!, days);
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -12375,7 +12134,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       // automatiquement ses garants actifs. Si aucun → on le prévient.
       if (v) await _autoRattacherGarants();
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -12448,7 +12207,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         details: d,
       );
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -12467,7 +12226,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       setState(() => _profileSignatureUrl = res.url);
       _snack('Signature enregistrée.');
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -12603,7 +12362,15 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     _edlGarantRequisMessage(isLocataire: _isLocataire),
   );
 
-  Widget _signatureSection() {
+  /// Brouillon d'EDL **sans contrat** : aucun locataire choisi et aucun bail
+  /// signé. Les actions qui supposent un contrat (rompre, modifier) se cachent.
+  bool get _brouillonSansContrat =>
+      !_isLocataire &&
+      _preneurs.isEmpty &&
+      !_bailSignedLocataire &&
+      !_bailSignedProprio;
+
+  Widget _signatureSection({bool canEdit = true}) {
     final hasSig =
         _profileSignatureUrl != null && _profileSignatureUrl!.isNotEmpty;
     return Card(
@@ -12637,15 +12404,16 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  style: AppTheme.editButtonStyle,
-                  onPressed: _editSignature,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('Modifier'),
+              if (canEdit)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    style: AppTheme.editButtonStyle,
+                    onPressed: _editSignature,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Modifier'),
+                  ),
                 ),
-              ),
               const SizedBox(height: AppSpacing.xs),
               Text(
                 'Cette signature sera utilisée automatiquement pour signer '
@@ -12691,6 +12459,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     final df = DateFormat('dd/MM/yyyy');
     final resilie = _bailCongeDate != null;
     final canEditPreavis = !_isLocataire && !resilie;
+    final brouillonSansContrat = _brouillonSansContrat;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -12730,7 +12499,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
           ),
         ],
         const SizedBox(height: AppSpacing.md),
-        _signatureSection(),
+        _signatureSection(canEdit: !brouillonSansContrat),
         const SizedBox(height: AppSpacing.md),
         // Modalité + préavis configurable.
         Card(
@@ -12780,8 +12549,11 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
             ),
           ),
         ),
+        // Résiliation : n'a de sens qu'avec un contrat. Brouillon sans
+        // locataire ni signature de bail → ni « Rompre le bail » (grisé et
+        // anxiogène) ni carte de résiliation (usability F8).
+        if (!brouillonSansContrat) ...[
         const SizedBox(height: AppSpacing.md),
-        // Résiliation.
         Card(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.lg),
@@ -12880,6 +12652,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
             ),
           ),
         ),
+        ],
       ],
     );
   }
@@ -12892,7 +12665,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     try {
       await EtatDesLieuxDatasource.linkGarant(_privatifId!, id);
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -12913,7 +12686,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     try {
       await EtatDesLieuxDatasource.unlinkGarant(_privatifId!, id);
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 

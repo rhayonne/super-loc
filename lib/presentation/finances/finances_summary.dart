@@ -134,3 +134,32 @@ class FinancesSummary {
     );
   }
 }
+
+/// Solde encore à recevoir **d'ici la fin du mois en cours** (aujourd'hui
+/// inclus), hors retard : une échéance déjà échue est comptée dans
+/// [FinancesSummary.enRetard], jamais deux fois. Remboursements (`sens =
+/// 'payer'`) exclus — ce sont des sorties d'argent. Alimente le cartouche
+/// « À recevoir ce mois-ci » de la Vue générale du propriétaire.
+({double montant, int count}) aRecevoirCeMois(
+  List<RecetteModel> recettes, {
+  required DateTime today,
+}) {
+  final jour = DateTime(today.year, today.month, today.day);
+  var total = 0.0;
+  var n = 0;
+  for (final r in recettes) {
+    if (r.isRemboursement || r.isPaid || r.solde <= 0) continue;
+    final ech = DateTime(
+      r.dateEcheance.year,
+      r.dateEcheance.month,
+      r.dateEcheance.day,
+    );
+    // Même règle que « En retard » de [FinancesSummary.compute].
+    if (r.statut == 'en_retard' || ech.isBefore(jour)) continue;
+    if (ech.year == jour.year && ech.month == jour.month) {
+      total += r.solde;
+      n++;
+    }
+  }
+  return (montant: (total * 100).roundToDouble() / 100, count: n);
+}

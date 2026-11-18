@@ -15,10 +15,13 @@ import 'package:habitafrance/data/models/inventaire.dart';
 import 'package:habitafrance/data/models/piece.dart';
 import 'package:habitafrance/data/permissions/permissions_service.dart';
 import 'package:habitafrance/presentation/users/proprietaires/creer_piece_page.dart';
+import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/presentation/widgets/immeuble_delete_flow.dart';
 import 'package:habitafrance/presentation/widgets/permission_gate.dart';
 import 'package:habitafrance/presentation/users/proprietaires/inventaire_page.dart';
 import 'package:habitafrance/theme/app_breakpoints.dart';
 import 'package:habitafrance/theme/app_colors.dart';
+import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_theme.dart';
 import 'package:habitafrance/theme/app_typography.dart';
@@ -162,6 +165,17 @@ class _ImmeubleDetailPageState extends State<ImmeubleDetailPage> {
             .showSnackBar(SnackBar(content: Text('Erreur : $e')));
       }
     }
+  }
+
+  /// « Supprimer l'immeuble » : bloqué s'il a un historique, sinon confirmé
+  /// puis supprimé en cascade ; la fiche se referme (retour à la liste).
+  Future<void> _supprimerImmeuble() async {
+    final done = await runImmeubleDeleteFlow(
+      context,
+      immeubleId: widget.immeuble.id,
+      immeubleNom: widget.immeuble.name,
+    );
+    if (done && mounted) widget.onBack?.call();
   }
 
   @override
@@ -498,6 +512,45 @@ class _ImmeubleDetailPageState extends State<ImmeubleDetailPage> {
               }
               return _InventaireDetailTable(items: items);
             },
+          ),
+
+          // ── Zone dangereuse ────────────────────────────────────────────────
+          PermissionGate(
+            permission: Perm.immeublesDelete,
+            child: Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xl),
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.error),
+                  borderRadius: AppRadius.borderMd,
+                ),
+                child: Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: Text(
+                        "Supprimer l'immeuble n'est possible que sans état des "
+                        'lieux, bail, recette, facture, demande de contact ni '
+                        'décompte de vétusté. '
+                        'Sinon, désactivez-le pour le retirer des annonces.',
+                        style: AppTypography.bodyMd.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    AppButton.delete(
+                      icon: Icons.delete_outline,
+                      label: "Supprimer l'immeuble",
+                      onPressed: _supprimerImmeuble,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ],
       ),

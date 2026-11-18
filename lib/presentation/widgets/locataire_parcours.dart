@@ -203,7 +203,7 @@ DashboardSummary summarizeDashboard({
 }) {
   final count = edlToSign + bailToSign + missingDossier + unreadNotifs;
   final parts = <String>[
-    if (edlToSign > 0) '${_plural(edlToSign, "EDL")} à signer',
+    if (edlToSign > 0) '${_plural(edlToSign, "état des lieux", "états des lieux")} à signer',
     if (bailToSign > 0) '${_plural(bailToSign, "bail", "baux")} à signer',
     if (missingDossier > 0)
       '${_plural(missingDossier, "élément")} du dossier à compléter',
@@ -211,7 +211,7 @@ DashboardSummary summarizeDashboard({
       _plural(unreadNotifs, 'notification non lue', 'notifications non lues'),
   ];
   final (cta, label) = edlToSign > 0
-      ? (DashboardCta.signEdl, "Relire et signer l'EDL")
+      ? (DashboardCta.signEdl, "Relire et signer l'état des lieux")
       : bailToSign > 0
       ? (DashboardCta.signBail, 'Signer le bail')
       : missingDossier > 0

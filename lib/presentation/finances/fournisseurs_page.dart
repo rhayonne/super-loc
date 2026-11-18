@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
+import 'package:habitafrance/utils/user_message.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_extra_fields/form_builder_extra_fields.dart';
@@ -113,7 +115,7 @@ class _FournisseursPageState extends State<FournisseursPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+          .showSnackBar(SnackBar(content: Text(userMessage(e))));
     }
   }
 
@@ -154,9 +156,7 @@ class _FournisseursPageState extends State<FournisseursPage> {
             // Erreur ≠ « aucun fournisseur » : afficher le problème.
             else if (snap.hasError)
               Expanded(
-                child: Center(
-                  child: Text('Erreur de chargement : ${snap.error}'),
-                ),
+                child: AppErrorState(error: snap.error!, onRetry: _reload),
               )
             else if (list.isEmpty)
               Expanded(
@@ -536,7 +536,7 @@ class _FournisseurFormPageState extends State<FournisseurFormPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+          .showSnackBar(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/utils/user_message.dart';
 import 'package:habitafrance/data/cache/realtime_refresh_mixin.dart';
+import 'package:habitafrance/data/help_index.dart';
+import 'package:habitafrance/presentation/widgets/help_search_section.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/messages.dart';
@@ -33,6 +36,11 @@ import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/presentation/widgets/unsaved_changes_dialog.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+
+/// Destinations de l'index d'aide ouvrables par le propriétaire (voir
+/// [kProprietaireHelpDestinations]) ; doit rester en phase avec
+/// [_goToHelpDestination].
+const Set<HelpDestination> _kHelpNavigable = kProprietaireHelpDestinations;
 
 enum _Section {
   vueGenerale,
@@ -225,6 +233,61 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
     }
   }
 
+  /// Ouvre l'écran visé par une entrée d'aide (clic dans les résultats de la
+  /// recherche globale). La recherche est vidée par `_changeSection`.
+  void _goToHelpDestination(HelpDestination d) {
+    switch (d) {
+      case HelpDestination.vueGenerale:
+        _openSub(_Section.vueGenerale, () {});
+      case HelpDestination.gestionImmeubles:
+        _openGestionTab(0);
+      case HelpDestination.gestionChambres:
+        _openGestionTab(1);
+      case HelpDestination.gestionInventaire:
+        _openGestionTab(2);
+      case HelpDestination.gestionLots:
+        _openGestionTab(3);
+      case HelpDestination.agenda:
+        _openSub(_Section.agenda, () {});
+      case HelpDestination.fournisseurs:
+        _openSub(_Section.fournisseurs, () {});
+      case HelpDestination.edlVision:
+        _openSub(_Section.etatDesLieux, () => _edlSub = 0);
+      case HelpDestination.edlEntree:
+        _openSub(_Section.etatDesLieux, () => _edlSub = 1);
+      case HelpDestination.edlSortie:
+        _openSub(_Section.etatDesLieux, () => _edlSub = 2);
+      case HelpDestination.edlVetuste:
+        _openSub(_Section.etatDesLieux, () => _edlSub = 3);
+      case HelpDestination.financesVue:
+        _openSub(_Section.finances, () => _finSub = 0);
+      case HelpDestination.financesRecettes:
+        _openSub(_Section.finances, () => _finSub = 1);
+      case HelpDestination.financesFactures:
+        _openSub(_Section.finances, () => _finSub = 2);
+      case HelpDestination.documentationVue:
+        _openSub(_Section.documentation, () => _docSub = 0);
+      case HelpDestination.documentationBaux:
+        _openSub(_Section.documentation, () => _docSub = 1);
+      case HelpDestination.documentationSignature:
+        _openSub(_Section.documentation, () => _docSub = 2);
+      case HelpDestination.documentationArchives:
+        _openSub(_Section.documentation, () => _docSub = 3);
+      case HelpDestination.interactionsMessages:
+        _openSub(_Section.interactions, () {});
+      case HelpDestination.monProfil:
+        _openSub(_Section.monProfil, () {});
+      // Destinations du locataire : pas de menu correspondant ici.
+      case HelpDestination.locataireEdl:
+      case HelpDestination.locataireFinances:
+      case HelpDestination.locataireBaux:
+      case HelpDestination.locataireGarants:
+      case HelpDestination.locataireDossier:
+      case HelpDestination.locataireDiscussions:
+        break;
+    }
+  }
+
   Future<void> _askLeaveFormRun(VoidCallback run) async {
     final choice = await showUnsavedChangesDialog(context);
     if (!mounted) return;
@@ -305,6 +368,23 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
     _showFactureForm = false;
   });
 
+  /// Action du message « Immeuble créé. Ensuite : ajoutez une chambre. » : ouvre
+  /// le formulaire de chambre sous Gestion Immobilière › Mes Chambres. Appelée
+  /// depuis un snackbar (jusqu'à 8 s après) : on vérifie que l'écran existe encore.
+  void _ajouterChambreApresImmeuble() {
+    if (!mounted) return;
+    _changeSection(_Section.gestion);
+    _gestionTabCtrl.index = 1;
+    _openChambreCreation();
+  }
+
+  /// Action « Inventaire » du message affiché après la création d'une chambre :
+  /// ouvre Gestion Immobilière › Inventaire (même garde que ci-dessus).
+  void _ouvrirInventaireApresChambre() {
+    if (!mounted) return;
+    _openGestionTab(2);
+  }
+
   void _openChambreEdition(ChambreModel ch) => setState(() {
     _editingChambre = ch;
     _showChambreForm = true;
@@ -359,7 +439,7 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+            .showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -458,16 +538,22 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
 
   Widget _buildContent() {
     if (_searchQuery.isNotEmpty) {
-      return _SearchResultsPage(
+      // Section « Aide » (où faire … ?) au-dessus des résultats de biens.
+      return SearchResultsWithHelp(
         query: _searchQuery,
-        onVoirDetailImmeuble: (imm, chbrs) {
-          _searchCtrl.clear();
-          _openImmeubleDetail(imm, chbrs);
-        },
-        onModifierChambre: (c) {
-          _searchCtrl.clear();
-          _openChambreEdition(c);
-        },
+        navigable: _kHelpNavigable,
+        onNavigate: _goToHelpDestination,
+        child: _SearchResultsPage(
+          query: _searchQuery,
+          onVoirDetailImmeuble: (imm, chbrs) {
+            _searchCtrl.clear();
+            _openImmeubleDetail(imm, chbrs);
+          },
+          onModifierChambre: (c) {
+            _searchCtrl.clear();
+            _openChambreEdition(c);
+          },
+        ),
       );
     }
     // Formulário de factura tem prioridade sobre qualquer outra vista.
@@ -495,6 +581,7 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
         startTour: _tourImmeuble,
         onSaved: _closeForm,
         onBack: _closeImmeubleForm,
+        onAjouterChambre: _ajouterChambreApresImmeuble,
       );
     }
     if (_showChambreForm) {
@@ -509,6 +596,7 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
             _chambreFromDetail ? _returnToDetailReloadChambres : _closeForm,
         onBack:
             _chambreFromDetail ? _returnToDetailReloadChambres : _closeChambreForm,
+        onOuvrirInventaire: _ouvrirInventaireApresChambre,
       );
     }
     if (_showEntrepriseConfig && _profile?.entrepriseId != null) {
@@ -537,6 +625,8 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
         onOuvrirDiscussion: (id) =>
             _openSub(_Section.interactions, () => _openDemandeId = id),
         onAllerFinances: () => _openSub(_Section.finances, () => _finSub = 1),
+        // Documentation › Baux (index 1) : c'est là que le bailleur signe.
+        onAllerBaux: () => _openSub(_Section.documentation, () => _docSub = 1),
       );
     }
     if (_section == _Section.monProfil) return const MonProfilProprietairePage();
@@ -840,6 +930,19 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
     );
   }
 
+  /// Titre de l'`AppBar` mobile : la section affichée.
+  String get _sectionTitle => switch (_section) {
+    _Section.vueGenerale => 'Vue générale',
+    _Section.gestion => 'Gestion Immobilière',
+    _Section.agenda => 'Agenda',
+    _Section.finances => 'Finances',
+    _Section.fournisseurs => 'Fournisseurs',
+    _Section.etatDesLieux => 'État des lieux',
+    _Section.documentation => 'Documentation',
+    _Section.interactions => 'Interactions',
+    _Section.monProfil => 'Mon Profil',
+  };
+
   // ── Build ──────────────────────────────────────────────────────────────────
 
   @override
@@ -864,7 +967,8 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
               _scaffoldKey.currentState?.openDrawer();
             },
           ),
-          title: const Text('HabitaFrance'),
+          // Titre = section courante (le menu mobile reste le `leading`).
+          title: Text(_sectionTitle),
         ),
         body: content,
       );

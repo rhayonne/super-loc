@@ -214,8 +214,17 @@ void main() {
       );
       expect(s.count, 7);
       expect(s.title, '7 éléments en attente');
-      expect(s.detail, contains('1 EDL à signer'));
+      expect(s.detail, contains('1 état des lieux à signer'));
       expect(s.detail, contains('2 baux à signer'));
+      // « état des lieux » est invariable au pluriel ; jamais « EDL » côté locataire.
+      expect(
+        summarizeDashboard(
+          edlToSign: 2, bailToSign: 0, missingDossier: 0, unreadNotifs: 0,
+        ).detail,
+        contains('2 états des lieux à signer'),
+      );
+      expect(s.detail, isNot(contains('EDL')));
+      expect(s.ctaLabel, "Relire et signer l'état des lieux");
       expect(s.detail, contains('3 éléments du dossier à compléter'));
       expect(s.detail, contains('1 notification non lue'));
     });

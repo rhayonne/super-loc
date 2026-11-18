@@ -250,14 +250,16 @@ void main() {
     tester,
   ) async {
     final h = await _pump(tester);
-    h.createError = Exception('réseau');
+    h.createError = Exception('SocketException: Failed host lookup');
     await tester.enterText(_nomField, 'Bureau');
     await tester.tap(_continuer);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(_nomTexte(tester), 'Bureau');
-    expect(find.textContaining('Erreur'), findsOneWidget);
+    // Message lisible en français (userMessage), jamais l'exception brute.
+    expect(find.textContaining('Connexion impossible'), findsOneWidget);
+    expect(find.textContaining('SocketException'), findsNothing);
     expect(find.textContaining('Article ajouté'), findsNothing);
     expect(h.closes, isEmpty);
   });

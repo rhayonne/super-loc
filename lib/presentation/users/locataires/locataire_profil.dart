@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
+import 'package:habitafrance/utils/user_message.dart';
 import 'package:habitafrance/presentation/archives/contrat_archives_view.dart';
 import 'package:habitafrance/presentation/widgets/app_empty_state.dart';
+import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/presentation/widgets/change_password_section.dart';
 import 'package:habitafrance/presentation/widgets/app_date_picker.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
@@ -95,7 +99,7 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
   /// Données chargées (chambres + profil) ; null tant que le 1ᵉʳ chargement
   /// n'est pas terminé.
   _LocBundle? _data;
-  String? _error;
+  Object? _error;
 
   /// Compteurs « à traiter » pour les pastilles de menu (mis à jour au chargement
   /// et sur changement Realtime).
@@ -230,7 +234,7 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
         _error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = e);
     }
   }
 
@@ -285,9 +289,15 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
+  }
+
+  /// Ouvre la section Documents directement sur « Mes baux » (sous-menu 0).
+  void _goToBaux() {
+    setState(() => _docSub = 0);
+    _go(_idxDocuments);
   }
 
   /// Ouvre la section Documents directement sur le sous-menu « Garants ».
@@ -512,7 +522,13 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
     }
 
     if (_error != null) {
-      return Center(child: Text('Erreur : $_error'));
+      return AppErrorState(
+        error: _error!,
+        onRetry: () {
+          setState(() => _error = null);
+          _refresh();
+        },
+      );
     }
     final bundle = _data;
     if (bundle == null) {
@@ -530,6 +546,7 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
         hasGarant: _hasGarant,
         onVoirChambres: _goToChambres,
         onVoirEdl: _goToEdl,
+        onVoirBaux: _goToBaux,
         onNotifTap: _onNotifTap,
         onMarkAllNotifsRead: _markAllNotifsRead,
         onVoirGarants: _goToGarants,
@@ -582,7 +599,9 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
                   _scaffoldKey.currentState?.openDrawer();
                 },
               ),
-              title: const Text('Mon Espace'),
+              // Titre = section courante (et non un « Mon Espace » fixe qui ne
+              // disait pas où l'on est). Le bouton menu (leading) est inchangé.
+              title: Text(locataireNavTitle(_navIndex, docSub: _docSub, edlSub: _edlSub)),
             )
           : null,
       body: Row(
@@ -598,6 +617,23 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+
+/// Titre de l'`AppBar` mobile du locataire = section courante (pur, testé).
+/// [docSub]/[edlSub] : sous-menu actif de « Documents » / « État des lieux ».
+@visibleForTesting
+String locataireNavTitle(int navIndex, {int docSub = 0, int edlSub = 0}) {
+  const edl = ['Vision générale', 'Entrée', 'Sortie'];
+  return switch (navIndex) {
+    0 => 'Rechercher location',
+    1 => 'Tableau de bord',
+    2 => 'État des lieux · ${edl[edlSub.clamp(0, edl.length - 1)]}',
+    3 => 'Mes discussions',
+    4 => _kDocumentsSubsections[docSub.clamp(0, _kDocumentsSubsections.length - 1)],
+    5 => 'Mes Finances',
+    6 => 'Mon Profil',
+    _ => 'HabitaFrance',
+  };
+}
 
 class _LocBundle {
   final List<ChambreModel> available;
@@ -649,6 +685,9 @@ class _DashboardSection extends StatelessWidget {
   final bool hasGarant;
   final VoidCallback onVoirChambres;
   final VoidCallback onVoirEdl;
+
+  /// Ouvre Documents › Mes baux (là où le locataire signe son bail).
+  final VoidCallback onVoirBaux;
   final ValueChanged<NotificationModel> onNotifTap;
   final VoidCallback onMarkAllNotifsRead;
   final VoidCallback onVoirGarants;
@@ -669,6 +708,7 @@ class _DashboardSection extends StatelessWidget {
     required this.hasGarant,
     required this.onVoirChambres,
     required this.onVoirEdl,
+    required this.onVoirBaux,
     required this.onNotifTap,
     required this.onMarkAllNotifsRead,
     required this.onVoirGarants,
@@ -901,7 +941,7 @@ class _DashboardSection extends StatelessWidget {
                           icon: Icons.description_outlined,
                           title: 'Baux à signer',
                           actionLabel: 'Voir tout',
-                          onAction: onVoirEdl,
+                          onAction: onVoirBaux,
                         ),
                         const SizedBox(height: AppSpacing.md),
                         ...pendingBails.map(
@@ -912,7 +952,7 @@ class _DashboardSection extends StatelessWidget {
                             child: _DashboardEdlTile(
                               edl: e,
                               dateFmt: _dateFmt,
-                              onTap: onVoirEdl,
+                              onTap: onVoirBaux,
                               bail: true,
                             ),
                           ),
@@ -1007,13 +1047,15 @@ class _DashboardEdlTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: AppColors.error.withValues(alpha: 0.05),
+          // Signer un document est une tâche courante, pas une alerte : accent
+          // d'action (primary), le rouge est réservé au danger/retard.
+          color: AppColors.primary.withValues(alpha: 0.06),
           borderRadius: AppRadius.borderMd,
-          border: Border.all(color: AppColors.error.withValues(alpha: 0.30)),
+          border: Border.all(color: AppColors.primary.withValues(alpha: 0.30)),
         ),
         child: Row(
           children: [
-            Icon(Icons.draw_outlined, size: 20, color: AppColors.error),
+            Icon(Icons.draw_outlined, size: 20, color: AppColors.primary),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
@@ -1533,7 +1575,7 @@ class _ProfilSectionState extends State<_ProfilSection> {
       setState(() => _isDeleting = false);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e))));
     }
   }
 
@@ -1974,7 +2016,7 @@ class _InteractionsSectionState extends State<_InteractionsSection>
             e == null
                 ? 'Impossible d\'ouvrir cet état des lieux — données introuvables. '
                       'Réessayez.'
-                : 'Erreur d\'ouverture : $e',
+                : userMessage(e),
           ),
         ),
       );
@@ -2104,7 +2146,7 @@ class _InteractionsSectionState extends State<_InteractionsSection>
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e))));
     }
   }
 
@@ -2132,7 +2174,7 @@ class _InteractionsSectionState extends State<_InteractionsSection>
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -2194,7 +2236,10 @@ class _InteractionsSectionState extends State<_InteractionsSection>
                 return const Center(child: CircularProgressIndicator());
               }
               if (snapshot.hasError) {
-                return Center(child: Text('Erreur : ${snapshot.error}'));
+                return AppErrorState(
+                  error: snapshot.error!,
+                  onRetry: onRealtimeChange,
+                );
               }
               final all = snapshot.data ?? [];
               final pending = all
@@ -2287,14 +2332,14 @@ class _EdlVisionGeneraleTab extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  Icons.warning_amber_rounded,
-                  color: AppColors.error,
+                  Icons.assignment_late_outlined,
+                  color: AppColors.primary,
                   size: 20,
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Text(
-                  'Important',
-                  style: AppTypography.titleLg.copyWith(color: AppColors.error),
+                  'À signer',
+                  style: AppTypography.titleLg.copyWith(color: AppColors.primary),
                 ),
               ],
             ),
@@ -2634,7 +2679,7 @@ class _EdlLocataireTableState extends State<_EdlLocataireTable> {
           else
             LayoutBuilder(
               builder: (context, constraints) {
-                if (constraints.maxWidth < AppBreakpoints.tableToCards) {
+                if (constraints.maxWidth < AppBreakpoints.edlLocataireTableToCards) {
                   return Padding(
                     padding: const EdgeInsets.all(AppSpacing.md),
                     child: Column(
@@ -2692,9 +2737,11 @@ const double _kColSens = 70;
 const double _kColSit = 96;
 const double _kColDate = 92;
 const double _kColAvenant = 124;
-// Colonne actions : œil « EDL » (44) + bouton principal (170, « Accepter et
-// signer l'EDL » tient sur une ligne) + espace.
-const double _kColEye = 44;
+// Colonne actions : bouton « État des lieux » (72, libellé sur 2 lignes) +
+// bouton principal (170, « Accepter et signer l'état des lieux » sur 2
+// lignes) + espace. Hauteur 44 : cible tactile minimale (HIG/WCAG 2.5.5).
+const double _kColEye = 72;
+const double _kRowBtnHeight = 44;
 const double _kColBtn = 170;
 const double _kColAction = _kColEye + AppSpacing.sm + _kColBtn;
 
@@ -2714,7 +2761,7 @@ class _EdlLocataireHeaderRow extends StatelessWidget {
         color: AppColors.onSurfaceVariant,
         letterSpacing: 0.6,
         fontWeight: FontWeight.w600,
-        fontSize: 10,
+        fontSize: 11,
       ),
     );
     if (flex != null) return Expanded(flex: flex, child: t);
@@ -2737,7 +2784,7 @@ class _EdlLocataireHeaderRow extends StatelessWidget {
           _h('TYPE', width: _kColType, align: TextAlign.center),
           _h('SENS', width: _kColSens, align: TextAlign.center),
           _h('SITUATION', width: _kColSit, align: TextAlign.center),
-          _h('DATE EDL', width: _kColDate, align: TextAlign.center),
+          _h('DATE', width: _kColDate, align: TextAlign.center),
           _h('RÉSERVES', width: _kColAvenant, align: TextAlign.center),
           const SizedBox(width: _kColAction),
         ],
@@ -2864,31 +2911,36 @@ class _EdlLocataireRow extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                // Œil « EDL » — même composant que la Vision générale du
-                // propriétaire (bouton bordé icône + libellé).
+                // Œil « État des lieux » — même composant que la Vision générale du
+                // propriétaire (bouton bordé icône + libellé), lisible (≥ 11 px)
+                // et d'au moins 44 px de haut.
                 SizedBox(
                   width: _kColEye,
-                  height: 38,
+                  height: _kRowBtnHeight,
                   child: Tooltip(
                     message: "Visualiser l'état des lieux (lecture seule)",
                     child: OutlinedButton(
+                      key: const Key('edl_row_visualiser'),
                       onPressed: onVisualiser,
                       style: OutlinedButton.styleFrom(
-                        padding: EdgeInsets.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
                         shape: RoundedRectangleBorder(
                           borderRadius: AppRadius.borderMd,
                         ),
                       ),
-                      child: const Column(
+                      child: Column(
                         mainAxisSize: MainAxisSize.min,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.visibility_outlined, size: 15),
+                          const Icon(Icons.visibility_outlined, size: 16),
                           Text(
-                            'EDL',
-                            style: TextStyle(
-                              fontSize: 8,
-                              height: 1,
+                            'État des lieux',
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.labelSm.copyWith(
+                              fontSize: 11,
+                              height: 1.1,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -2910,7 +2962,8 @@ class _EdlLocataireRow extends StatelessWidget {
   }
 
   /// Bouton d'action principal de la ligne, au style du propriétaire
-  /// (`FilledButton.icon` compact) : Continuer → Accepter et signer l'EDL → Signer bail.
+  /// (`FilledButton.icon` compact) : Voir l'état des lieux → Accepter et signer
+  /// l'état des lieux → Signer le bail.
   Widget _actionButton() {
     Widget btn({
       required IconData icon,
@@ -2925,10 +2978,18 @@ class _EdlLocataireRow extends StatelessWidget {
           child: FilledButton.icon(
             onPressed: onPressed,
             icon: Icon(icon, size: 14),
-            label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            // 2 lignes : « Accepter et signer l'état des lieux » ne tient pas
+            // sur une seule dans 170 px à 12 px.
+            label: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+            ),
             style: FilledButton.styleFrom(
+              minimumSize: const Size(0, _kRowBtnHeight),
               padding: const EdgeInsets.symmetric(horizontal: 6),
-              textStyle: const TextStyle(fontSize: 11),
+              textStyle: AppTypography.labelSm.copyWith(height: 1.15),
             ),
           ),
         ),
@@ -2938,7 +2999,7 @@ class _EdlLocataireRow extends StatelessWidget {
     if (edl.situation != SituationEdl.finalise) {
       return btn(
         icon: Icons.edit_outlined,
-        label: 'Continuer',
+        label: "Voir l'état des lieux",
         onPressed: onVoir,
         tooltip: "Continuer l'édition de l'état des lieux",
       );
@@ -2946,7 +3007,7 @@ class _EdlLocataireRow extends StatelessWidget {
     if (!edl.locataireAccepte && onSigner != null) {
       return btn(
         icon: Icons.draw_outlined,
-        label: "Accepter et signer l'EDL",
+        label: "Accepter et signer l'état des lieux",
         onPressed: onSigner,
         tooltip: "Accepter et signer l'état des lieux",
       );
@@ -2955,7 +3016,7 @@ class _EdlLocataireRow extends StatelessWidget {
     if (_bailASignerParLocataire && onSignerBail != null) {
       return btn(
         icon: Icons.history_edu_outlined,
-        label: 'Signer bail',
+        label: 'Signer le bail',
         onPressed: onSignerBail,
         tooltip: 'Signer le contrat de bail',
       );
@@ -3217,41 +3278,39 @@ class _EdlLocataireCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.sm),
-          Row(
+          // Wrap (et non Row) : à 360 px les deux boutons passent à la ligne au
+          // lieu de déborder ; chacun fait ≥ 44 px de haut (cible tactile).
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
             children: [
-              OutlinedButton.icon(
+              AppButton.document(
+                label: 'État des lieux',
+                icon: Icons.visibility_outlined,
+                size: AppButtonSize.compact,
                 onPressed: onVisualiser,
-                icon: const Icon(Icons.visibility_outlined, size: 16),
-                label: const Text('Voir EDL'),
               ),
-              const SizedBox(width: AppSpacing.sm),
               if (edl.situation != SituationEdl.finalise)
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: onVoir,
-                    icon: const Icon(Icons.edit_outlined, size: 16),
-                    label: const Text('Continuer'),
-                  ),
+                AppButton.primary(
+                  label: "Voir l'état des lieux",
+                  icon: Icons.edit_outlined,
+                  size: AppButtonSize.compact,
+                  onPressed: onVoir,
                 )
               else if (!edl.locataireAccepte && onSigner != null)
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: onSigner,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.tertiary,
-                    ),
-                    icon: const Icon(Icons.draw_outlined, size: 16),
-                    label: const Text("Accepter et signer l'EDL"),
-                  ),
+                AppButton.primary(
+                  label: "Accepter et signer l'état des lieux",
+                  icon: Icons.draw_outlined,
+                  size: AppButtonSize.compact,
+                  onPressed: onSigner,
                 )
               // EDL signé → au tour du BAIL (document distinct).
               else if (_bailASignerParLocataire && onSignerBail != null)
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: onSignerBail,
-                    icon: const Icon(Icons.history_edu_outlined, size: 16),
-                    label: const Text('Signer le bail'),
-                  ),
+                AppButton.primary(
+                  label: 'Signer le bail',
+                  icon: Icons.history_edu_outlined,
+                  size: AppButtonSize.compact,
+                  onPressed: onSignerBail,
                 ),
             ],
           ),
@@ -3293,9 +3352,9 @@ class _PendingEdlCardState extends State<_PendingEdlCard> {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.errorContainer.withValues(alpha: 0.18),
+        color: AppColors.primaryFixed.withValues(alpha: 0.35),
         borderRadius: AppRadius.borderMd,
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.35)),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3304,7 +3363,7 @@ class _PendingEdlCardState extends State<_PendingEdlCard> {
             children: [
               Icon(
                 Icons.description_outlined,
-                color: AppColors.error,
+                color: AppColors.primary,
                 size: 20,
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -3369,7 +3428,7 @@ class _PendingEdlCardState extends State<_PendingEdlCard> {
                         color: AppColors.onPrimary,
                       ),
                     )
-                  : const Text("Accepter et signer l'EDL"),
+                  : const Text("Accepter et signer l'état des lieux"),
             ),
           ),
         ],
@@ -3438,7 +3497,7 @@ class _EdlDetailPageState extends State<_EdlDetailPage> {
         setState(() => _accepting = false);
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -3700,12 +3759,12 @@ class _EdlDetailPageState extends State<_EdlDetailPage> {
                       : Container(
                           padding: const EdgeInsets.all(AppSpacing.md),
                           decoration: BoxDecoration(
-                            color: AppColors.errorContainer.withValues(
-                              alpha: 0.18,
+                            color: AppColors.primaryFixed.withValues(
+                              alpha: 0.35,
                             ),
                             borderRadius: AppRadius.borderMd,
                             border: Border.all(
-                              color: AppColors.error.withValues(alpha: 0.35),
+                              color: AppColors.primary.withValues(alpha: 0.35),
                             ),
                           ),
                           child: Column(
@@ -3730,7 +3789,7 @@ class _EdlDetailPageState extends State<_EdlDetailPage> {
                                             color: AppColors.onPrimary,
                                           ),
                                         )
-                                      : const Text("Accepter et signer l'EDL"),
+                                      : const Text("Accepter et signer l'état des lieux"),
                                 ),
                               ),
                             ],
@@ -4035,7 +4094,7 @@ class _BauxLocataireTabState extends State<_BauxLocataireTab> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
-          return Center(child: Text('Erreur : ${snap.error}'));
+          return AppErrorState(error: snap.error!, onRetry: _reload);
         }
         final list = snap.data ?? [];
 
@@ -4082,9 +4141,10 @@ class _BauxLocataireTabState extends State<_BauxLocataireTab> {
                 ),
               ),
               trailing: OutlinedButton.icon(
+                key: Key('bail_action_${edl.id}'),
                 onPressed: () => _openBail(edl),
                 icon: const Icon(Icons.open_in_new, size: 14),
-                label: const Text('Bail'),
+                label: Text(bailActionLabelFor(edl, viewerRole: 'locataire')),
               ),
             );
           },
@@ -4206,7 +4266,7 @@ class _FinancesSectionState extends State<_FinancesSection> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snap.hasError) {
-                return Center(child: Text('Erreur : ${snap.error}'));
+                return AppErrorState(error: snap.error!, onRetry: _load);
               }
               return LocataireRecettesView(
                 recettes: snap.data ?? const [],

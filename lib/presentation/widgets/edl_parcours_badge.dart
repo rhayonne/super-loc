@@ -33,6 +33,11 @@ class EdlParcoursInfo {
   const EdlParcoursInfo(this.kind, {this.label, this.subLabel, this.tooltip});
 }
 
+/// Libellé de la pastille « état des lieux finalisé, pas encore accepté ».
+/// Constante partagée : les tests la comparent (un libellé retapé en dur dans
+/// un `if` de test rendrait la vérification muette au premier renommage).
+const String kLabelEdlASigner = 'État des lieux à signer';
+
 String _fmtDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/'
     '${d.year}';
@@ -62,10 +67,10 @@ EdlParcoursInfo edlParcoursInfo(EtatDesLieuxModel edl, {String? viewerRole}) {
   if (!edl.locataireAccepte) {
     return const EdlParcoursInfo(
       EdlParcoursKind.aSigner,
-      label: 'EDL à signer',
+      label: kLabelEdlASigner,
       tooltip:
           "État des lieux finalisé — en attente de « Accepter et signer "
-          "l'EDL » par le locataire",
+          "l'état des lieux » par le locataire",
     );
   }
   if (edl.isBailEligible) {
@@ -98,7 +103,7 @@ EdlParcoursInfo edlParcoursInfo(EtatDesLieuxModel edl, {String? viewerRole}) {
         EdlParcoursKind.aSigner,
         label: 'Bail à signer',
         subLabel: 'par $qui',
-        tooltip: 'Bail à signer — EDL signé, en attente de la signature de '
+        tooltip: 'Bail à signer — état des lieux signé, en attente de la signature de '
             '$qui',
       );
     }
@@ -115,15 +120,25 @@ EdlParcoursInfo edlParcoursInfo(EtatDesLieuxModel edl, {String? viewerRole}) {
 /// par le locataire et éligible au bail (le flux « Générer bail » n'existe plus
 /// sous ce nom : l'action est « signer » ou « voir »).
 ///  - le bailleur n'a pas signé le bail → « Signer le bail » ;
-///  - le bailleur a signé (le locataire peut encore manquer) → « Voir le bail ».
+///  - le bailleur a signé (le locataire peut encore manquer) → « Consulter le bail ».
 String edlBailActionLabel(EtatDesLieuxModel edl) =>
-    edl.bailSignedBy('proprietaire') ? 'Voir le bail' : 'Signer le bail';
+    bailActionLabelFor(edl, viewerRole: 'proprietaire');
+
+/// Libellé du bouton d'action sur le bail **selon qui regarde** : « Signer le
+/// bail » tant que [viewerRole] (`'proprietaire'` / `'locataire'`) n'a pas
+/// signé, « Consulter le bail » ensuite (lecture/impression, rien à signer).
+/// Un seul vocabulaire dans toute l'app — « Voir le bail », « Signer bail »,
+/// « Bail » tout court disaient la même chose de trois façons.
+String bailActionLabelFor(
+  EtatDesLieuxModel edl, {
+  required String viewerRole,
+}) => edl.bailSignedBy(viewerRole) ? 'Consulter le bail' : 'Signer le bail';
 
 /// Pastille SITUATION **ciente do parcours** du contrat — partagée par la
 /// Vision générale du proprietaire ET la table du locataire. Elle ne montre
 /// pas seulement `situation` :
 ///  1. **En cours / À venir** (EDL pas finalisé) ;
-///  2. **« EDL à signer »** : finalisé, le locataire n'a pas encore fait
+///  2. **« État des lieux à signer »** : finalisé, le locataire n'a pas encore fait
 ///     « Accepter et signer l'EDL » ;
 ///  3. **« Bail à signer »** : EDL signé des deux parties, mais le BAIL attend
 ///     encore une/des signature(s) — le sous-libellé précise QUI (« par le

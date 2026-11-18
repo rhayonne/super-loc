@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/data/contact_intent.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/models/chambre.dart';
 import 'package:habitafrance/data/models/map_poi.dart';
@@ -95,6 +96,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    ContactIntentStore.viewing = null;
     _authSub?.cancel();
     _navCtrl.removeListener(_onAccueilTapped);
     _navCtrl.dispose();
@@ -119,8 +121,18 @@ class _HomePageState extends State<HomePage> {
   void _toggleSection({bool? location, bool? colocation}) {
     final newLocation = location ?? _showLocation;
     final newColocation = colocation ?? _showColocation;
-    // Garde : au moins une des deux catégories doit rester visible.
-    if (!newLocation && !newColocation) return;
+    // Garde : au moins une des deux catégories doit rester visible. Le clic
+    // ne doit pas sembler « mort » : on dit pourquoi rien ne change.
+    if (!newLocation && !newColocation) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          content: Text('Gardez au moins une catégorie affichée : '
+              'Location ou Colocations.'),
+          duration: Duration(seconds: 3),
+        ));
+      return;
+    }
     setState(() {
       _showLocation = newLocation;
       _showColocation = newColocation;
@@ -184,7 +196,27 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  /// Publie l'annonce affichée pour le pop-up de connexion : si un visiteur y
+  /// choisit « S'inscrire », il saura quelle annonce il voulait contacter (B1).
+  void _publishViewing() {
+    final chambreId = _detailChambreId;
+    final immeubleId = _detailImmeubleId;
+    if (chambreId != null) {
+      String? label;
+      for (final c in _listCache) {
+        if (c.id == chambreId) label = c.roomName;
+      }
+      ContactIntentStore.viewing =
+          ContactIntent(chambreId: chambreId, label: label);
+    } else if (immeubleId != null) {
+      ContactIntentStore.viewing = ContactIntent(immeubleId: immeubleId);
+    } else {
+      ContactIntentStore.viewing = null;
+    }
+  }
+
   Widget _buildBody() {
+    _publishViewing();
     // Fiche immeuble/chambre rendue dans le cadre principal (menu conservé à
     // gauche). Prioritaire : « Retour » efface l'immeuble et, si on venait
     // d'une chambre (_detailChambreId encore défini), on retombe dessus.
@@ -312,6 +344,8 @@ class _HomePageState extends State<HomePage> {
               mapFocusKey: _mapFocusKey,
               activePoiCategories: _poiCategories,
               onChambresLoaded: (data) => _listCache = data,
+              onResetFilters: () =>
+                  setState(() => _chambreFilter = ChambreFilter.empty),
               onTapChambre: (id) => setState(() {
                 _chambreOrigineImmeubleId = null;
                 _detailChambreId = id;
@@ -417,6 +451,19 @@ class _BienTypeToggleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = selected ? AppColors.primary : AppColors.onSurfaceVariant;
+    // Interrupteur lu comme tel par les lecteurs d'écran (« activé/désactivé »)
+    // et cible ≥ 44 px : la pilule ne dépend plus du seul padding.
+    return Semantics(
+      button: true,
+      toggled: selected,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: _pill(fg),
+    );
+  }
+
+  Widget _pill(Color fg) {
     return Material(
       color:
           selected ? AppColors.primaryFixed : AppColors.surfaceContainerLowest,
@@ -433,26 +480,32 @@ class _BienTypeToggleButton extends StatelessWidget {
       child: InkWell(
         borderRadius: AppRadius.borderFull,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: 10,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 20, color: fg),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                label,
-                style: AppTypography.labelMd
-                    .copyWith(fontWeight: FontWeight.w600, color: fg),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: 10,
+            ),
+            child: Center(
+              widthFactor: 1,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 20, color: fg),
+                  const SizedBox(width: AppSpacing.xs),
+                  Text(
+                    label,
+                    style: AppTypography.labelMd
+                        .copyWith(fontWeight: FontWeight.w600, color: fg),
+                  ),
+                  if (selected) ...[
+                    const SizedBox(width: AppSpacing.xs),
+                    Icon(Icons.check, size: 18, color: fg),
+                  ],
+                ],
               ),
-              if (selected) ...[
-                const SizedBox(width: AppSpacing.xs),
-                Icon(Icons.check, size: 18, color: fg),
-              ],
-            ],
+            ),
           ),
         ),
       ),

@@ -13,8 +13,11 @@ import 'package:habitafrance/theme/app_typography.dart';
 // de date est injectable.
 
 final _dateFmt = DateFormat('dd/MM/yyyy');
-final _eurFmt =
-    NumberFormat.currency(locale: 'fr_FR', symbol: '€', decimalDigits: 2);
+final _eurFmt = NumberFormat.currency(
+  locale: 'fr_FR',
+  symbol: '€',
+  decimalDigits: 2,
+);
 
 double _r2(double v) => (v * 100).roundToDouble() / 100;
 DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -26,8 +29,11 @@ class PaiementInput {
 
   /// Montant reçu **lors de ce paiement** (pas le cumul).
   final double montant;
-  const PaiementInput(
-      {required this.date, required this.mode, required this.montant});
+  const PaiementInput({
+    required this.date,
+    required this.mode,
+    required this.montant,
+  });
 }
 
 /// Nouvel état d'une recette après [PaiementInput] — prêt pour
@@ -104,10 +110,10 @@ PaiementValidation validatePaiement({
   } else if (m <= 0) {
     montantError = 'Le montant doit être supérieur à 0.';
   } else if (_r2(m) > solde + 0.005) {
-    montantError =
-        'Le montant dépasse le solde dû (${_eurFmt.format(solde)}).';
+    montantError = 'Le montant dépasse le solde dû (${_eurFmt.format(solde)}).';
   } else if (_r2(m) < solde - 0.005) {
-    partiel = 'Paiement partiel : il restera '
+    partiel =
+        'Paiement partiel : il restera '
         '${_eurFmt.format(_r2(solde - m))} à '
         '${recette.isRemboursement ? 'payer' : 'recevoir'}.';
   }
@@ -119,7 +125,8 @@ PaiementValidation validatePaiement({
   } else if (_day(date).isAfter(_day(today))) {
     dateError = 'La date ne peut pas être dans le futur.';
   } else if (_day(date).isBefore(_day(recette.dateEcheance))) {
-    dateWarning = 'Cette date est antérieure à l\'échéance '
+    dateWarning =
+        'Cette date est antérieure à l\'échéance '
         '(${_dateFmt.format(recette.dateEcheance)}). Vous pouvez continuer.';
   }
 
@@ -138,7 +145,9 @@ PaiementValidation validatePaiement({
 
 /// Nouvel état de [recette] après encaissement de [input] (pure).
 PaiementUpdate computePaiementUpdate(
-    RecetteModel recette, PaiementInput input) {
+  RecetteModel recette,
+  PaiementInput input,
+) {
   final total = _r2(recette.montantRecuEffectif + input.montant);
   final solde = total >= _r2(recette.montant) - 0.005;
   return PaiementUpdate(
@@ -152,11 +161,18 @@ PaiementUpdate computePaiementUpdate(
 
 /// Sélecteur de date injectable (tests) — défaut : [showAppDatePicker].
 typedef RecetteDatePicker = Future<DateTime?> Function(
-    BuildContext context, DateTime initial, DateTime first, DateTime last);
+  BuildContext context,
+  DateTime initial,
+  DateTime first,
+  DateTime last,
+);
 
 Future<DateTime?> _defaultPicker(
-        BuildContext c, DateTime initial, DateTime first, DateTime last) =>
-    showAppDatePicker(c, initial: initial, firstDate: first, lastDate: last);
+  BuildContext c,
+  DateTime initial,
+  DateTime first,
+  DateTime last,
+) => showAppDatePicker(c, initial: initial, firstDate: first, lastDate: last);
 
 /// Ouvre le dialogue ; retourne la saisie validée ou `null` si annulé.
 Future<PaiementInput?> showRecettePaiementDialog(
@@ -167,11 +183,8 @@ Future<PaiementInput?> showRecettePaiementDialog(
 }) {
   return showDialog<PaiementInput>(
     context: context,
-    builder: (_) => RecettePaiementDialog(
-      recette: recette,
-      now: now,
-      pickDate: pickDate,
-    ),
+    builder: (_) =>
+        RecettePaiementDialog(recette: recette, now: now, pickDate: pickDate),
   );
 }
 
@@ -179,8 +192,12 @@ class RecettePaiementDialog extends StatefulWidget {
   final RecetteModel recette;
   final DateTime? now;
   final RecetteDatePicker? pickDate;
-  const RecettePaiementDialog(
-      {super.key, required this.recette, this.now, this.pickDate});
+  const RecettePaiementDialog({
+    super.key,
+    required this.recette,
+    this.now,
+    this.pickDate,
+  });
 
   @override
   State<RecettePaiementDialog> createState() => _RecettePaiementDialogState();
@@ -200,7 +217,8 @@ class _RecettePaiementDialogState extends State<RecettePaiementDialog> {
     super.initState();
     // Défaut = le reste dû (pour un 1er paiement : le montant de l'échéance).
     _montantCtrl = TextEditingController(
-        text: _r.solde.toStringAsFixed(2).replaceAll('.', ','));
+      text: _r.solde.toStringAsFixed(2).replaceAll('.', ','),
+    );
   }
 
   @override
@@ -210,21 +228,16 @@ class _RecettePaiementDialogState extends State<RecettePaiementDialog> {
   }
 
   PaiementValidation get _v => validatePaiement(
-        recette: _r,
-        montantText: _montantCtrl.text,
-        date: _date,
-        mode: _mode,
-        today: _today,
-      );
+    recette: _r,
+    montantText: _montantCtrl.text,
+    date: _date,
+    mode: _mode,
+    today: _today,
+  );
 
   Future<void> _choisirDate() async {
     final picker = widget.pickDate ?? _defaultPicker;
-    final d = await picker(
-      context,
-      _date,
-      DateTime(_today.year - 2),
-      _today,
-    );
+    final d = await picker(context, _date, DateTime(_today.year - 2), _today);
     if (d != null && mounted) setState(() => _date = _day(d));
   }
 
@@ -247,8 +260,9 @@ class _RecettePaiementDialogState extends State<RecettePaiementDialog> {
     final v = _v;
     final rembours = _r.isRemboursement;
     final width = (MediaQuery.sizeOf(context).width - 80).clamp(260.0, 420.0);
-    final labelStyle =
-        AppTypography.labelMd.copyWith(color: AppColors.onSurfaceVariant);
+    final labelStyle = AppTypography.labelMd.copyWith(
+      color: AppColors.onSurfaceVariant,
+    );
     return AlertDialog(
       title: Text(rembours ? 'Marquer payé' : 'Marquer reçu'),
       content: SingleChildScrollView(
@@ -260,9 +274,12 @@ class _RecettePaiementDialogState extends State<RecettePaiementDialog> {
             children: [
               // Rappel de la ligne : sans lui, deux lignes de même montant
               // restent indiscernables.
-              Text(_r.libelle,
-                  style: AppTypography.bodyMd
-                      .copyWith(fontWeight: FontWeight.w600)),
+              Text(
+                _r.libelle,
+                style: AppTypography.bodyMd.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               Text(
                 [
                   'Échéance ${_dateFmt.format(_r.dateEcheance)}',
@@ -270,39 +287,61 @@ class _RecettePaiementDialogState extends State<RecettePaiementDialog> {
                   if (_r.isPartiel)
                     'déjà reçu ${_eurFmt.format(_r.montantRecuEffectif)}',
                 ].join(' · '),
-                style: AppTypography.dataSm
-                    .copyWith(color: AppColors.onSurfaceVariant),
+                style: AppTypography.dataSm.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
               ),
               if (_r.locataireNom != null)
-                Text(_r.locataireNom!,
-                    style: AppTypography.labelSm
-                        .copyWith(color: AppColors.onSurfaceVariant)),
+                Text(
+                  _r.locataireNom!,
+                  style: AppTypography.labelSm.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                ),
               const SizedBox(height: AppSpacing.md),
 
-              Text(rembours ? 'Date de paiement' : 'Date de réception',
-                  style: labelStyle),
-              const SizedBox(height: AppSpacing.xs),
-              InkWell(
-                key: const Key('paiement_date'),
+              // Le libellé vit DANS le champ (`labelText`) : il reste lisible
+              // au focus, lu par les lecteurs d'écran, et le champ « date » est
+              // annoncé comme un bouton qui ouvre un calendrier.
+              Semantics(
+                button: true,
+                label: rembours ? 'Date de paiement' : 'Date de réception',
+                value: _dateFmt.format(_date),
+                hint: 'Ouvre le calendrier',
+                excludeSemantics: true,
                 onTap: _choisirDate,
-                child: InputDecorator(
-                  decoration: InputDecoration(
-                    isDense: true,
-                    suffixIcon:
-                        const Icon(Icons.calendar_today_outlined, size: 18),
-                    errorText: _submitted ? v.dateError : null,
+                child: InkWell(
+                  key: const Key('paiement_date'),
+                  onTap: _choisirDate,
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: rembours
+                          ? 'Date de paiement'
+                          : 'Date de réception',
+                      isDense: true,
+                      suffixIcon: const Icon(
+                        Icons.calendar_today_outlined,
+                        size: 18,
+                      ),
+                      errorText: _submitted ? v.dateError : null,
+                    ),
+                    child: Text(
+                      _dateFmt.format(_date),
+                      style: AppTypography.dataMd,
+                    ),
                   ),
-                  child: Text(_dateFmt.format(_date),
-                      style: AppTypography.dataMd),
                 ),
               ),
               if (v.dateWarning != null)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text(v.dateWarning!,
-                      key: const Key('paiement_date_warning'),
-                      style: AppTypography.labelSm
-                          .copyWith(color: AppColors.onSurfaceVariant)),
+                  child: Text(
+                    v.dateWarning!,
+                    key: const Key('paiement_date_warning'),
+                    style: AppTypography.labelSm.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
                 ),
               const SizedBox(height: AppSpacing.md),
 
@@ -324,24 +363,26 @@ class _RecettePaiementDialogState extends State<RecettePaiementDialog> {
               if (_submitted && v.modeError != null)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text(v.modeError!,
-                      key: const Key('paiement_mode_error'),
-                      style: AppTypography.labelSm
-                          .copyWith(color: AppColors.error)),
+                  child: Text(
+                    v.modeError!,
+                    key: const Key('paiement_mode_error'),
+                    style: AppTypography.labelSm.copyWith(
+                      color: AppColors.error,
+                    ),
+                  ),
                 ),
               const SizedBox(height: AppSpacing.md),
 
-              Text(rembours ? 'Montant payé (€)' : 'Montant reçu (€)',
-                  style: labelStyle),
-              const SizedBox(height: AppSpacing.xs),
               TextField(
                 key: const Key('paiement_montant'),
                 controller: _montantCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 style: AppTypography.dataMd,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
+                  labelText: rembours ? 'Montant payé (€)' : 'Montant reçu (€)',
                   isDense: true,
                   suffixText: '€',
                   errorText: v.montantError,
@@ -350,10 +391,13 @@ class _RecettePaiementDialogState extends State<RecettePaiementDialog> {
               if (v.partielInfo != null)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text(v.partielInfo!,
-                      key: const Key('paiement_partiel_info'),
-                      style: AppTypography.labelSm
-                          .copyWith(color: AppColors.secondary)),
+                  child: Text(
+                    v.partielInfo!,
+                    key: const Key('paiement_partiel_info'),
+                    style: AppTypography.labelSm.copyWith(
+                      color: AppColors.secondary,
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -364,10 +408,7 @@ class _RecettePaiementDialogState extends State<RecettePaiementDialog> {
           label: 'Annuler',
           onPressed: () => Navigator.pop(context),
         ),
-        AppButton.save(
-          label: 'Enregistrer',
-          onPressed: _valider,
-        ),
+        AppButton.save(label: 'Enregistrer', onPressed: _valider),
       ],
     );
   }

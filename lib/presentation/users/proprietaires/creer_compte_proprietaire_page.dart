@@ -132,7 +132,7 @@ class _CrierCompteProprietairePageState
                 ),
                 child: FormBuilder(
                   key: _formKey,
-                  child: Column(
+                  child: AutofillGroup(child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
@@ -152,11 +152,13 @@ class _CrierCompteProprietairePageState
                       ),
                       const SizedBox(height: AppSpacing.xl),
 
-                      _label('NOM COMPLET'),
                       FormBuilderTextField(
                         name: 'full_name',
+                        autofillHints: const [AutofillHints.name],
                         onChanged: (_) => _revalidateIfError(const ['full_name']),
                         decoration: const InputDecoration(
+                          labelText: 'Nom complet',
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
                           hintText: 'Jean Dupont',
                         ),
                         textCapitalization: TextCapitalization.words,
@@ -165,22 +167,24 @@ class _CrierCompteProprietairePageState
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
-
-                      _label('E-MAIL'),
-                      EmailField(name: 'email', required: true),
+                      EmailField(
+                        name: 'email',
+                        required: true,
+                        autofillHints: const [AutofillHints.email],
+                      ),
                       const SizedBox(height: AppSpacing.md),
 
-                      _label('TÉLÉPHONE (facultatif)'),
-                      PhoneField(name: 'phone'),
+                      PhoneField(name: 'phone', labelText: 'Téléphone (facultatif)'),
                       const SizedBox(height: AppSpacing.md),
 
-                      _label('MOT DE PASSE'),
                       FormBuilderTextField(
                         name: 'password',
+                        autofillHints: const [AutofillHints.newPassword],
                         onChanged: (_) => _revalidateIfError(const ['password', 'password_confirm']),
                         obscureText: _obscurePwd,
                         decoration: InputDecoration(
-                          hintText: '••••••••',
+                          labelText: 'Mot de passe',
+ floatingLabelBehavior: FloatingLabelBehavior.always,
                           suffixIcon: IconButton(
                             icon: Icon(
                               _obscurePwd
@@ -204,13 +208,14 @@ class _CrierCompteProprietairePageState
                       ),
                       const SizedBox(height: AppSpacing.md),
 
-                      _label('CONFIRMER LE MOT DE PASSE'),
                       FormBuilderTextField(
                         name: 'password_confirm',
+                        autofillHints: const [AutofillHints.newPassword],
                         onChanged: (_) => _revalidateIfError(const ['password_confirm']),
                         obscureText: _obscureConfirm,
                         decoration: InputDecoration(
-                          hintText: '••••••••',
+                          labelText: 'Confirmer le mot de passe',
+ floatingLabelBehavior: FloatingLabelBehavior.always,
                           suffixIcon: IconButton(
                             icon: Icon(
                               _obscureConfirm
@@ -240,11 +245,12 @@ class _CrierCompteProprietairePageState
                       ),
                       const SizedBox(height: AppSpacing.md),
 
-                      _label('MESSAGE (facultatif)'),
                       FormBuilderTextField(
                         name: 'note',
                         maxLines: 3,
                         decoration: const InputDecoration(
+                          labelText: 'Message (facultatif)',
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
                           hintText:
                               'Présentez-vous ou ajoutez une note pour l\'administrateur…',
                         ),
@@ -258,7 +264,7 @@ class _CrierCompteProprietairePageState
                         onPressed: _isLoading ? null : _submit,
                       ),
                     ],
-                  ),
+                  )),
                 ),
               ),
             ),
@@ -268,14 +274,4 @@ class _CrierCompteProprietairePageState
     );
   }
 
-  Widget _label(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-    child: Text(
-      text,
-      style: AppTypography.labelSm.copyWith(
-        color: AppColors.onSurfaceVariant,
-        letterSpacing: 1.2,
-      ),
-    ),
-  );
 }

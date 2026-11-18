@@ -8,6 +8,7 @@ import 'package:habitafrance/data/datasources/immeubles.dart';
 import 'package:habitafrance/data/datasources/session_scope.dart';
 import 'package:habitafrance/data/permissions/permissions_service.dart';
 import 'package:habitafrance/presentation/auth_gate.dart';
+import 'package:habitafrance/data/contact_intent.dart';
 import 'package:habitafrance/presentation/chambres/chambre_detail_page.dart';
 import 'package:habitafrance/presentation/home_page.dart';
 import 'package:habitafrance/presentation/login_dialog.dart';
@@ -536,9 +537,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       },
       onGenerateRoute: (settings) {
         if (settings.name == '/chambre') {
-          final id = settings.arguments as int;
+          // `int` (cas courant) ou `ChambreRouteArgs` (reprise d'un contact).
+          final args = ChambreRouteArgs.from(settings.arguments);
+          if (args == null) return null;
           return MaterialPageRoute(
-            builder: (_) => ChambreDetailPage(chambreId: id),
+            builder: (_) => ChambreDetailPage(
+              chambreId: args.chambreId,
+              resumeContact: args.resumeContact,
+            ),
           );
         }
         return null;

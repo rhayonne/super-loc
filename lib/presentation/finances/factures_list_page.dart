@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
+import 'package:habitafrance/utils/user_message.dart';
 import 'package:intl/intl.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/factures.dart';
@@ -16,11 +18,14 @@ import 'package:habitafrance/presentation/widgets/app_list_search_field.dart';
 import 'package:habitafrance/presentation/widgets/document_pdf_button.dart';
 import 'package:habitafrance/presentation/widgets/recette_nature_badge.dart';
 import 'package:habitafrance/presentation/widgets/recette_row_widgets.dart';
+import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/presentation/widgets/finance_summary_chip.dart';
 import 'package:habitafrance/presentation/widgets/recette_paiement_dialog.dart';
 import 'package:habitafrance/presentation/widgets/recette_selection.dart';
 import 'package:habitafrance/theme/app_breakpoints.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
+import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/theme/app_tab_bar.dart';
@@ -87,6 +92,14 @@ class _FacturesListPageState extends State<FacturesListPage>
     final ownerId = AuthService.currentUser?.id;
     if (ownerId == null) return [];
     return RecettesDatasource.listByOwner(ownerId);
+  }
+
+  /// « Réessayer » de l'onglet Dépenses / Factures.
+  void _reloadFactures() {
+    final f = _load();
+    setState(() {
+      _future = f;
+    });
   }
 
   Future<void> _refreshRecettes() async {
@@ -164,7 +177,10 @@ class _FacturesListPageState extends State<FacturesListPage>
                 return const Center(child: CircularProgressIndicator());
               }
               if (snap.hasError) {
-                return Center(child: Text('Erreur : ${snap.error}'));
+                return AppErrorState(
+                  error: snap.error!,
+                  onRetry: _refreshRecettes,
+                );
               }
               return FinancesVisionGenerale(recettes: snap.data ?? []);
             },
@@ -211,7 +227,10 @@ class _FacturesListPageState extends State<FacturesListPage>
                     return const Center(child: CircularProgressIndicator());
                   }
                   if (snap.hasError) {
-                    return Center(child: Text('Erreur : ${snap.error}'));
+                    return AppErrorState(
+                      error: snap.error!,
+                      onRetry: _reloadFactures,
+                    );
                   }
                   final all = snap.data ?? [];
                   if (all.isEmpty) {
@@ -253,7 +272,10 @@ class _FacturesListPageState extends State<FacturesListPage>
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
-          return Center(child: Text('Erreur : ${snap.error}'));
+          return AppErrorState(
+            error: snap.error!,
+            onRetry: _refreshRecettes,
+          );
         }
         final all = snap.data ?? [];
         return RecettesTab(
@@ -524,7 +546,7 @@ class _RecettesTabState extends State<RecettesTab> {
       await widget.onRefresh();
     } catch (e) {
       messenger.showSnackBar(SnackBar(
-        content: Text('Échec de l\'enregistrement : $e'),
+        content: Text('Échec de l\'enregistrement : ${userMessage(e)}'),
         backgroundColor: AppColors.error,
       ));
       return;
@@ -544,7 +566,7 @@ class _RecettesTabState extends State<RecettesTab> {
               if (mounted) await widget.onRefresh();
             } catch (e) {
               messenger.showSnackBar(SnackBar(
-                content: Text('Annulation impossible : $e'),
+                content: Text('Annulation impossible : ${userMessage(e)}'),
                 backgroundColor: AppColors.error,
               ));
             }
@@ -651,8 +673,12 @@ class _RecettesTabState extends State<RecettesTab> {
           ),
           onChanged: (_) {},
         ),
+        // Barre de titre + recherche restent fixes (en haut) ; TOUT le reste
+        // défile d'un seul tenant. Avant, la liste vivait dans un `Expanded`
+        // sous filtres + cartes de synthèse : à ~600 px de haut il ne lui
+        // restait que ~130 px, défilant dans la page qui défile.
         Expanded(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -715,7 +741,7 @@ class _RecettesTabState extends State<RecettesTab> {
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
                   children: [
-                    _SummaryChip(
+                    FinanceSummaryChip(
                       label: 'Total à recevoir (bail)',
                       amount: totals.aRecevoir,
                       caption: _captionARecevoir(totals),
@@ -723,7 +749,7 @@ class _RecettesTabState extends State<RecettesTab> {
                       selected: _filter.statut == 'a_recevoir',
                       onTap: () => toggleStatut('a_recevoir'),
                     ),
-                    _SummaryChip(
+                    FinanceSummaryChip(
                       label: 'Échéance du mois',
                       amount: totals.echeanceMois,
                       caption: '${_plural(totals.echeanceMoisCount, 'échéance')} · $mois',
@@ -734,7 +760,7 @@ class _RecettesTabState extends State<RecettesTab> {
                               ? RecettePeriode.toutes
                               : RecettePeriode.ceMois)),
                     ),
-                    _SummaryChip(
+                    FinanceSummaryChip(
                       label: 'Reçu',
                       amount: totals.recu,
                       caption: _plural(totals.recuCount, 'ligne'),
@@ -742,7 +768,7 @@ class _RecettesTabState extends State<RecettesTab> {
                       selected: _filter.statut == 'recu',
                       onTap: () => toggleStatut('recu'),
                     ),
-                    _SummaryChip(
+                    FinanceSummaryChip(
                       label: 'En retard',
                       amount: totals.enRetard,
                       caption: _plural(totals.enRetardCount, 'ligne'),
@@ -751,7 +777,7 @@ class _RecettesTabState extends State<RecettesTab> {
                       onTap: () => toggleStatut('en_retard'),
                     ),
                     if (totals.aPayer > 0)
-                      _SummaryChip(
+                      FinanceSummaryChip(
                         label: 'À payer (remboursements)',
                         amount: totals.aPayer,
                         caption: _plural(totals.aPayerCount, 'ligne'),
@@ -763,17 +789,16 @@ class _RecettesTabState extends State<RecettesTab> {
                 ),
                 const SizedBox(height: AppSpacing.md),
 
-                // ── Liste ─────────────────────────────────────────────────
-                Expanded(
-                  child: rows.isEmpty
-                      ? _buildEmpty()
-                      : LayoutBuilder(
-                          builder: (ctx, constraints) =>
-                              constraints.maxWidth < _cardsBreakpoint
-                                  ? _buildCards(rows)
-                                  : _buildTable(rows, constraints.maxWidth),
-                        ),
-                ),
+                // ── Liste (hauteur naturelle) ─────────────────────────────
+                if (rows.isEmpty)
+                  _buildEmpty()
+                else
+                  LayoutBuilder(
+                    builder: (ctx, constraints) =>
+                        constraints.maxWidth < _cardsBreakpoint
+                            ? _buildCards(rows)
+                            : _buildTable(rows, constraints.maxWidth),
+                  ),
               ],
             ),
           ),
@@ -794,8 +819,9 @@ class _RecettesTabState extends State<RecettesTab> {
 
   Widget _buildEmpty() {
     final none = widget.recettes.isEmpty;
-    return Center(
-      child: SingleChildScrollView(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+      child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -848,11 +874,10 @@ class _RecettesTabState extends State<RecettesTab> {
               : (_, asc) => _sortBy(fields[i]!, asc),
         );
     return SingleChildScrollView(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: maxWidth),
-          child: DataTable(
+      scrollDirection: Axis.horizontal,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: maxWidth),
+        child: DataTable(
             columnSpacing: AppSpacing.lg,
             sortColumnIndex: sortIdx < 0 ? null : sortIdx,
             sortAscending: _sortAsc,
@@ -888,7 +913,6 @@ class _RecettesTabState extends State<RecettesTab> {
                 ]),
             ],
           ),
-        ),
       ),
     );
   }
@@ -929,16 +953,11 @@ class _RecettesTabState extends State<RecettesTab> {
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
-        Expanded(
-          child: ListView.separated(
-            itemCount: rows.length,
-            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-            itemBuilder: (_, i) => RecetteCard(
-              recette: rows[i],
-              actions: _actions(rows[i]),
-            ),
-          ),
-        ),
+        // Column (pas de ListView imbriqué) : la page entière défile.
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0) const SizedBox(height: AppSpacing.sm),
+          RecetteCard(recette: rows[i], actions: _actions(rows[i])),
+        ],
       ],
     );
   }
@@ -958,20 +977,36 @@ class _RecettesTabState extends State<RecettesTab> {
       onMarkLate: () => _markLate(r),
       onNotifier: kind == null ? null : () => _prevenirLocataire(r, kind),
     );
-    if (kind == null) return menu;
+    // Action principale visible (audit : « Marquer reçu » ne doit pas se cacher
+    // dans le menu ⋮) : seulement sur les lignes encore à encaisser.
+    final primary = r.statut == 'recu'
+        ? null
+        : AppButton.primary(
+            key: Key('recette_action_principale_${r.id}'),
+            label: marquerRecuLabel(r),
+            icon: Icons.check_circle_outline,
+            size: AppButtonSize.small,
+            onPressed: () => _markPaid(r),
+          );
+    if (kind == null && primary == null) return menu;
     // « Quittance » (loyer soldé) ou « Reçu » (dépôt / paiement partiel) : le
     // bouton Document standard, à côté du menu ⋮.
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.xs,
+      runSpacing: AppSpacing.xs,
       children: [
-        DocumentPdfButton(
-          label: quittanceButtonLabel(kind),
-          onPressed: () => openQuittanceBailleur(
-            context,
-            r,
-            onOuvrirProfil: widget.onOuvrirProfil,
+        ?primary,
+        if (kind != null)
+          DocumentPdfButton(
+            label: quittanceButtonLabel(kind),
+            onPressed: () => openQuittanceBailleur(
+              context,
+              r,
+              onOuvrirProfil: widget.onOuvrirProfil,
+            ),
           ),
-        ),
         menu,
       ],
     );
@@ -1018,7 +1053,7 @@ class _RecettesTabState extends State<RecettesTab> {
     } catch (e) {
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(SnackBar(
-        content: Text('Notification impossible : $e'),
+        content: Text('Notification impossible : ${userMessage(e)}'),
         backgroundColor: AppColors.error,
         duration: const Duration(seconds: 4),
       ));
@@ -1096,67 +1131,16 @@ class _FilterDropdown<T> extends StatelessWidget {
   }
 }
 
-class _SummaryChip extends StatelessWidget {
-  final String label;
-  final double amount;
-  final String? caption;
-  final Color color;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  const _SummaryChip({
-    required this.label,
-    required this.amount,
-    this.caption,
-    required this.color,
-    required this.selected,
-    this.onTap,
-  });
-
-  static final _fmt =
-      NumberFormat.currency(locale: 'fr_FR', symbol: '€', decimalDigits: 2);
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        constraints: const BoxConstraints(minWidth: 150, maxWidth: 260),
-        padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md, vertical: AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.12) : AppColors.surfaceContainerLowest,
-          border: Border.all(
-            color: selected ? color : AppColors.outlineVariant,
-            width: selected ? 2 : 1,
-          ),
-          borderRadius: AppRadius.borderMd,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label,
-                style:
-                    AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant)),
-            Text(_fmt.format(amount),
-                style: AppTypography.dataMd.copyWith(
-                    color: color, fontWeight: FontWeight.w700, fontSize: 18)),
-            if (caption != null)
-              Text(caption!,
-                  style: AppTypography.labelSm
-                      .copyWith(color: AppColors.onSurfaceVariant),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
+
+/// Libellé de l'action d'encaissement (bouton visible de la ligne **et** entrée
+/// du menu ⋮) : un acompte déjà versé → « Enregistrer un paiement ».
+@visibleForTesting
+String marquerRecuLabel(RecetteModel r) => r.isPartiel
+    ? 'Enregistrer un paiement'
+    : r.isRemboursement
+        ? 'Marquer payé'
+        : 'Marquer reçu';
 
 /// Libellé de l'entrée « Prévenir » du menu ⋮ d'une ligne de Recettes : sur une
 /// ligne déjà reçue, l'action prévient que le DOCUMENT est disponible.
@@ -1199,11 +1183,7 @@ class _ActionMenu extends StatelessWidget {
             child: Row(children: [
               const Icon(Icons.check_circle_outline, size: 18),
               const SizedBox(width: 8),
-              Text(recette.isPartiel
-                  ? 'Enregistrer un paiement'
-                  : recette.isRemboursement
-                      ? 'Marquer payé'
-                      : 'Marquer reçu'),
+              Text(marquerRecuLabel(recette)),
             ]),
           ),
         if (onNotifier != null)

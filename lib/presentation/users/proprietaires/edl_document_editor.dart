@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:habitafrance/presentation/users/proprietaires/edl_section_label.dart';
 import 'package:habitafrance/presentation/widgets/app_date_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
@@ -751,7 +752,7 @@ class _EdlCompositionSectionState extends State<EdlCompositionSection> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Commentaire — ${s.nom}'),
+        title: Text('Commentaire — ${edlSectionDisplayName(s.nom)}'),
         content: SizedBox(
           width: 420,
           child: TextField(
@@ -784,7 +785,7 @@ class _EdlCompositionSectionState extends State<EdlCompositionSection> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Supprimer « ${s.nom} » ?'),
+        title: Text('Supprimer « ${edlSectionDisplayName(s.nom)} » ?'),
         content: const Text('Toutes les lignes de cette pièce seront supprimées.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
@@ -879,7 +880,7 @@ class _EdlCompositionSectionState extends State<EdlCompositionSection> {
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
         tilePadding: EdgeInsets.zero,
-        title: Text(s.nom, style: AppTypography.titleLg),
+        title: Text(edlSectionDisplayName(s.nom), style: AppTypography.titleLg),
         subtitle: Text('${s.lignes.length} ligne(s)',
             style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant)),
         childrenPadding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -1153,7 +1154,7 @@ class _SectionTable extends StatelessWidget {
                     size: 18, color: AppColors.primary),
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
-                  child: Text(section.nom,
+                  child: Text(edlSectionDisplayName(section.nom),
                       style: AppTypography.titleLg,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis),

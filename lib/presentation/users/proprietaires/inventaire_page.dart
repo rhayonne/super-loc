@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
+import 'package:habitafrance/utils/user_message.dart';
 import 'package:habitafrance/presentation/widgets/app_date_picker.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:habitafrance/data/datasources/auth_service.dart';
@@ -129,7 +131,7 @@ class _InventairePageState extends State<InventairePage> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
-          return Center(child: Text('Erreur : ${snapshot.error}'));
+          return AppErrorState(error: snapshot.error!, onRetry: _reload);
         }
         final data = snapshot.data!;
 
@@ -1260,7 +1262,7 @@ class _InventaireFormState extends State<InventaireArticleForm> {
         widget.onClose(true);
       }
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -1417,8 +1419,14 @@ class _InventaireFormState extends State<InventaireArticleForm> {
         // Erreur ≠ « aucun immeuble » : sans ce garde, le formulaire s'ouvre
         // avec des listes vides et paraît cassé.
         if (snapshot.hasError) {
-          return Center(
-            child: Text('Erreur de chargement : ${snapshot.error}'),
+          return AppErrorState(
+            error: snapshot.error!,
+            onRetry: () {
+              final f = _loadBundle();
+              setState(() {
+                _bundleFuture = f;
+              });
+            },
           );
         }
         final bundle =

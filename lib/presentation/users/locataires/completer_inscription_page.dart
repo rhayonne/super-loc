@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/password_service.dart';
 import 'package:habitafrance/data/models/users_client.dart';
+import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/utils/phone_field.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
@@ -203,10 +204,10 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: AppSpacing.xl),
-                    FilledButton(
+                    AppButton.primary(
+                      label: "Aller à l'accueil",
                       onPressed: () =>
                           Navigator.of(context).pushReplacementNamed('/'),
-                      child: const Text("Aller à l'accueil"),
                     ),
                   ],
                 ),
@@ -238,7 +239,7 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                   ),
                   child: FormBuilder(
                     key: _formKey,
-                    child: Column(
+                    child: AutofillGroup(child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
@@ -256,17 +257,10 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                         const SizedBox(height: AppSpacing.xl),
 
                         // ── E-mail (lecture seule) ───────────────────────
-                        _label('E-MAIL'),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                            vertical: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceContainerLow,
-                            borderRadius: AppRadius.borderSm,
-                            border:
-                                Border.all(color: AppColors.outlineVariant),
+                        InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'E-mail',
+                            floatingLabelBehavior: FloatingLabelBehavior.always,
                           ),
                           child: Text(
                             profile.email,
@@ -276,13 +270,15 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                         const SizedBox(height: AppSpacing.md),
 
                         // ── Nom complet (pré-rempli) ─────────────────────
-                        _label('NOM COMPLET'),
                         FormBuilderTextField(
                           name: 'full_name',
+                          autofillHints: const [AutofillHints.name],
                           onChanged: (_) => _revalidateIfError(const ['full_name']),
                           initialValue: profile.fullName ?? '',
                           textCapitalization: TextCapitalization.words,
                           decoration: const InputDecoration(
+                            labelText: 'Nom complet',
+                            floatingLabelBehavior: FloatingLabelBehavior.always,
                             hintText: 'Jean Dupont',
                           ),
                           validator: FormBuilderValidators.required(
@@ -292,28 +288,22 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                         const SizedBox(height: AppSpacing.md),
 
                         // ── Téléphone (pré-rempli si fourni) ────────────
-                        _label('TÉLÉPHONE (facultatif)'),
                         PhoneField(
                           name: 'phone',
+                          labelText: 'Téléphone (facultatif)',
                           initialValue: profile.phone,
                         ),
                         const SizedBox(height: AppSpacing.md),
 
                         // ── Date de naissance ────────────────────────────
-                        _label('DATE DE NAISSANCE (facultatif)'),
                         InkWell(
                           onTap: _pickDob,
                           borderRadius: AppRadius.borderSm,
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                              vertical: 14,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceContainerLowest,
-                              borderRadius: AppRadius.borderSm,
-                              border: Border.all(color: AppColors.primary),
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              labelText: 'Date de naissance (facultatif)',
+                              floatingLabelBehavior:
+                                  FloatingLabelBehavior.always,
                             ),
                             child: Row(
                               children: [
@@ -354,7 +344,6 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                         const SizedBox(height: AppSpacing.md),
 
                         // ── Mot de passe ─────────────────────────────────
-                        _label('MOT DE PASSE'),
                         // La règle est annoncée AVANT la saisie.
                         Padding(
                           padding: const EdgeInsets.only(
@@ -369,10 +358,12 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                         ),
                         FormBuilderTextField(
                           name: 'password',
+                          autofillHints: const [AutofillHints.newPassword],
                           onChanged: (_) => _revalidateIfError(const ['password', 'password_confirm']),
                           obscureText: _obscurePwd,
                           decoration: InputDecoration(
-                            hintText: '••••••••',
+                            labelText: 'Mot de passe',
+                            floatingLabelBehavior: FloatingLabelBehavior.always,
                             suffixIcon: IconButton(
                               icon: Icon(
                                 _obscurePwd
@@ -391,13 +382,14 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                         const SizedBox(height: AppSpacing.md),
 
                         // ── Confirmer le mot de passe ────────────────────
-                        _label('CONFIRMER LE MOT DE PASSE'),
                         FormBuilderTextField(
                           name: 'password_confirm',
+                          autofillHints: const [AutofillHints.newPassword],
                           onChanged: (_) => _revalidateIfError(const ['password_confirm']),
                           obscureText: _obscureConfirm,
                           decoration: InputDecoration(
-                            hintText: '••••••••',
+                            labelText: 'Confirmer le mot de passe',
+                            floatingLabelBehavior: FloatingLabelBehavior.always,
                             suffixIcon: IconButton(
                               icon: Icon(
                                 _obscureConfirm
@@ -421,25 +413,14 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
                         ),
                         const SizedBox(height: AppSpacing.xl),
 
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            onPressed:
-                                _isLoading ? null : () => _submit(profile),
-                            child: _isLoading
-                                ? SizedBox(
-                                    height: 22,
-                                    width: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      color: AppColors.onPrimary,
-                                    ),
-                                  )
-                                : const Text('Finaliser mon inscription'),
-                          ),
+                        AppButton.primary(
+                          label: 'Finaliser mon inscription',
+                          fullWidth: true,
+                          isBusy: _isLoading,
+                          onPressed: _isLoading ? null : () => _submit(profile),
                         ),
                       ],
-                    ),
+                    )),
                   ),
                 ),
               ),
@@ -450,14 +431,4 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
     );
   }
 
-  Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-        child: Text(
-          text,
-          style: AppTypography.labelSm.copyWith(
-            color: AppColors.onSurfaceVariant,
-            letterSpacing: 1.2,
-          ),
-        ),
-      );
 }

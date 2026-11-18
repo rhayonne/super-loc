@@ -149,4 +149,76 @@ void main() {
             'Les échéances apparaissent quand le locataire et vous avez signé le bail (dépôt de garantie + loyers).'),
         findsOneWidget);
   });
+
+  testWidgets('« Marquer reçu » visible sur une ligne à encaisser (pas dans le menu seulement)', (tester) async {
+    await pump(tester, [rec(1), rec(2, statut: 'recu', montantRecu: 450)]);
+    final btn = find.byKey(const Key('recette_action_principale_1'));
+    expect(btn, findsOneWidget);
+    expect(find.descendant(of: btn, matching: find.text('Marquer reçu')), findsOneWidget);
+    // Ligne déjà reçue : pas de bouton principal.
+    expect(find.byKey(const Key('recette_action_principale_2')), findsNothing);
+  });
+
+  testWidgets('bouton principal : acompte → « Enregistrer un paiement » ; 360 px sans overflow', (tester) async {
+    await pump(tester, [rec(1, montantRecu: 200)], w: 360);
+    final btn = find.byKey(const Key('recette_action_principale_1'));
+    expect(btn, findsOneWidget);
+    expect(find.descendant(of: btn, matching: find.textContaining('Enregistrer un paiement')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('marquerRecuLabel suit l\'état de la ligne', () {
+    expect(marquerRecuLabel(rec(1)), 'Marquer reçu');
+    expect(marquerRecuLabel(rec(1, montantRecu: 100)), 'Enregistrer un paiement');
+  });
+
+  testWidgets('recherche par mots croisant locataire + mois (F5)', (tester) async {
+    await pump(tester, data);
+    await tester.enterText(find.byType(TextField).first, 'Lucas décembre 2026');
+    await tester.pumpAndSettle();
+    expect(find.text('Loyer — décembre 2026'), findsNWidgets(1));
+    expect(find.text('Aucune recette pour ces filtres.'), findsNothing);
+    // L'ordre des mots est libre ; Sofia (autre locataire) est exclue.
+    await tester.enterText(find.byType(TextField).first, '2026 lucas DECEMBRE');
+    await tester.pumpAndSettle();
+    expect(find.text('Loyer — décembre 2026'), findsWidgets);
+    await tester.enterText(find.byType(TextField).first, 'sofia lucas');
+    await tester.pumpAndSettle();
+    expect(find.text('Aucune recette pour ces filtres.'), findsOneWidget);
+  });
+
+  testWidgets('écran bas (600 px) : un seul défilement vertical, la liste n\'est pas une fenêtre minuscule (F5)', (tester) async {
+    tester.view.physicalSize = const Size(1400, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final many = [for (var i = 1; i <= 12; i++) rec(i, echeance: DateTime(2027, 1, i))];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: RecettesTab(recettes: many, onAjouter: () {}, onRefresh: () async {}),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final verticaux = tester
+        .widgetList<Scrollable>(find.byType(Scrollable))
+        .where((s) => s.axis == Axis.vertical);
+    expect(verticaux.length, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cartes (< 1300 px) : un seul défilement vertical aussi', (tester) async {
+    tester.view.physicalSize = const Size(700, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: RecettesTab(recettes: data, onAjouter: () {}, onRefresh: () async {}),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final verticaux = tester
+        .widgetList<Scrollable>(find.byType(Scrollable))
+        .where((s) => s.axis == Axis.vertical);
+    expect(verticaux.length, 1);
+    expect(tester.takeException(), isNull);
+  });
 }

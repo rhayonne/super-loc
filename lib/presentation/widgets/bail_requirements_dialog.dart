@@ -66,7 +66,7 @@ class _BailRequirementsBodyState extends State<_BailRequirementsBody> {
         .timeout(const Duration(seconds: 15),
             onTimeout: () => throw Exception(
                 'Chargement trop long — vérifiez votre connexion et réessayez.'));
-    if (edl == null) throw Exception('EDL introuvable');
+    if (edl == null) throw Exception('État des lieux introuvable');
     int garants = 0;
     if (edl.locataireId != null) {
       try {
@@ -211,7 +211,7 @@ class _BailRequirementsBodyState extends State<_BailRequirementsBody> {
         final edl = d.edl;
         final reqs = _requirements(d);
         final asProp = widget.asProprietaire;
-        final code = edl.code ?? 'EDL #${edl.id}';
+        final code = edl.code ?? 'État des lieux #${edl.id}';
         final contactNom =
             asProp ? (edl.locataireNom ?? '—') : (edl.proprietaireNom ?? '—');
         final contactTel =
@@ -268,7 +268,7 @@ class _BailRequirementsBodyState extends State<_BailRequirementsBody> {
                         ]),
                       ),
                     const SizedBox(height: 2),
-                    SelectableText('Code EDL : $code',
+                    SelectableText('Code de l\'état des lieux : $code',
                         style: AppTypography.labelSm
                             .copyWith(color: AppColors.onSurfaceVariant)),
                   ],

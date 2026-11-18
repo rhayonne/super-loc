@@ -93,7 +93,11 @@ IconData _iconeDepuisLibelle(String label) {
   return Icons.subdirectory_arrow_right;
 }
 
-const double _childRowH = 40;
+/// Hauteur d'une ligne de sous-menu : ≥ 44 (cible tactile, WCAG 2.5.5 / HIG).
+const double _childRowH = 44;
+
+/// Hauteur minimale d'une ligne de menu (même référence tactile).
+const double _navRowMinH = 44;
 
 /// Barre latérale personnalisée gérant les **sous-menus** (ce que sidebarx ne
 /// sait pas faire). Réutilise l'en-tête / le bouton de repli existants
@@ -150,7 +154,7 @@ class AppNavSidebar extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (final e in entries)
-                        _NavEntryTile(
+                        NavEntryTile(
                           entry: e,
                           extended: extended,
                           onExpandSidebar: () => controller.setExtended(true),
@@ -179,11 +183,14 @@ class AppNavSidebar extends StatelessWidget {
   }
 }
 
-class _NavEntryTile extends StatelessWidget {
+/// Une entrée du menu (feuille ou groupe). Public pour être testable sans la
+/// coquille complète (l'en-tête de la barre lit la session Supabase).
+@visibleForTesting
+class NavEntryTile extends StatelessWidget {
   final NavEntry entry;
   final bool extended;
   final VoidCallback onExpandSidebar;
-  const _NavEntryTile({
+  const NavEntryTile({
     required this.entry,
     required this.extended,
     required this.onExpandSidebar,
@@ -218,6 +225,7 @@ class _NavEntryTile extends StatelessWidget {
                 noOuterMargin: true,
                 trailing: Icon(Icons.expand_less,
                     size: 18, color: AppColors.primary),
+                expanded: true,
                 onTap: entry.onTap,
               ),
               _NavChildren(children: entry.children),
@@ -276,6 +284,7 @@ class _NavEntryTile extends StatelessWidget {
           ? Icon(Icons.expand_more,
               size: 18, color: AppColors.onSurfaceVariant)
           : null,
+      expanded: entry.isGroup ? false : null,
       onTap: () {
         // Replié : on ouvre d'abord la barre pour révéler les sous-menus.
         if (entry.isGroup && !extended) onExpandSidebar();
@@ -359,7 +368,13 @@ class _NavChildRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = child.selected;
-    return Padding(
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: child.label,
+      container: true,
+      explicitChildNodes: false,
+      child: Padding(
       padding: const EdgeInsets.only(left: 36, right: 8),
       child: Material(
         color: Colors.transparent,
@@ -397,7 +412,7 @@ class _NavChildRow extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -419,6 +434,10 @@ class _NavRow extends StatelessWidget {
   /// menu de plus.
   final bool dense;
 
+  /// Groupe : `true` = sous-menus affichés, `false` = repliés. Null = simple
+  /// feuille (pas de notion d'ouverture). Lu par les lecteurs d'écran.
+  final bool? expanded;
+
   const _NavRow({
     required this.icon,
     required this.label,
@@ -430,6 +449,7 @@ class _NavRow extends StatelessWidget {
     this.trailing,
     this.noOuterMargin = false,
     this.dense = false,
+    this.expanded,
   });
 
   @override
@@ -460,6 +480,9 @@ class _NavRow extends StatelessWidget {
           borderRadius: AppRadius.borderMd,
           hoverColor: AppColors.navHover,
           child: Container(
+            // Cible tactile ≥ 44 même pour la ligne « dense ».
+            constraints: const BoxConstraints(minHeight: _navRowMinH),
+            alignment: Alignment.centerLeft,
             padding: EdgeInsets.symmetric(
                 horizontal: 8, vertical: dense ? 6 : 10),
             decoration: BoxDecoration(
@@ -495,8 +518,18 @@ class _NavRow extends StatelessWidget {
       ),
     );
 
-    if (extended) return row;
-    return Tooltip(message: label, child: row);
+    // Lecteur d'écran : un bouton nommé, « sélectionné » s'il est la page
+    // courante, « déplié/replié » s'il ouvre des sous-menus.
+    final accessible = Semantics(
+      button: true,
+      selected: selected || highlight,
+      expanded: expanded,
+      label: label,
+      container: true,
+      child: row,
+    );
+    if (extended) return accessible;
+    return Tooltip(message: label, child: accessible);
   }
 }
 

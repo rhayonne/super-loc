@@ -55,7 +55,11 @@ class NotificationCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(_icon, size: 20, color: AppColors.primary),
+            Icon(
+              _icon,
+              size: 20,
+              color: unread ? AppColors.primary : AppColors.onSurfaceVariant,
+            ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
@@ -64,6 +68,8 @@ class NotificationCard extends StatelessWidget {
                   Text(notification.title,
                       style: AppTypography.titleLg.copyWith(
                         fontWeight: unread ? FontWeight.w700 : FontWeight.w500,
+                        // Lue : teinte secondaire (AA), pas d'Opacity.
+                        color: unread ? null : AppColors.onSurfaceVariant,
                       )),
                   if (notification.body != null &&
                       notification.body!.isNotEmpty) ...[

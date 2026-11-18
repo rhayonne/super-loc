@@ -12,6 +12,9 @@ import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/auth_error.dart';
+import 'package:habitafrance/data/contact_intent.dart';
+import 'package:habitafrance/presentation/login_dialog.dart' show resumeContactIntent;
+import 'package:habitafrance/presentation/widgets/app_button.dart';
 
 class CrierCompteLocatairePage extends StatefulWidget {
   const CrierCompteLocatairePage({super.key});
@@ -75,9 +78,15 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
       if (!mounted) return;
 
       if (response.session == null) {
-        _showSuccessDialog();
+        // Confirmation par e-mail requise : on prévient que l'annonce que la
+        // personne voulait contacter l'attend (intention mémorisée, B1).
+        final intent = await ContactIntentStore.peek();
+        if (!mounted) return;
+        _showSuccessDialog(retourAnnonce: intent != null);
       } else {
-        Navigator.of(context).pushReplacementNamed('/profile');
+        final nav = Navigator.of(context);
+        nav.pushReplacementNamed('/profile');
+        resumeContactIntent(nav); // revient à l'annonce visée, s'il y en a une
       }
     } catch (e) {
       _showError(authErrorMessage(e));
@@ -93,24 +102,26 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _showSuccessDialog() {
+  void _showSuccessDialog({bool retourAnnonce = false}) {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
         title: const Text('Vérifiez vos e-mails'),
-        content: const Text(
+        content: Text(
           'Un e-mail de confirmation a été envoyé à votre adresse.\n\n'
           'Cliquez sur le lien pour activer votre compte, '
-          'puis revenez vous connecter.',
+          'puis revenez vous connecter.'
+          '${retourAnnonce ? '\n\nAprès votre connexion, nous vous ramènerons '
+              'à l\'annonce que vous vouliez contacter.' : ''}',
         ),
         actions: [
-          FilledButton(
+          AppButton.primary(
+            label: 'Se connecter',
             onPressed: () {
               Navigator.of(context).pop();
               Navigator.of(context).pushReplacementNamed('/');
             },
-            child: const Text('Se connecter'),
           ),
         ],
       ),
@@ -149,7 +160,7 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
               ),
               child: FormBuilder(
                 key: _formKey,
-                child: Column(
+                child: AutofillGroup(child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text('Créez votre compte', style: AppTypography.headlineMd),
@@ -163,11 +174,13 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
                     const SizedBox(height: AppSpacing.xl),
 
                     // ── Nom complet ──────────────────────────────────────
-                    _label('NOM COMPLET'),
                     FormBuilderTextField(
                       name: 'full_name',
+                      autofillHints: const [AutofillHints.name],
                       onChanged: (_) => _revalidateIfError(const ['full_name']),
                       decoration: const InputDecoration(
+                        labelText: 'Nom complet',
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
                         hintText: 'Jean Dupont',
                       ),
                       textCapitalization: TextCapitalization.words,
@@ -178,18 +191,19 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
                     const SizedBox(height: AppSpacing.md),
 
                     // ── E-mail ───────────────────────────────────────────
-                    _label('E-MAIL'),
-                    EmailField(name: 'email', required: true),
+                    EmailField(
+                      name: 'email',
+                      required: true,
+                      autofillHints: const [AutofillHints.email],
+                    ),
                     const SizedBox(height: AppSpacing.md),
 
                     // ── Téléphone ────────────────────────────────────────
-                    _label('TÉLÉPHONE (facultatif)'),
-                    PhoneField(name: 'phone'),
+                    PhoneField(name: 'phone', labelText: 'Téléphone (facultatif)'),
                     const SizedBox(height: AppSpacing.md),
 
                     // ── Date de naissance ────────────────────────────────
-                    _label('DATE DE NAISSANCE (facultatif)'),
-                    FormBuilderDateTimePicker(
+                                        FormBuilderDateTimePicker(
                       name: 'date_of_birth',
                       inputType: InputType.date,
                       locale: const Locale('fr'),
@@ -204,6 +218,8 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
                         lastDate: lastDateAllowed,
                       ),
                       decoration: const InputDecoration(
+                        labelText: 'Date de naissance (facultatif)',
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
                         hintText: 'JJ/MM/AAAA',
                         prefixIcon: Icon(Icons.calendar_today_outlined),
                       ),
@@ -238,16 +254,17 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
                     const SizedBox(height: AppSpacing.md),
 
                     // ── Mot de passe ─────────────────────────────────────
-                    _label('MOT DE PASSE'),
                     FormBuilderTextField(
                       name: 'password',
+                      autofillHints: const [AutofillHints.newPassword],
                       onChanged: (_) => _revalidateIfError(const [
                         'password',
                         'password_confirm',
                       ]),
                       obscureText: _obscurePwd,
                       decoration: InputDecoration(
-                        hintText: '••••••••',
+                        labelText: 'Mot de passe',
+ floatingLabelBehavior: FloatingLabelBehavior.always,
                         suffixIcon: IconButton(
                           icon: Icon(
                             _obscurePwd
@@ -274,14 +291,15 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
                     const SizedBox(height: AppSpacing.md),
 
                     // ── Confirmer le mot de passe ────────────────────────
-                    _label('CONFIRMER LE MOT DE PASSE'),
                     FormBuilderTextField(
                       name: 'password_confirm',
+                      autofillHints: const [AutofillHints.newPassword],
                       onChanged: (_) =>
                           _revalidateIfError(const ['password_confirm']),
                       obscureText: _obscureConfirm,
                       decoration: InputDecoration(
-                        hintText: '••••••••',
+                        labelText: 'Confirmer le mot de passe',
+ floatingLabelBehavior: FloatingLabelBehavior.always,
                         suffixIcon: IconButton(
                           icon: Icon(
                             _obscureConfirm
@@ -311,24 +329,14 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
                     ),
                     const SizedBox(height: AppSpacing.xl),
 
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: _isLoading ? null : _submit,
-                        child: _isLoading
-                            ? SizedBox(
-                                height: 22,
-                                width: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  color: AppColors.onPrimary,
-                                ),
-                              )
-                            : const Text("Créer mon compte"),
-                      ),
+                    AppButton.primary(
+                      label: 'Créer mon compte',
+                      fullWidth: true,
+                      isBusy: _isLoading,
+                      onPressed: _isLoading ? null : _submit,
                     ),
                   ],
-                ),
+                )),
               ),
             ),
           ),
@@ -337,14 +345,4 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
     );
   }
 
-  Widget _label(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-    child: Text(
-      text,
-      style: AppTypography.labelSm.copyWith(
-        color: AppColors.onSurfaceVariant,
-        letterSpacing: 1.2,
-      ),
-    ),
-  );
 }

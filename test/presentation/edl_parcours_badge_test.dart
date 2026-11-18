@@ -35,11 +35,12 @@ void main() {
       );
     });
 
-    test('finalisé non accepté → « EDL à signer » (libellé unifié)', () {
+    test('finalisé non accepté → « État des lieux à signer » (libellé unifié)', () {
       final i = edlParcoursInfo(_edl(accepte: false));
       expect(i.kind, EdlParcoursKind.aSigner);
-      expect(i.label, 'EDL à signer');
-      expect(i.tooltip, contains("Accepter et signer l'EDL"));
+      expect(i.label, kLabelEdlASigner);
+      expect(i.label, 'État des lieux à signer');
+      expect(i.tooltip, contains("Accepter et signer l'état des lieux"));
     });
 
     test('bail : sous-libellé lisible, infobulle complète', () {
@@ -117,11 +118,36 @@ void main() {
       );
     });
 
-    test('bailleur a signé → « Voir le bail »', () {
-      expect(edlBailActionLabel(_edl(bailProprio: true)), 'Voir le bail');
+    test('bailleur a signé → « Consulter le bail »', () {
+      expect(edlBailActionLabel(_edl(bailProprio: true)), 'Consulter le bail');
       expect(
         edlBailActionLabel(_edl(bailProprio: true, bailLocataire: true)),
-        'Voir le bail',
+        'Consulter le bail',
+      );
+    });
+  });
+
+  group('bailActionLabelFor (libellé selon qui regarde)', () {
+    test('locataire : « Signer le bail » tant qu\'il n\'a pas signé', () {
+      expect(bailActionLabelFor(_edl(), viewerRole: 'locataire'), 'Signer le bail');
+      // Le bailleur a signé mais pas lui → il doit encore signer.
+      expect(
+        bailActionLabelFor(_edl(bailProprio: true), viewerRole: 'locataire'),
+        'Signer le bail',
+      );
+    });
+
+    test('locataire ayant signé → « Consulter le bail »', () {
+      expect(
+        bailActionLabelFor(_edl(bailLocataire: true), viewerRole: 'locataire'),
+        'Consulter le bail',
+      );
+    });
+
+    test('bailleur ayant signé → « Consulter le bail » (le locataire peut manquer)', () {
+      expect(
+        bailActionLabelFor(_edl(bailProprio: true), viewerRole: 'proprietaire'),
+        'Consulter le bail',
       );
     });
   });

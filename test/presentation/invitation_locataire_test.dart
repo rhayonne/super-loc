@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/presentation/reset_password_page.dart';
 import 'package:habitafrance/presentation/users/locataires/completer_inscription_page.dart';
-import 'package:habitafrance/presentation/users/proprietaires/etat_de_lieux_page.dart'
+import 'package:habitafrance/presentation/widgets/inviter_locataire_dialog.dart'
     show invitationDateEntree, invitationFeedback, prepareLocataireName;
 import 'package:material_ui/material_ui.dart';
 

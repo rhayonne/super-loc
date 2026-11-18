@@ -9,7 +9,12 @@ import 'package:habitafrance/data/datasources/immeubles.dart';
 import 'package:habitafrance/data/models/chambre.dart';
 import 'package:habitafrance/data/models/etat_de_lieux.dart';
 import 'package:habitafrance/data/models/immeubles.dart';
+import 'package:habitafrance/presentation/users/proprietaires/nouveau_immeuble_page.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/presentation/widgets/app_empty_state.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
+import 'package:habitafrance/presentation/widgets/confirm_dialog.dart';
+import 'package:habitafrance/utils/user_message.dart';
 import 'package:habitafrance/presentation/widgets/number_stepper_field.dart';
 import 'package:habitafrance/presentation/widgets/form_page_header.dart';
 import 'package:habitafrance/presentation/widgets/photo_picker_field.dart';
@@ -45,6 +50,56 @@ ChambrePostSave chambrePostSaveAction({
   return ChambrePostSave.resetKeepingImmeuble;
 }
 
+/// Valeur « héritée » proposée pour la durée du bail : celle de la chambre
+/// (édition) sinon celle de l'immeuble, sinon le minimum légal du type de
+/// location (12 mois meublé, 36 non meublé).
+@visibleForTesting
+String dureeBailInitiale({
+  required ChambreModel? chambre,
+  required ImmeublesModel? immeuble,
+}) =>
+    chambre?.dureeBailMois?.toString() ??
+    immeuble?.dureeBailMois?.toString() ??
+    (immeuble?.locationMeuble == true ? '12' : '36');
+
+/// Idem pour le dépôt de garantie (peut être vide).
+@visibleForTesting
+String? depotInitial({
+  required ChambreModel? chambre,
+  required ImmeublesModel? immeuble,
+}) =>
+    chambre?.depotGarantieMois?.toString() ??
+    immeuble?.depotGarantieMois?.toString();
+
+
+/// Montant strictement positif exigé du loyer (M10) : une chambre sans loyer
+/// (ou à 0 €) fausserait l'annonce, les échéances et la caution (loyer × mois).
+/// Accepte la virgule française. Public pour être testé.
+@visibleForTesting
+String? loyerError(String? raw) {
+  final v = (raw ?? '').trim().replaceAll(',', '.');
+  if (v.isEmpty) return 'Indiquez le loyer mensuel';
+  final n = double.tryParse(v);
+  if (n == null) return 'Saisissez un montant (ex. 450 ou 450,50)';
+  if (n <= 0) return 'Le loyer doit être supérieur à 0 €';
+  return null;
+}
+
+/// Surface : facultative, mais si elle est saisie elle doit être un nombre > 0.
+@visibleForTesting
+String? surfaceError(String? raw) {
+  final v = (raw ?? '').trim().replaceAll(',', '.');
+  if (v.isEmpty) return null;
+  final n = double.tryParse(v);
+  if (n == null) return 'Saisissez un nombre (ex. 12 ou 12,5)';
+  if (n <= 0) return 'La surface doit être supérieure à 0 m²';
+  return null;
+}
+
+/// Un nombre décimal à 2 décimales max, virgule ou point (loyer, surface).
+final _decimalFormatter =
+    FilteringTextInputFormatter.allow(RegExp(r'^\d*[,.]?\d{0,2}'));
+
 class CreerChambrePage extends StatefulWidget {
   final ChambreModel? chambre;
   final VoidCallback? onSaved;
@@ -54,12 +109,30 @@ class CreerChambrePage extends StatefulWidget {
   /// immeuble via « Ajouter chambre ».
   final int? prefilledImmeubleId;
 
+  /// Remplace la lecture des immeubles du propriétaire (tests).
+  @visibleForTesting
+  final Future<List<ImmeublesModel>> Function()? immeublesLoader;
+
+  /// Remplace l'écriture en base (tests) : reçoit la chambre telle qu'elle
+  /// serait enregistrée.
+  @visibleForTesting
+  final Future<void> Function(ChambreModel chambre, {required bool isEditing})?
+      saver;
+
+  /// Raccourci « Inventaire » proposé dans le message qui suit la CRÉATION
+  /// d'une chambre (étape suivante : meubler la chambre). Null = pas de
+  /// raccourci, le message ne fait que dire quoi faire ensuite.
+  final VoidCallback? onOuvrirInventaire;
+
   const CreerChambrePage({
     super.key,
     this.chambre,
     this.onSaved,
     this.onBack,
     this.prefilledImmeubleId,
+    this.immeublesLoader,
+    this.saver,
+    this.onOuvrirInventaire,
   });
 
   @override
@@ -78,6 +151,11 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
   String? _mainPhoto;
   String? _pricePreview;
   bool _isSubmitting = false;
+
+  /// Le propriétaire n'a encore aucun immeuble et a choisi « Ajouter un
+  /// immeuble » : on rend le formulaire d'immeuble À LA PLACE de celui-ci (le
+  /// menu reste, aucune nouvelle route), puis on revient ici, liste rechargée.
+  bool _creatingImmeuble = false;
 
   // Pour le montant démonstratif du dépôt de garantie (loyer × nb mois).
   double? _loyer;
@@ -120,7 +198,7 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
             .where((i) => i.id == ch.immeubleId)
             .firstOrNull;
         if (match != null) {
-          setState(() => _selectedImmeuble = match);
+          _selectImmeuble(match);
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _formKey.currentState?.fields['immeuble']?.didChange(match);
           });
@@ -134,7 +212,7 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
             .where((i) => i.id == widget.prefilledImmeubleId)
             .firstOrNull;
         if (match != null) {
-          setState(() => _selectedImmeuble = match);
+          _selectImmeuble(match);
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _formKey.currentState?.fields['immeuble']?.didChange(match);
           });
@@ -143,7 +221,33 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
     }
   }
 
+  /// Choisit l'immeuble ET resynchronise les champs hérités (dépôt, durée).
+  ///
+  /// Pourquoi : ces champs portent une `ValueKey` liée à l'immeuble, donc un
+  /// NOUVEAU champ naît à chaque changement — et affiche la valeur héritée
+  /// du nouvel immeuble. Mais `FormBuilder.registerField` **réinjecte la
+  /// valeur précédente** (`_instantValue[name]`) dans le nouveau champ : le
+  /// formulaire montrait « 12 » tout en gardant « 36 » en mémoire, et c'est
+  /// « 36 » qui était enregistré (contrat faux). On aligne donc explicitement
+  /// la valeur du formulaire sur celle affichée.
+  void _selectImmeuble(ImmeublesModel? v) {
+    setState(() => _selectedImmeuble = v);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final fields = _formKey.currentState?.fields;
+      fields?['duree_bail_mois']?.didChange(
+        dureeBailInitiale(chambre: widget.chambre, immeuble: v),
+      );
+      fields?['depot_garantie_mois']?.didChange(
+        depotInitial(chambre: widget.chambre, immeuble: v),
+      );
+    });
+  }
+
   Future<_FormBundle> _loadBundle() async {
+    if (widget.immeublesLoader != null) {
+      return _FormBundle(immeubles: await widget.immeublesLoader!());
+    }
     final ownerId = AuthService.currentUser?.id;
     final immeubles = ownerId == null
         ? <ImmeublesModel>[]
@@ -200,27 +304,15 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
   Future<void> _deleteChambre() async {
     final ch = widget.chambre;
     if (ch == null) return;
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Supprimer la chambre'),
-        content: Text(
-          'La chambre « ${ch.roomName} » sera supprimée définitivement du '
+    final confirm = await showConfirmDialog(
+      context,
+      title: 'Supprimer la chambre',
+      message: 'La chambre « ${ch.roomName} » sera supprimée définitivement du '
           'système (avec son inventaire). Cette action est irréversible.',
-        ),
-        actions: [
-          AppButton.cancel(
-            label: 'Annuler',
-            onPressed: () => Navigator.pop(context, false),
-          ),
-          AppButton.delete(
-            label: 'Supprimer',
-            onPressed: () => Navigator.pop(context, true),
-          ),
-        ],
-      ),
+      confirmLabel: 'Supprimer',
+      destructive: true,
     );
-    if (confirm != true) return;
+    if (!confirm) return;
     setState(() => _isSubmitting = true);
     try {
       await ChambresDatasource.delete(ch.id);
@@ -230,7 +322,9 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
         setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Suppression impossible : $e')));
+        ).showSnackBar(SnackBar(
+          content: Text(userMessage(e, contexte: 'suppression chambre')),
+        ));
       }
     }
   }
@@ -284,20 +378,34 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
         ),
       );
 
-      if (_isEditing) {
+      if (widget.saver != null) {
+        await widget.saver!(model, isEditing: _isEditing);
+      } else if (_isEditing) {
         await ChambresDatasource.update(model);
       } else {
         await ChambresDatasource.create(model);
       }
 
       if (!mounted) return;
+      // Après une CRÉATION on dit quoi faire ensuite (le propriétaire ne sait
+      // pas que photos + inventaire précèdent l'état des lieux).
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             _isEditing
                 ? 'Chambre modifiée avec succès'
-                : 'Chambre créée avec succès',
+                : 'Chambre créée. Ensuite : ajoutez des photos et '
+                    "l'inventaire, puis créez l'état des lieux.",
           ),
+          duration: _isEditing
+              ? const Duration(seconds: 4)
+              : const Duration(seconds: 8),
+          action: (!_isEditing && widget.onOuvrirInventaire != null)
+              ? SnackBarAction(
+                  label: 'Inventaire',
+                  onPressed: widget.onOuvrirInventaire!,
+                )
+              : null,
         ),
       );
 
@@ -315,7 +423,7 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e, contexte: 'enregistrement chambre'))));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -459,8 +567,24 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
     );
   }
 
+  /// Retour du formulaire d'immeuble : on recharge la liste (le nouvel immeuble
+  /// y apparaît) et on rend la main au formulaire de chambre.
+  void _closeImmeubleCreation() {
+    final f = _loadBundle();
+    setState(() {
+      _creatingImmeuble = false;
+      _bundleFuture = f;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_creatingImmeuble) {
+      return NouveauImmeublePage(
+        onSaved: _closeImmeubleCreation,
+        onBack: _closeImmeubleCreation,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -492,19 +616,28 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snapshot.hasError) {
-                return Center(child: Text('Erreur : ${snapshot.error}'));
+                return AppErrorState(
+                  error: snapshot.error!,
+                  onRetry: () {
+                    final f = _loadBundle();
+                    setState(() {
+                      _bundleFuture = f;
+                    });
+                  },
+                );
               }
               final bundle = snapshot.data!;
 
               if (!_isEditing && bundle.immeubles.isEmpty) {
-                return Padding(
-                  padding: const EdgeInsets.all(AppSpacing.xl),
-                  child: Center(
-                    child: Text(
-                      "Créez d'abord un immeuble avant d'ajouter une chambre.",
-                      style: AppTypography.bodyLg,
-                      textAlign: TextAlign.center,
-                    ),
+                return AppEmptyState(
+                  icon: Icons.apartment_outlined,
+                  title: "Créez d'abord un immeuble",
+                  message: 'Une chambre appartient toujours à un immeuble : '
+                      'ajoutez le vôtre, puis revenez créer ses chambres.',
+                  action: AppButton.primary(
+                    icon: Icons.add,
+                    label: 'Ajouter un immeuble',
+                    onPressed: () => setState(() => _creatingImmeuble = true),
                   ),
                 );
               }
@@ -553,9 +686,7 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
                                       )
                                       .toList(),
                                   validator: FormBuilderValidators.required(),
-                                  onChanged: (v) {
-                                    setState(() => _selectedImmeuble = v);
-                                  },
+                                  onChanged: _selectImmeuble,
                                 ),
 
                               if (_selectedImmeuble?.bailLabel != null) ...[
@@ -623,6 +754,10 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
                                                         const TextInputType.numberWithOptions(
                                                           decimal: true,
                                                         ),
+                                                    inputFormatters: [
+                                                      _decimalFormatter,
+                                                    ],
+                                                    validator: surfaceError,
                                                   ),
                                                 ),
                                               ],
@@ -663,6 +798,10 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
                                                       const TextInputType.numberWithOptions(
                                                         decimal: true,
                                                       ),
+                                                  inputFormatters: [
+                                                    _decimalFormatter,
+                                                  ],
+                                                  validator: surfaceError,
                                                 ),
                                               ],
                                             ),
@@ -682,11 +821,8 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
                                             const TextInputType.numberWithOptions(
                                               decimal: true,
                                             ),
-                                        inputFormatters: [
-                                          FilteringTextInputFormatter.allow(
-                                            RegExp(r'^\d*[,.]?\d{0,2}'),
-                                          ),
-                                        ],
+                                        inputFormatters: [_decimalFormatter],
+                                        validator: loyerError,
                                         onChanged: (v) {
                                           final cents = _parseCents(v);
                                           setState(() {
@@ -785,13 +921,8 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
     final imm = _selectedImmeuble;
     final meuble = imm?.locationMeuble == true;
     // Valeur initiale : celle de la chambre (édition) sinon héritée de l'immeuble.
-    final depotInit =
-        widget.chambre?.depotGarantieMois?.toString() ??
-        imm?.depotGarantieMois?.toString();
-    final dureeInit =
-        widget.chambre?.dureeBailMois?.toString() ??
-        imm?.dureeBailMois?.toString() ??
-        (meuble ? '12' : '36');
+    final depotInit = depotInitial(chambre: widget.chambre, immeuble: imm);
+    final dureeInit = dureeBailInitiale(chambre: widget.chambre, immeuble: imm);
     // Clé liée à l'immeuble → le champ se ré-initialise avec la valeur héritée
     // quand on change d'immeuble (création).
     final keySuffix = '${imm?.id}';
