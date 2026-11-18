@@ -12,16 +12,19 @@ graph TD
     FIN["Finances"]
     FIN --> FAC["Factures (dépenses)\nmontant_ht · taux_tva · montant_ttc · statut"]
     FIN --> REC["Recettes (à recevoir)\nloyers + caution + décompte de vétusté"]
-    REC --> SRC1["generateFromBail(edlId)\n→ échéances mensuelles (loyer)\n+ échéance caution/dépôt de garantie"]
+    REC --> SRC1["Trigger SQL trg_generate_bail_echeances\n(RPC generate_bail_echeances = rattrapage)\n→ échéances mensuelles (loyer)\n+ échéance caution/dépôt de garantie"]
     REC --> SRC2["createManual(...)\n(décompte de vétusté, etc.)"]
     REC --> LOC["Visible côté locataire\n(listByLocataire / RLS locataire_select_recettes)"]
 ```
 
 ## Origem das recettes
 
-- **`generateFromBail(edlId)`** — a partir de um EDL d'**entrée finalisé + accepté**, gera
-  as **échéances mensuelles** do loyer (idempotente : não duplica se já existirem) e a
-  **échéance de caution** (dépôt de garantie, `depot_garantie_mois × loyer`).
+- **Geração no servidor (W0-4)** — trigger `trg_generate_bail_echeances` → `generate_bail_echeances_core`
+  (idempotente, `SECURITY DEFINER`) quando **as duas** assinaturas do bail existem (quem assina em último é
+  indiferente): **échéances mensuelles** do loyer + **échéance de caution** (`depot_garantie_mois × loyer`).
+  `RecettesDatasource.generateFromBail` / `EtatDesLieuxDatasource.ensureBailEcheances` só chamam a RPC
+  `generate_bail_echeances` em rattrapage. Nº de meses = `bail_months_count` (duração contratual prioritária,
+  fim inclusivo — espelho de `computeBailMonths`). Ver [09](09_immeuble_vers_bail.md).
 - **`createManual(...)`** — échéance avulsa ; usada pelo **décompte de vétusté**
   (« Générer l'à recevoir », ver [11_vetuste.md](11_vetuste.md)) e por ajustes manuais.
 - **`deleteFutureInstallments(...)`** — limpa échéances futuras (ex. ao refazer o bail).
@@ -38,7 +41,10 @@ stateDiagram-v2
     en_retard --> a_recevoir : markUnpaid
 ```
 
-- `a_recevoir` (défaut) · `recu` (com `date_paiement`) · `en_retard`.
+- `a_recevoir` (défaut) · `recu` (com `date_paiement`) · `en_retard`. **Pagamento parcial = `montant_recu`**
+  sem novo statut (`solde = montant − montant_recu`); `mode_paiement` guarda o modo. `en_retard` passa a ser
+  posto **automaticamente** pelo job de relances (`process_echeances_relances`) — ver
+  [18_relances_automatiques.md](18_relances_automatiques.md) (inclui quittances/reçus e notificações).
 - Leituras: `listByOwner(ownerId)` (proprietaire), `listByLocataire(locataireId)` e
   `listByEdl(edlId)`. Cache via `CacheKeys.recettes`.
 

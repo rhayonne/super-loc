@@ -100,7 +100,7 @@ C'est LE flux central du système. Trois grandes phases : **EDL** → **bail** �
 ```mermaid
 flowchart TD
     subgraph PH0["Phase 0 — Mise en relation"]
-        A1["Locataire : « Entrer en contact »\n(Demandes_Contact)"] --> A2["Propriétaire notifié (Interactions)\n→ invite le locataire\n(edge invite-locataire : compte + mdp temp.)"]
+        A1["Locataire : « Entrer en contact »\n(Demandes_Contact)"] --> A2["Propriétaire notifié (Interactions)\n→ invite le locataire\n(edge invite-locataire : compte + lien d'activation à usage unique)"]
         A2 --> A3["Locataire active le compte\n(/completer-inscription : nouveau mdp)\n+ checklist : profil · signature · garant"]
     end
 
@@ -126,7 +126,7 @@ flowchart TD
         C1 --> C3["Locataire : « Signer bail »\n(pas de question garant côté locataire)\n→ bail_locataire_signature_url"]
         C2 --> C4{"Les DEUX signatures\nbail_* présentes ?"}
         C3 --> C4
-        C4 -->|oui| C5["Échéances générées (Recettes) :\n1 caution (loyer × dépôt_mois)\n+ 1 loyer/mois sur la durée du bail\n⚠️ INSERT réservé au propriétaire (RLS) —\nsi le locataire signe en dernier, rattrapage\nensureBailEcheances à l'ouverture proprio"]
+        C4 -->|oui| C5["Échéances générées PAR LE SERVEUR (trigger SQL) :\n1 caution (loyer × dépôt_mois)\n+ 1 loyer/mois sur la durée du bail (fin inclusive)\nqui signe en dernier : indifférent\nensureBailEcheances = RPC de rattrapage"]
     end
 
     PH2 --> PH3
@@ -170,12 +170,12 @@ flowchart TD
     FILTER --> KIND{"Type de bien ?"}
 
     %% Colocation
-    KIND -->|Colocation\n(bail individuel)| C1["Ouvrir la fiche immeuble\n→ voir les chambres dispo"]
+    KIND -->|"Colocation\n(bail individuel)"| C1["Ouvrir la fiche immeuble\n→ voir les chambres dispo"]
     C1 --> C2["Ouvrir la fiche d'une chambre"]
     C2 --> C3["« Entrer en contact »\n(Demande de contact)"]
 
     %% Location simple
-    KIND -->|Location simple\n(non colocation)| S1["Ouvrir la fiche immeuble\n(logement entier)"]
+    KIND -->|"Location simple\n(non colocation)"| S1["Ouvrir la fiche immeuble\n(logement entier)"]
     S1 --> S2["« Entrer en contact »"]
 
     C3 --> CONTACT
@@ -273,7 +273,7 @@ sequenceDiagram
     L->>DB: Demande de contact (chambre)
     DB-->>P: Notification (Interactions)
     P->>APP: Inviter le locataire (edge invite-locataire)
-    APP-->>L: E-mail d'activation (mot de passe temp.)
+    APP-->>L: E-mail d'activation (lien de récupération à usage unique, sans mot de passe)
     L->>APP: Activer le compte + profil + signature + garant
     P->>DB: EDL d'entrée (commune interne + privatif chambre)
     P->>DB: Configuration du bail (avenant · caution · garant)
@@ -284,7 +284,7 @@ sequenceDiagram
     DB-->>P: Notification « EDL accepté » (+ e-mail)
     P->>DB: « Signer bail » → bail_proprietaire_signature_url
     L->>APP: « Signer bail » → bail_locataire_signature_url
-    Note over DB: 2 signatures bail présentes →<br/>generateFromBail (caution + loyers, idempotent).<br/>Locataire signe en dernier ? INSERT refusé (RLS) →<br/>rattrapage ensureBailEcheances à l'ouverture proprio.
+    Note over DB: 2 signatures bail présentes →<br/>trigger trg_generate_bail_echeances (caution + loyers, idempotent,<br/>SECURITY DEFINER) quel que soit le dernier signataire.<br/>ensureBailEcheances = rattrapage via RPC.
     DB-->>P: Finances : à recevoir
     DB-->>L: Finances : à payer
 ```

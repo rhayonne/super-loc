@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: HabitaFrance — API (Supabase)
-  version: "1.7.0"
+  version: "1.8.0"
   description: |
     Especificação detalhada da superfície de API consumida pelo app Flutter `habitafrance`.
 
@@ -22,6 +22,15 @@ info:
 
     > Cobertura de objetos: a seção `components/schemas` lista **todos os objetos de dados
     > do código** (tabelas e modelos), incluindo enums e value objects.
+
+    > **v1.8.0 (campanha E2E 11/2026)** — acrescenta cofre de documentos
+    > (`Documents_Locataire`, `Document_Types_Reference`), candidature com dossier
+    > (`Candidature_Documents`), arquivo imutável (`Contrat_Archives`), histórico por pièce
+    > (`etat_de_lieux_historique`), `Proprietaire_Settings`, geração servidor das échéances
+    > (`generate_bail_echeances`), RPC de morada/pagamento do bail, quittances, relances
+    > automáticas e o novo fluxo de ativação (link `recovery` de uso único). **Tudo isto foi
+    > aplicado só na base LOCAL**; Coolify/cloud ainda não têm as migrations
+    > `20261116*`/`20261117*` (ver `docs/infra/DEV_LOCAL.md`).
 
 servers:
   - url: https://{projectRef}.supabase.co
@@ -65,6 +74,10 @@ tags:
     description: Funções Deno
   - name: Storage
     description: Upload de fotos
+  - name: Documents
+    description: Cofre de documentos do locataire + candidature com dossier (consentimento por documento)
+  - name: Archives
+    description: Arquivo imutável de contratos finalizados (só leitura)
 
 security:
   - apiKey: []
@@ -106,6 +119,48 @@ paths:
                 password: { type: string, format: password }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+
+  /auth/v1/recover:
+    post:
+      tags: [Auth]
+      summary: « Mot de passe oublié » (PasswordService.sendResetEmail → resetPasswordForEmail)
+      description: |
+        Envia o e-mail de recuperação (modelo GoTrue `recovery` em francês). `redirect_to` = raiz
+        do app + **`?recovery=1`** (`PasswordService.recoveryRedirectUrl`); essa URL tem de estar em
+        `additional_redirect_urls` do GoTrue. Resposta **neutra**: não revela se o e-mail existe.
+        Fluxo PKCE: o link falha em silêncio se for pedido 2 vezes, aberto noutro navegador ou
+        já usado (a app mostra « lien expiré »). Validade do link = `otp_expiry`
+        (`GOTRUE_MAILER_OTP_EXP`) — 86400 s em local.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '200': { description: OK (sempre, mesmo se o e-mail não existir) }
+        '429': { description: "Muitos pedidos (a app mostra « Trop de demandes… »)" }
+
+  /auth/v1/user:
+    put:
+      tags: [Auth]
+      summary: Definir a nova senha (PasswordService.updatePassword → auth.updateUser)
+      description: |
+        Usado em `/reset-password` e em `/completer-inscription` (este também põe
+        `needs_completion=false` em `user_metadata`). Regra de senha: **mín. 8 caracteres**
+        (`PasswordRules`). A **senha atual** de « Mon Profil » é verificada à parte por
+        `POST /auth/v1/token?grant_type=password` (HTTP direto, **sem** `SupabaseClient`
+        efémero — no web ele partilharia o `BroadcastChannel` de sessão e desligaria o utilizador).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: { type: string, format: password }
+      responses:
+        '200': { description: OK }
 
   /auth/v1/logout:
     post:
@@ -689,19 +744,26 @@ paths:
       tags: [Finances]
       summary: Criar échéance (generateFromBail / createManual / ensureBailEcheances)
       description: |
-        ⚠️ **INSERT réservé au proprietaire** (`owner_all_recettes`).
-        `generateFromBail` (idempotente) s'exécute quand **les deux** signatures du bail
-        existent : caution (loyer × `depot_garantie_mois`) + 1 échéance par mois du bail.
-        Quand le locataire signe en dernier, le rattrapage est `ensureBailEcheances(id)`,
-        appelé à l'ouverture proprietaire. Les deux renvoient un `EcheanceGenResult`
-        (`generated` / `alreadyExists` / `bailNotFullySigned` / `missingDateDebutBail` /
-        `missingLoyer` / `missingDuree`…) — jamais d'échec silencieux : la cause exacte
-        s'affiche dans le bandeau `_EcheanceDiagBanner`.
+        **INSERT direct réservé au proprietaire** (`owner_all_recettes`) — réservé aux échéances
+        **manuelles** (`createManual`: décompte, remboursement…). Les échéances du **bail** ne
+        passent plus par là : elles sont générées **côté serveur** (trigger
+        `trg_generate_bail_echeances` → `generate_bail_echeances_core`) dès que les deux
+        signatures du bail existent, **quel que soit le dernier signataire** : dépôt (loyer ×
+        `depot_garantie_mois`) + 1 loyer par mois. `generateFromBail` / `ensureBailEcheances`
+        appellent la RPC `/rest/v1/rpc/generate_bail_echeances` en rattrapage idempotent
+        (voir ce chemin) et renvoient un `EcheanceGenResult` — jamais d'échec silencieux : la cause
+        exacte s'affiche dans le bandeau `_EcheanceDiagBanner`.
       requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/RecetteWrite' } } } }
       responses: { '201': { description: Criado } }
     patch:
       tags: [Finances]
-      summary: Marcar paga / ajustar (markRecu, prorata)
+      summary: Marcar paga / paiement partiel / ajustar (markRecu, prorata)
+      description: |
+        « Reçu le · mode · montant » : grave `date_paiement`, `mode_paiement` et `montant_recu`.
+        **Pas de statut `partiel`** : un acompte laisse `statut` (`a_recevoir`/`en_retard`) et
+        renseigne `montant_recu` ; seul `recu` = soldé (CHECK `recettes_recu_solde_check`).
+        Solde = `montant − montant_recu`. Le job de relances écrit `rappel_envoye_at` /
+        `derniere_relance_at` / `statut='en_retard'` (service_role).
       parameters: [ { name: id, in: query, required: true, schema: { type: integer } } ]
       requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/RecetteWrite' } } } }
       responses: { '200': { description: OK } }
@@ -785,10 +847,17 @@ paths:
       description: |
         **RLS por `recipient_id = auth.uid()`** — le même endpoint sert au proprietaire et au
         locataire (chacun ne voit que les siennes). `proprietaire_id` reste pour les lignes
-        legadas. **INSERT interdit en direct** : uniquement via les RPC `notify_edl_*` /
-        `admin_broadcast_notification`.
+        legadas. **Sans exception super admin** (migration `20261116000100` : les policies
+        historiques `notifications_*` par `proprietaire_id`/`is_super_admin()` ont été supprimées ;
+        `listByOwner` est un alias de `listForRecipient`). **INSERT interdit en direct** : uniquement
+        via les fonctions `SECURITY DEFINER` `notify_edl_*`, `notify_nouvelle_demande`,
+        `notify_quittance_disponible`, `admin_broadcast_notification`, le trigger
+        `notify_super_admins_nouveau_proprietaire` et les internes `notify_bail_echeances_creees` /
+        `process_echeances_relances`.
         Types : `edl_accepte` · `edl_addition` · `edl_a_signer` · `bail_garant_requis` ·
-        `bail_remplissage` · `admin_message`.
+        `bail_remplissage` · `bail_a_signer` · `bail_signe` · `echeances_creees` ·
+        `quittance_disponible` · `echeance_rappel` · `echeance_en_retard` · `nouvelle_demande` ·
+        `nouveau_proprietaire` · `vetuste_a_recevoir` · `admin_message`.
       parameters: [ { $ref: '#/components/parameters/select' } ]
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Notification' } } } } }
@@ -1090,6 +1159,118 @@ paths:
       parameters: [ { name: id, in: query, required: true, schema: { type: integer } } ]
       responses: { '204': { description: Removido } }
 
+  # ─────────────── COFFRE / CANDIDATURE / ARCHIVES / RÉGLAGES ───────────────
+  /rest/v1/Document_Types_Reference:
+    get:
+      tags: [Documents, References]
+      summary: Types de documents du coffre (DocumentsLocataireDatasource.listTypes)
+      description: "Lecture : tout `authenticated`. Écriture : super admin (`document_types_admin`). 12 codes semés (7 locataire + 5 garant)."
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/DocumentTypeRef' } } } } }
+
+  /rest/v1/Documents_Locataire:
+    get:
+      tags: [Documents]
+      summary: Documents du coffre (DocumentsLocataireDatasource.listForLocataire)
+      description: |
+        **Sans cache côté client** (pièces d'identité). RLS : le **propriétaire du coffre**
+        (`owner_id = auth.uid()`) lit/écrit tout ; le **bailleur lié** ne lit que les lignes `actif`
+        pour lesquelles `can_read_locataire_document(owner_id)` est vrai, ou celles couvertes par
+        une candidature (`can_read_candidature_document`). Jamais d'accès pour un autre locataire,
+        le super admin ni l'entreprise.
+      parameters: [ { $ref: '#/components/parameters/select' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/DocumentLocataire' } } } } }
+    post:
+      tags: [Documents]
+      summary: Enregistrer un document (upload.then insert — DocumentsLocataireDatasource.upload)
+      description: |
+        Le fichier est d'abord envoyé au bucket **privé** `documents` sous `coffre/<owner_id>/<ts>.<ext>`
+        (PDF/JPG/PNG ≤ 10 Mo ; le client vérifie les premiers octets). Trigger
+        `documents_locataire_guard` : type/garant cohérents ; **remplace atomiquement** le fichier
+        précédent des types « un seul » (`actif=false`, purgé ensuite). Si l'insertion échoue, le
+        fichier est supprimé (pas d'orphelin).
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/DocumentLocataireWrite' } } } }
+      responses: { '201': { description: Criado }, '403': { description: "RLS / garde (ex. garant d'un autre locataire)" } }
+    delete:
+      tags: [Documents]
+      summary: Supprimer un document (ligne + fichier)
+      parameters: [ { name: id, in: query, required: true, schema: { type: integer } } ]
+      responses: { '204': { description: Removido } }
+
+  /rest/v1/Candidature_Documents:
+    get:
+      tags: [Documents, Contact]
+      summary: Documents partagés pour une candidature (CandidaturesDatasource.listActive)
+      description: |
+        Consentement **par candidature et par document**. Le locataire voit/crée/révoque **ses** lignes ;
+        le propriétaire de l'immeuble (`Immeubles.owner_id` uniquement) lit les lignes **non révoquées**
+        d'une demande dont `statut <> 'ignore'` (refuser = coupure immédiate).
+      parameters: [ { name: demande_id, in: query, schema: { type: integer } } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CandidatureDocument' } } } } }
+    post:
+      tags: [Documents, Contact]
+      summary: Partager des documents à une candidature (CandidaturesDatasource.share)
+      description: "Garde `candidature_documents_guard` : demande et document doivent appartenir au locataire appelant ; document `actif`."
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/CandidatureDocumentWrite' } } } }
+      responses: { '201': { description: Criado }, '403': { description: "42501 — pas votre candidature / document non partageable" } }
+    patch:
+      tags: [Documents, Contact]
+      summary: Révoquer / re-consentir (CandidaturesDatasource.revoke / revokeAll)
+      description: "Seul `revoked_at` peut changer (horodatage serveur). Retirer sa candidature = révoquer toutes les lignes de la demande."
+      parameters: [ { name: id, in: query, schema: { type: integer } }, { name: demande_id, in: query, schema: { type: integer } } ]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { revoked_at: { type: string, format: date-time, nullable: true } } } } } }
+      responses: { '204': { description: OK } }
+
+  /rest/v1/Contrat_Archives:
+    get:
+      tags: [Archives]
+      summary: Contrats archivés de l'utilisateur (ContratArchivesDatasource.listMine) — LECTURE SEULE
+      description: |
+        Archive **immuable** créée par le trigger `trg_create_contrat_archive` quand l'EDL de **sortie**
+        passe à `finalise`. RLS `contrat_archives_parties_select` : le **locataire** ou le **propriétaire**
+        du contrat (ni entreprise, ni super admin). **Aucune** policy d'écriture : INSERT par la fonction
+        `SECURITY DEFINER` du trigger seulement ; UPDATE/DELETE/TRUNCATE refusés à tous (même
+        `service_role`) — seule issue : `archive_maintenance_delete(id, raison)` en SQL direct (rôle
+        `postgres`, non exposée par l'API). Les PDF sont régénérés à la demande (« Archive — document figé »).
+      parameters: [ { $ref: '#/components/parameters/select' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ContratArchive' } } } } }
+
+  /rest/v1/etat_de_lieux_historique:
+    get:
+      tags: [EtatDesLieux]
+      summary: Provenance du « dernier état connu » par pièce/chambre (EdlHistoriqueDatasource.listForEdl)
+      description: "RLS : SELECT `can_access_edl`, écriture `can_write_edl` ; plus politiques restrictives `archive_gel_*` (EDL archivé = gelé)."
+      parameters: [ { name: etat_de_lieux_id, in: query, schema: { type: integer } } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/EdlHistorique' } } } } }
+    post:
+      tags: [EtatDesLieux]
+      summary: Enregistrer la reprise d'une pièce (EdlHistoriqueDatasource.apply)
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/EdlHistorique' } } } }
+      responses: { '201': { description: Criado } }
+    patch:
+      tags: [EtatDesLieux]
+      summary: « Inchangée » / « Réinitialiser (vierge) » (markInchange / reset)
+      parameters: [ { name: id, in: query, required: true, schema: { type: integer } } ]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { statut: { type: string, enum: [repris, inchange, vierge] } } } } } }
+      responses: { '204': { description: OK } }
+
+  /rest/v1/Proprietaire_Settings:
+    get:
+      tags: [Users]
+      summary: Réglages du propriétaire connecté (ProprietaireSettingsDatasource.getMine)
+      description: "RLS `proprietaire_settings_owner` : `owner_id = auth.uid()` (aucune exception). **Ligne absente = `relances_auto` activé.** Sans cache côté client."
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ProprietaireSettings' } } } } }
+    post:
+      tags: [Users]
+      summary: Créer/mettre à jour (setRelancesAuto — upsert)
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/ProprietaireSettings' } } } }
+      responses: { '201': { description: Criado } }
+
   # ───────────────────────────── RPC ──────────────────────────────
   /rest/v1/rpc/demande_counterpart_profiles:
     post:
@@ -1279,8 +1460,10 @@ paths:
       summary: Notifier le propriétaire d'une nouvelle demande de contact (DemandesContactDatasource.create)
       description: |
         `SECURITY DEFINER` (même modèle que `notify_edl_proprietaire`). Insère une
-        `Notifications` (type `nouvelle_demande`, `recipient_id` = owner_id de
-        l'immeuble, dérivé côté serveur) pour que la demande apparaisse dans la
+        `Notifications` (type `nouvelle_demande`, `demande_id` renseigné, titre « Nouvelle demande de
+        contact — <nom> », corps = chambre — immeuble + extrait (≤ 120 car.) du 1er message + « Dossier
+        partagé : N document(s) » **sans** type ni nom de document ; Markdown échappé ;
+        `recipient_id` = owner_id de l'immeuble, dérivé côté serveur) pour que la demande apparaisse dans la
         section « Notifications » du tableau de bord du propriétaire. Vérifie que
         l'appelant est bien le **locataire** de cette demande — sinon exception
         (empêche de déclencher une notification sur une demande à laquelle on
@@ -1292,20 +1475,171 @@ paths:
         '200': { description: OK }
         '400': { description: "demande introuvable, ou appelant non partie prenante (exception SQL)" }
 
+  /rest/v1/rpc/generate_bail_echeances:
+    post:
+      tags: [RPC, Finances]
+      summary: Générer (rattrapage) les échéances d'un bail signé (RecettesDatasource.generateFromBail / EtatDesLieuxDatasource.ensureBailEcheances)
+      description: |
+        `SECURITY DEFINER`, `EXECUTE` `authenticated` (**pas** `anon`). Garde : proprietaire de l'EDL, son
+        locataire, un preneur (`is_edl_preneur`) ou super admin ; sinon `{result:'not_owner'}`. Enveloppe
+        `generate_bail_echeances_core` (interne, non exposée) : idempotente, verrou consultatif par EDL,
+        **n'insère que les lignes manquantes** (dépôt `notes='Dépôt de garantie (caution)'` + 1 loyer par
+        mois ; nombre de mois = `bail_months_count`, durée contractuelle prioritaire, fin inclusive).
+        Un bail résilié ne reçoit rien au-delà du mois de `bail_fin_effective`. Le **trigger**
+        `trg_generate_bail_echeances` fait déjà le même travail dès la 2ᵉ signature (best-effort) — cet
+        appel n'est qu'un rattrapage. Après création, `notify_bail_echeances_creees` notifie les parties.
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { p_edl_id: { type: integer } } } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result: { type: string, enum: [generated, already_exists, bail_not_fully_signed, missing_date_debut, missing_loyer, missing_duree, not_entree, edl_not_found, not_owner] }
+                  inserted: { type: integer }
+
+  /rest/v1/rpc/bail_parties_adresses:
+    post:
+      tags: [RPC, Users]
+      summary: Adresses des parties d'un bail (BailPdfData, EdlPrefillDatasource.applyAddress)
+      description: |
+        `SECURITY DEFINER`, `STABLE`, `authenticated`. Garde : `auth.uid()` non nul **et** `can_access_edl`
+        (sinon 0 ligne). Une ligne par partie : le bailleur ; le `locataire_id` de l'EDL ; les **preneurs
+        uniquement pour un bail `location`** (jamais entre colocataires d'un bail `individuel`). Ne renvoie
+        que `adresse`/`code_postal`/`ville` — nom, e-mail et téléphone restent régis par leurs policies.
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { p_edl_id: { type: integer } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: object, properties: { user_id: { type: string, format: uuid }, adresse: { type: string, nullable: true }, code_postal: { type: string, nullable: true }, ville: { type: string, nullable: true } } } } } } }
+
+  /rest/v1/rpc/bailleur_payment_methods:
+    post:
+      tags: [RPC, Finances]
+      summary: Coordonnées de paiement du bailleur pour son locataire (carte « Comment payer ? », arts. 4.1/4.4 du bail)
+      description: |
+        `SECURITY DEFINER`, `STABLE`, `authenticated`. **0 ligne, sans erreur** (aucun oracle) sauf si : EDL
+        actif, `type_edl='entree'`, `situation='finalise'`, et l'appelant est le propriétaire **ou** le
+        locataire/preneur d'un bail non terminé (`bail_fin_effective` nul ou futur). Ne renvoie que ce que le
+        bailleur a renseigné ; Wero/PayPal seulement s'ils sont actifs **et** renseignés. N'ouvre **pas**
+        `User_Payment_Methods` (RLS propriétaire seul, inchangée).
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { p_edl_id: { type: integer } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: object, properties: { titulaire_compte: { type: string, nullable: true }, iban: { type: string, nullable: true }, bic: { type: string, nullable: true }, telephone_wero: { type: string, nullable: true }, wero_actif: { type: boolean }, email_paypal: { type: string, nullable: true }, paypal_actif: { type: boolean } } } } } } }
+
+  /rest/v1/rpc/notify_quittance_disponible:
+    post:
+      tags: [RPC, Notifications]
+      summary: « Prévenir le locataire » — quittance/reçu disponible
+      description: |
+        `SECURITY DEFINER`, `authenticated`. Propriétaire de la ligne (ou super admin), sinon exception.
+        Ligne `sens='recevoir'`, nature loyer ou dépôt, avec un encaissement. Destinataire **dérivé** de la
+        ligne (`locataire_id`, sinon preneurs de l'EDL). Titre/corps construits côté serveur (Markdown
+        échappé). Idempotent : une notification non lue par ligne et destinataire. Retourne le nombre de
+        notifications créées (0 = déjà en attente). L'e-mail complémentaire part par l'edge function `send-quittance`.
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { p_recette_id: { type: integer } } } } }
+      responses:
+        '200': { description: nombre de notifications créées, content: { application/json: { schema: { type: integer } } } }
+        '400': { description: "ligne introuvable / accès refusé / pas de quittance pour cette ligne" }
+
+  /rest/v1/rpc/process_echeances_relances:
+    post:
+      tags: [RPC, Finances]
+      summary: Job quotidien de relances (pg_cron `echeances-relances-auto`) — service_role SEULEMENT
+      description: |
+        `SECURITY DEFINER`, `EXECUTE` **uniquement `service_role`** (révoqué de `public`/`anon`/`authenticated`) ;
+        non appelable par l'app. Pour les propriétaires avec `Proprietaire_Settings.relances_auto` ≠ false
+        (ligne absente = activé) : rappel J-3 (`echeance_rappel`, une fois), passage `a_recevoir → en_retard`
+        d'une échéance dépassée (`echeance_en_retard` au locataire **et** au propriétaire), puis relance toutes
+        les 7 jours des `en_retard` (enregistrée sous le type `echeance_en_retard`). Idempotent. Planifié
+        seulement si l'extension `pg_cron` est installée (`0 5,6 * * *` UTC, exécute à 7 h Europe/Paris).
+        **Pas d'e-mail de relance** (in-app + realtime).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  date: { type: string, format: date }
+                  rappels: { type: integer }
+                  mises_en_retard: { type: integer }
+                  relances: { type: integer }
+                  notifications: { type: integer }
+
+  /rest/v1/rpc/edl_candidats_historique:
+    post:
+      tags: [RPC, EtatDesLieux]
+      summary: EDL candidats à la reprise du « dernier état connu » (EdlHistoriqueDatasource.candidates)
+      description: |
+        `SECURITY DEFINER`, `STABLE`, `authenticated`. Réservé au propriétaire de l'immeuble (ou super admin),
+        sinon 42501. **Métadonnées seulement** (ids, dates, noms de sections, ids de pièces/chambres couvertes) :
+        aucun nom de locataire, aucune photo. EDL `finalise`, actifs, hors `p_exclude_edl` ; 40 max, les plus
+        récents d'abord. Le choix de la source par pièce et la copie se font côté client.
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { p_immeuble_id: { type: integer }, p_exclude_edl: { type: integer, nullable: true } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: object, properties: { edl_id: { type: integer }, type_edl: { type: string }, partie: { type: string }, chambre_id: { type: integer, nullable: true }, date_etat_lieux: { type: string, format: date }, date_finalisation: { type: string, format: date, nullable: true }, section_noms: { type: array, items: { type: string } }, obs_piece_ids: { type: array, items: { type: integer } }, obs_chambre_ids: { type: array, items: { type: integer } } } } } } } }
+
+  /rest/v1/rpc/edl_est_archive:
+    post:
+      tags: [RPC, Archives]
+      summary: Cet EDL appartient-il à un contrat archivé ? (prédicat des gardes de gel)
+      description: |
+        `SECURITY DEFINER`, `STABLE`, `authenticated` + `service_role`. Vrai si une ligne de `Contrat_Archives`
+        porte cet EDL comme entrée ou sortie. Utilisé par `trg_zz_guard_archived_edl`, par les politiques
+        restrictives `archive_gel_*` et par `edl_additions_open` (fenêtre de réserves fermée une fois archivé).
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { p_edl_id: { type: integer } } } } }
+      responses:
+        '200': { description: booléen }
+
+  /rest/v1/rpc/can_read_locataire_document:
+    post:
+      tags: [RPC, Documents]
+      summary: Prédicat RLS du coffre — le propriétaire peut-il lire les documents de ce locataire ?
+      description: |
+        `SECURITY DEFINER`, `STABLE`, `authenticated`. Vrai si l'appelant est le `proprietaire_id` d'un EDL
+        d'**entrée actif** où le locataire figure (privatif d'un bail individuel ; preneur de l'EDL commune d'un
+        bail location) **et** que ce **locataire a signé** (ligne `signature_audit` `role='locataire'`, écrite par
+        l'edge function, non falsifiable par le bailleur — anti-collecte) **et** qu'aucun EDL de **sortie finalisé**
+        n'est lié à cette entrée. Pas d'accès super admin / entreprise. Variantes pour la candidature :
+        `can_read_candidature_document(p_document_id)` et `can_read_candidature_demande(p_demande_id)`
+        (`Immeubles.owner_id` seulement, ligne non révoquée, demande non `ignore`). Prédicat
+        `can_read_vetuste_bareme(p_owner_id)` : lecture du barème de vétusté par un locataire lié.
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { p_locataire_id: { type: string, format: uuid } } } } }
+      responses:
+        '200': { description: booléen }
+
   # ──────────────────────── EDGE FUNCTIONS ────────────────────────
   /functions/v1/invite-locataire:
     post:
       tags: [EdgeFunctions]
-      summary: Convidar / reenviar convite de locataire
+      summary: Convidar / reenviar convite de locataire (lien d'activation à usage unique)
       description: |
         **🔒 Auth obrigatória (create/resend):** valida o JWT do chamador (`requireManager`)
         e exige `proprietaire`/`admin_groupe`/`super_admin` (401/403). Sem isto qualquer um
         podia criar contas ou redefinir a senha de outro utilizador (via `userId`) e desviar
-        o link → roubo de conta.
-        **create**: cria usuário com senha temp, grava `invited_by_proprietaire_id`,
-        envia e-mail SMTP e marca `invitation_email_sent`.
-        **resend** (`resend: true` + `userId`): define nova senha temp e reenvia o link.
-        **test** (`test: true`, super_admin): e-mail de diagnóstico sem criar conta.
+        o link → roubo de conta. `verify_jwt: true`.
+
+        **Modelo revisto (W0-2):** **nenhuma senha temporária** é enviada nem aparece no URL. A conta é
+        criada com uma senha aleatória desconhecida ; o e-mail traz um **link `recovery` de uso único**
+        (`auth.admin.generateLink({type:'recovery'})`, `redirectTo` = `APP_URL`/origem permitida) que leva a
+        `/completer-inscription`. O link **nunca** é devolvido na resposta nem logado.
+        **create**: cria o usuário (`user_metadata` com `needs_completion`, `invited_by_name`,
+        `invited_by_role`), grava `invited_by_proprietaire_id`, envia o e-mail (nomeia o bailleur, o bien e a
+        data) e marca `invitation_email_sent`.
+        **resend** (`resend: true` + `userId`): gera um **novo** link (o anterior deixa de funcionar).
+        **test** (`test: true`, super_admin): e-mail de diagnóstico sem criar conta nem token real
+        (`activationLink` = raiz do app, `activationLinkIsPlaceholder: true`).
+        **Validade do link**: `otp_expiry` do GoTrue (86400 s em local) ; o secret
+        `ACTIVATION_LINK_TTL_SECONDS` só alinha o texto do e-mail.
         **`mailTo`** (override de teste, modos create/resend) só honrado se for igual ao
         secret `DEV_TEST_EMAIL`; em prod o build não envia mailTo → link sempre ao e-mail real.
       requestBody:
@@ -1322,13 +1656,20 @@ paths:
   /functions/v1/notify-edl:
     post:
       tags: [EdgeFunctions]
-      summary: Notificar por e-mail um evento de EDL (accepte / addition / a_signer)
+      summary: Notificar por e-mail um evento de EDL / bail (accepte, addition, a_signer, bail_a_signer, bail_signe)
       description: |
         **🔒 Auth obrigatória + controlo de acesso:** valida o JWT e **lê o EDL com o
         cliente do chamador (RLS)** — se não pode ver o EDL, 403. Os destinatários são
         resolvidos server-side (service role) a partir do EDL. Campos de texto
         (`locataireNom`, `comodo`, `texte`) passam por escape HTML (anti-injeção).
         `mailTo` só honrado se for igual ao secret `DEV_TEST_EMAIL`.
+        Eventos: `accepte`/`addition` → proprietário ; `a_signer` → locataire(s) ; `bail_a_signer` → a
+        **outra** parte (só se o chamador já assinou e o destinatário não) ; `bail_signe` → a outra parte
+        quando as duas assinaram (sem regra « último a assinar »). O botão do e-mail aponta para a
+        **raiz** do app (secret `APP_URL`; ausente → e-mail sem link) — não há deep-link para Finances.
+        Destinatário com conta **não ativada**: e-mail **sem** link de ativação (gerar um novo
+        invalidaria o do convite) e remete para « Renvoyer » do bailleur.
+        ⚠️ O texto do evento `addition` ainda diz « Avenants » (a UI chama « Réserves »).
       requestBody:
         content:
           application/json:
@@ -1336,7 +1677,7 @@ paths:
               type: object
               properties:
                 edlId: { type: integer }
-                event: { type: string, enum: [accepte, addition, a_signer] }
+                event: { type: string, enum: [accepte, addition, a_signer, bail_a_signer, bail_signe] }
                 locataireNom: { type: string, nullable: true }
                 comodo: { type: string, nullable: true }
                 texte: { type: string, nullable: true }
@@ -1436,6 +1777,35 @@ paths:
       responses:
         '200': { description: OK }
 
+  /functions/v1/send-quittance:
+    post:
+      tags: [EdgeFunctions, Finances]
+      summary: E-mail « quittance / reçu disponible » (RecettesDatasource.sendQuittanceEmail) — acrescentada a 17/11, em curso
+      description: |
+        `verify_jwt: false` no gateway, mas a função **valida o JWT à mão** (401) e lê a ligne com o cliente do
+        chamador (RLS → 403). Só o **proprietaire da ligne** (ou super admin). Destinatário **derivado** da ligne
+        (`locataire_id`, senão preneurs ; um e-mail por destinatário). `mailTo` só honrado se = `DEV_TEST_EMAIL`.
+        O e-mail **não contém montante nem coordenadas bancárias** (remete para Finances ; HTML escapado).
+        **Anti-spam**: 1 envio por (ligne, tipo `quittance`/`recu`/`depot`) / 24 h — `claim_quittance_email`
+        (atómico) / `release_quittance_email` (se o SMTP falha), `EXECUTE` só `service_role`, tabela
+        `Recettes_Email_Quittance` com RLS **sem política**. Migration `20261117000800` (pendente Coolify/cloud).
+        Best-effort do lado do cliente (erro → « e-mail non envoyé »).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recetteId]
+              properties:
+                recetteId: { type: integer }
+                mailTo: { type: string, nullable: true }
+      responses:
+        '200': { description: "`{ sent: boolean, … }`" }
+        '400': { description: "Ligne sans droit à un document" }
+        '401': { description: "Não autenticado" }
+        '403': { description: "Acesso recusado (não é o bailleur)" }
+        '404': { description: "Ligne introuvable" }
+
   /functions/v1/record-signature-audit:
     post:
       tags: [EdgeFunctions, Signatures]
@@ -1484,8 +1854,12 @@ paths:
       tags: [Storage]
       summary: Upload de conteúdo sensível (bucket privado "documents")
       description: |
-        Conteúdo SENSÍVEL: assinaturas (`signatures/{userId}/…`) e fotos/observações de
-        EDL (`etat_de_lieux/{edlId}/…`). Guarda uma referência `doc:<path>` na BD (não a URL).
+        Conteúdo SENSÍVEL: assinaturas (`signatures/{userId}/…`), fotos/observações de
+        EDL (`etat_de_lieux/{edlId}/…`) e **documentos do cofre** (`coffre/{userId}/<ts>.<ext>`, PDF/JPG/PNG ≤ 10 Mo —
+        o bucket aceita `application/pdf` desde a migration `20261117000300`).
+        Cofre: RLS `documents_coffre_owner` (dono), `documents_coffre_proprietaire_select` (bailleur ligado, só
+        documentos ativos legíveis via `can_read_locataire_document`) e `documents_coffre_candidature_select`
+        (candidature consentida). **Nunca em cache** (como as assinaturas). `delete-account` não apaga estes ficheiros (dívida). Guarda uma referência `doc:<path>` na BD (não a URL).
         RLS em `storage.objects`: EDL → `can_access_edl(edlId)` (ambas as partes); assinaturas
         → só o dono. A exibição usa URL **assinada** (ver abaixo).
       parameters: [ { name: path, in: path, required: true, schema: { type: string } } ]
@@ -1577,10 +1951,12 @@ components:
       description: |
         Modelo Dart: UsersClient (tabela Users_Client). Idade deve ser calculada de date_of_birth.
 
-        RLS SELECT (croisée, en plus du propre profil) : `invited_by_proprietaire_id`,
-        un `etat_de_lieux` partagé, **ou** `shares_demande_with(id)` — deux comptes
-        qui partagent une `Demandes_Contact` (peu importe son état) se voient
-        mutuellement (nom, e-mail, téléphone…), et uniquement l'un l'autre.
+        RLS SELECT (croisée, en plus du propre profil) : bailleur lié (contrat EDL ou
+        `invited_by_proprietaire_id`), locataire → son bailleur (EDL), `admin_groupe`, super admin.
+        ⚠️ Une simple **demande de contact ne donne plus accès** à la ligne de l'autre partie
+        (politique `users_client_select_demande_counterpart` supprimée, 2026-08-15) : l'identité passe
+        par la RPC `demande_counterpart_profiles`. L'**adresse postale** (`adresse`/`code_postal`/`ville`)
+        n'est lisible pour un bail que via la RPC `bail_parties_adresses`.
       properties:
         id: { type: string, format: uuid, description: "= auth.users.id" }
         created_at: { type: string, format: date-time }
@@ -1603,12 +1979,17 @@ components:
             Champs que l'utilisateur accepte de montrer à l'autre partie (fiche
             `UserProfileCard`). Clés `age` / `phone` / `email`, booléennes ;
             **clé absente = visible**. Défaut `{}` = tout visible.
-            ⚠️ Préférence d'**affichage**, pas une barrière de confidentialité :
-            la RLS `shares_demande_with` autorise déjà la lecture croisée.
+            Défauts **asymétriques** (`ProfileVisibility.defaultsFor`) : locataire = tout visible,
+            bailleur = rien visible. Le masquage est **réel, appliqué côté serveur** par la RPC
+            `demande_counterpart_profiles` : un champ masqué n'est pas transmis (la policy
+            `users_client_select_demande_counterpart` et `shares_demande_with` ont été supprimées).
           properties:
             age: { type: boolean }
             phone: { type: boolean }
             email: { type: boolean }
+        adresse: { type: string, nullable: true, description: "Domicile (libellé BAN complet), imprimé dans le bail. ≤ 300 car. Migration 20261116030000. Jamais exposé par la messagerie ni `profile_visibility`." }
+        code_postal: { type: string, nullable: true, description: "≤ 20 car." }
+        ville: { type: string, nullable: true, description: "≤ 120 car." }
         avenant_window_days: { type: integer, description: "Préférence globale **legado** : sert seulement de repli à la finalisation (getAvenantWindowDays). La fenêtre est désormais choisie PAR EDL (etat_de_lieux.avenant_window_days) ; il n'y a plus d'écran pour régler celle-ci." }
         User_Types_Reference: { $ref: '#/components/schemas/UserTypeRef' }
     UsersClientUpdate:
@@ -1624,6 +2005,9 @@ components:
         age: { type: integer }
         date_of_birth: { type: string, format: date }
         theme_preference: { type: string, nullable: true, description: "Choix de thème (ThemePickerSection, Mon Profil)" }
+        adresse: { type: string, nullable: true, description: "Mon Profil → Mon adresse (autocomplete BAN)" }
+        code_postal: { type: string, nullable: true }
+        ville: { type: string, nullable: true }
         profile_visibility: { type: object, description: "AuthService.updateProfileVisibility (Mon Profil → « Ma fiche de profil »). Contrainte `users_client_profile_visibility_shape` : seules les clés age/phone/email, booléennes." }
         type_user_id: { type: integer, description: "updateUserType (Super Admin) — voir le trigger ci-dessus" }
         active: { type: boolean, description: "toggleActive (Super Admin)" }
@@ -1919,8 +2303,9 @@ components:
         vétusté, remboursement). **Une seule ligne vue des deux côtés** : le proprietaire
         via `owner_id`, le locataire via `locataire_id` (RLS `locataire_select_recettes`) —
         les libellés s'inversent selon `sens` et le profil, il n'y a pas deux écritures.
-        ⚠️ **INSERT réservé au proprietaire** (`owner_all_recettes`) : quand le locataire
-        signe en dernier, le rattrapage passe par `EtatDesLieuxDatasource.ensureBailEcheances`.
+        **INSERT direct réservé au proprietaire** (`owner_all_recettes`) ; les échéances du bail sont
+        générées par le serveur (`trg_generate_bail_echeances` / RPC `generate_bail_echeances`).
+        **Paiement partiel** = `montant_recu` renseigné sans changer `statut` (pas de statut `partiel`).
       properties:
         id: { type: integer }
         owner_id: { type: string, format: uuid }
@@ -1931,7 +2316,11 @@ components:
         montant: { type: number }
         date_echeance: { type: string, format: date }
         date_paiement: { type: string, format: date, nullable: true }
-        statut: { type: string, enum: [a_recevoir, recu, en_retard], description: "Indépendant de `sens` ; seul le libellé affiché change." }
+        statut: { type: string, enum: [a_recevoir, recu, en_retard], description: "Indépendant de `sens` ; seul le libellé affiché change. Seul `recu` = soldé (pas de `partiel`). `en_retard` est aussi posé par le job `process_echeances_relances`." }
+        mode_paiement: { type: string, nullable: true, enum: [virement, cheque, especes, wero, paypal, carte, prelevement, titre_service, autre], description: "Codes de Payment_Types_Reference. NULL = non renseigné (lignes historiques)." }
+        montant_recu: { type: number, nullable: true, description: "Cumul encaissé (≥ 0). NULL = rien saisi ; une ligne `recu` historique est réputée soldée. Solde = montant − montant_recu. CHECK : si statut='recu', montant_recu ≥ montant − 0,01." }
+        rappel_envoye_at: { type: string, format: date-time, nullable: true, description: "Rappel J-3 déjà envoyé par process_echeances_relances()." }
+        derniere_relance_at: { type: string, format: date-time, nullable: true, description: "Dernière notification « en retard » (au plus une / 7 jours)." }
         sens: { type: string, enum: [recevoir, payer], default: recevoir, description: "`recevoir` = dû AU proprietaire (loyer, caution, vétusté) · `payer` = dû PAR le proprietaire (ex. « Remboursement de la caution (fin de bail) », généré par _settleCaution)." }
         notes: { type: string, nullable: true, description: "Sert de discriminant applicatif : « Dépôt de garantie% » (caution d'entrée), « Remboursement de la caution (fin de bail) »." }
         created_at: { type: string, format: date-time }
@@ -1950,6 +2339,8 @@ components:
         statut: { type: string, enum: [a_recevoir, recu, en_retard] }
         sens: { type: string, enum: [recevoir, payer] }
         notes: { type: string, nullable: true }
+        mode_paiement: { type: string, nullable: true, enum: [virement, cheque, especes, wero, paypal, carte, prelevement, titre_service, autre] }
+        montant_recu: { type: number, nullable: true }
 
     # ───────── Finances ─────────
     PaymentTypeRef:
@@ -2390,14 +2781,23 @@ components:
         proprietaireId: { type: string, format: uuid }
         phone: { type: string, nullable: true }
         dateOfBirth: { type: string, format: date, nullable: true }
-        resend: { type: boolean, description: "true para reenviar" }
+        resend: { type: boolean, description: "true para reenviar (novo link de uso único; o anterior deixa de funcionar)" }
         userId: { type: string, format: uuid, description: "obrigatório no modo resend" }
+        redirectTo: { type: string, nullable: true, description: "Raiz do app (validada contra ALLOWED_REDIRECT_ORIGINS/APP_URL)" }
+        mailTo: { type: string, nullable: true, description: "Override de teste (só honrado se = secret DEV_TEST_EMAIL)" }
+        immeubleNom: { type: string, nullable: true, description: "Contexto do e-mail (limpo/escapado no servidor)" }
+        chambreNom: { type: string, nullable: true }
+        dateEntree: { type: string, format: date, nullable: true, description: "AAAA-MM-JJ → « 1er décembre 2026 » no e-mail" }
+        test: { type: boolean, nullable: true, description: "Modo diagnóstico (super admin)" }
+        emailType: { type: string, nullable: true, enum: [invite, reset], description: "Só no modo test" }
     InviteLocataireResponse:
       type: object
       properties:
         userId: { type: string, format: uuid, nullable: true }
         emailSent: { type: boolean }
         smtpError: { type: string, nullable: true }
+        activationLink: { type: string, nullable: true, description: "SÓ no modo test, e é um placeholder (raiz do app). Nunca o link real." }
+        activationLinkIsPlaceholder: { type: boolean, nullable: true, description: "true no modo test" }
 
     # ───────── Messagerie ─────────
     Message:
@@ -2502,11 +2902,13 @@ components:
         id: { type: integer }
         proprietaire_id: { type: string, format: uuid, description: "Legado — le destinataire effectif est `recipient_id`" }
         recipient_id: { type: string, format: uuid, nullable: true, description: "**Destinataire effectif** (proprietaire OU locataire). Null sur les lignes legadas → vaut `proprietaire_id`." }
-        type: { type: string, enum: [edl_accepte, edl_addition, edl_a_signer, bail_garant_requis, bail_remplissage, admin_message, nouvelle_demande] }
+        type: { type: string, enum: [edl_accepte, edl_addition, edl_a_signer, bail_garant_requis, bail_remplissage, bail_a_signer, bail_signe, echeances_creees, quittance_disponible, echeance_rappel, echeance_en_retard, nouvelle_demande, nouveau_proprietaire, vetuste_a_recevoir, admin_message] }
         title: { type: string }
         body: { type: string, nullable: true, description: "Markdown (rendu sans HTML brut)" }
         etat_de_lieux_id: { type: integer, nullable: true }
         locataire_id: { type: string, format: uuid, nullable: true }
+        demande_id: { type: integer, nullable: true, description: "FK Demandes_Contact (cascade) — `nouvelle_demande` : le clic ouvre la discussion." }
+        recette_id: { type: integer, nullable: true, description: "FK Recettes (cascade) — idempotence des notifications financières (quittance, relances)." }
         is_read: { type: boolean, default: false }
         media_type: { type: string, nullable: true, enum: [image, youtube], description: "Messages du super admin" }
         media_url: { type: string, nullable: true }
@@ -2668,3 +3070,104 @@ components:
         active: { type: boolean }
         created_by: { type: string, format: uuid, nullable: true }
         created_at: { type: string, format: date-time }
+
+    # ───────── Coffre / Candidature / Archives / Historique / Réglages (E2E 11/2026) ─────────
+    DocumentTypeRef:
+      type: object
+      description: "Tabela Document_Types_Reference (migration 20261117000300). 12 códigos: piece_identite, justificatif_domicile, justificatif_revenus (multiple), avis_imposition, contrat_travail, rib, attestation_assurance ; garant_piece_identite, garant_justificatif_domicile, garant_justificatif_revenus (multiple), garant_avis_imposition, garant_contrat_travail."
+      properties:
+        code: { type: string }
+        label: { type: string }
+        categorie: { type: string, enum: [locataire, garant] }
+        multiple: { type: boolean, description: "vários ficheiros ativos permitidos" }
+        ordre: { type: integer }
+        is_active: { type: boolean }
+    DocumentLocataire:
+      type: object
+      description: |
+        Modelo Dart: DocumentLocataire (tabela Documents_Locataire). Cofre do locataire.
+        Acesso: dono (tudo) ; bailleur ligado só leitura (`can_read_locataire_document` — exige que o
+        locataire tenha **assinado**, termina com a sortie finalisé) ; candidature (`can_read_candidature_document`).
+        Sem cache cliente, fora do Realtime.
+      properties:
+        id: { type: integer }
+        owner_id: { type: string, format: uuid, description: "default auth.uid() ; FK auth.users (cascade)" }
+        type_code: { type: string }
+        garant_id: { type: integer, nullable: true, description: "FK Garants (cascade) — só para tipos de categoria `garant`; o garant tem de pertencer ao dono" }
+        nom_fichier: { type: string, maxLength: 255 }
+        storage_path: { type: string, description: "UNIQUE ; `coffre/<owner_id>/<ts>.<ext>` (CHECK: pasta do próprio dono). Referência cliente: `doc:<path>`." }
+        mime: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        taille: { type: integer, description: "bytes, 1..10485760" }
+        actif: { type: boolean, default: true, description: "false = substituído (aguarda limpeza)" }
+        created_at: { type: string, format: date-time }
+    DocumentLocataireWrite:
+      type: object
+      required: [type_code, nom_fichier, storage_path, mime, taille]
+      properties:
+        owner_id: { type: string, format: uuid }
+        type_code: { type: string }
+        garant_id: { type: integer, nullable: true }
+        nom_fichier: { type: string }
+        storage_path: { type: string }
+        mime: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        taille: { type: integer }
+    CandidatureDocument:
+      type: object
+      description: "Modelo Dart: CandidatureDocument (tabela Candidature_Documents). Consentimento por candidature e por documento ; UNIQUE(demande_id, document_id)."
+      properties:
+        id: { type: integer }
+        demande_id: { type: integer, description: "FK Demandes_Contact (cascade)" }
+        document_id: { type: integer, description: "FK Documents_Locataire (cascade)" }
+        shared_at: { type: string, format: date-time, description: "carimbo do servidor" }
+        revoked_at: { type: string, format: date-time, nullable: true, description: "null = ativo" }
+    CandidatureDocumentWrite:
+      type: object
+      required: [demande_id, document_id]
+      properties:
+        demande_id: { type: integer }
+        document_id: { type: integer }
+    ContratArchive:
+      type: object
+      description: |
+        Modelo Dart: ContratArchive (tabela Contrat_Archives) — **IMUTÁVEL** (sem FKs de propósito).
+        Criada pelo trigger `trg_create_contrat_archive` quando a sortie passa a `finalise`. Única por
+        (edl_sortie_id, locataire_id). Lida pelo locataire e pelo proprietaire do contrato.
+      properties:
+        id: { type: integer }
+        edl_entree_id: { type: integer, nullable: true }
+        edl_sortie_id: { type: integer }
+        proprietaire_id: { type: string, format: uuid }
+        locataire_id: { type: string, format: uuid, nullable: true }
+        immeuble_id: { type: integer, nullable: true }
+        chambre_id: { type: integer, nullable: true }
+        snapshot:
+          type: object
+          description: "version, type_bail, proprietaire{id,nom}, preneurs[], garants[] (nom/tipo, sem IBAN/rendimentos), bail_avec_garant, immeuble{…}, chambre{…}, loyer, depot_garantie_mois, duree_bail_mois, caution_mode, dates{entree_edl, debut_bail, fin_bail, sortie_edl, bail_signe_*_at…}, archived_from"
+          additionalProperties: true
+        documents:
+          type: object
+          description: "edl_entree_id, edl_sortie_id, edl_collectif_entree_id, edl_collectif_sortie_id, bail{edl_id, signe}, resolus_a_la_lecture[] (vetuste_decompte, recettes, acte_resiliation — resolvidos na leitura, não copiados)"
+          additionalProperties: true
+        archived_at: { type: string, format: date-time }
+    EdlHistorique:
+      type: object
+      description: "Modelo Dart: HistoriqueEntry (tabela etat_de_lieux_historique). Proveniência do « dernier état connu » repris por pièce OU chambre (exatamente um dos dois)."
+      properties:
+        id: { type: integer }
+        etat_de_lieux_id: { type: integer, description: "FK cascade" }
+        piece_id: { type: integer, nullable: true }
+        chambre_id: { type: integer, nullable: true }
+        source_edl_id: { type: integer, nullable: true, description: "sem FK (a história sobrevive à eliminação do EDL fonte)" }
+        source_date: { type: string, format: date, nullable: true }
+        statut: { type: string, enum: [repris, inchange, vierge], default: repris }
+        copied_obs_ids: { type: array, items: { type: integer }, description: "observações inseridas pela reprise (para « Réinitialiser »)" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ProprietaireSettings:
+      type: object
+      description: "Modelo Dart: ProprietaireSettings (tabela Proprietaire_Settings). 1 linha por proprietaire ; linha ausente = relances_auto true. RLS: o próprio proprietaire."
+      properties:
+        owner_id: { type: string, format: uuid }
+        relances_auto: { type: boolean, default: true, description: "rappel J-3 + passage « en retard » + relances (job pg_cron). Sem e-mail." }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }

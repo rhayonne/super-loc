@@ -311,17 +311,18 @@ sequenceDiagram
     UI->>EDS: inviteLocataire(fullName, email, phone, redirectTo, mailTo?)
     Note over EDS: redirectTo = raiz do app\n(URL_EMAIL_CONFIRMATION_DEV/PROD)\nmailTo = ADDR_MAIL_CONFIRMATION (dev)
     EDS->>FN: functions.invoke
-    FN->>FN: gera senha temp + admin.createUser\n(email_confirm:true, needs_completion:true)
-    FN->>MAIL: e-mail com senha temp + link …/?email&temp
-    FN-->>UI: { userId } → adicionado como preneur
-    LC->>LC: clica no link do e-mail
-    LC->>UI: abre raiz com ?email&temp
-    Note over UI: my_app._handleActivationLink:\nsignInWithPassword(email, temp) automático\n→ needs_completion → /completer-inscription
-    LC->>EDS: define NOVA senha (updateUser, needs_completion=false) → /profile
+    FN->>FN: admin.createUser (senha aleatória NUNCA enviada)\n(email_confirm:true, needs_completion:true)
+    FN->>MAIL: e-mail com link recovery de uso único (generateLink)
+    FN-->>UI: { userId, emailSent } → snackbar « Invitation envoyée à … »\n+ adicionado como preneur
+    LC->>LC: clica no link do e-mail (mesmo navegador)
+    LC->>UI: GoTrue verifica o token → passwordRecovery
+    Note over UI: my_app._handleRecoverySession:\nrouteForRecoverySession(needsCompletion:true)\n→ /completer-inscription
+    LC->>EDS: define a senha (updateUser, needs_completion=false) → /profile
 ```
 
-A senha temporária deixa de valer após a troca, então o **link não expira mas é
-naturalmente de uso único**. O e-mail real do compte nunca muda; em dev o e-mail
+O link é de **uso único e expira** (`otp_expiry` / `ACTIVATION_LINK_TTL_SECONDS`); « Renvoyer »
+**invalida o link anterior**. Não há mais senha temporária (campanha E2E 11/2026); links antigos
+`?email&temp` continuam aceites só como legado. O e-mail real do compte nunca muda; em dev o e-mail
 é só **entregue** em `ADDR_MAIL_CONFIRMATION`.
 
 ### Locataire visualiza/anota o EDL collectif
@@ -363,3 +364,16 @@ naturalmente de uso único**. O e-mail real do compte nunca muda; em dev o e-mai
   (Collectif/Individuel) · **SITUATION** (4ª) · **SENS** (Entrée/Sortie) · DATE EDL
   · FINALISATION · ações. Filtros via `EdlFilterBar`
   ([widgets/edl_filter_bar.dart](../lib/presentation/widgets/edl_filter_bar.dart)).
+
+## Atualizações da campanha E2E 11/2026
+
+- **« Réserves »** (ex-Additions/Avenants na UI): separador **« Réserves »** + botão « Faire une réserve » (locataire);
+  a janela fecha em `date_finalisation + N − 1` dia (inclusivo) e **fecha de vez quando o contrato é arquivado**
+  (`edl_additions_open` → false). O e-mail `notify-edl` de `addition` ainda diz « Avenants » (dívida).
+- **« Copier les parties communes ? » foi substituído** pela reprise automática do **dernier état connu por pièce**
+  (F4) — ver [19_edl_prefill_historique.md](19_edl_prefill_historique.md).
+- **Pré-preenchimento** (F3): candidatos, morada via `bail_parties_adresses`, dossier — mesmo ficheiro 19.
+- **Apagar um privatif**: o preneur só sai do collectif se **nenhum outro privatif** do mesmo collectif o referenciar.
+- **Sortie finalisé ⇒ arquivo imutável** (F11): EDL entrée/sortie ficam congelados — ver
+  [17_cycle_vie_contrat_archive.md](17_cycle_vie_contrat_archive.md).
+

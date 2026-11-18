@@ -1,0 +1,228 @@
+6	2	.github/workflows/deploy.yml
+3	0	.gitignore
+5	1	.vscode/settings.json
+12	0	analysis_options.yaml
+3	0	android/app/src/main/AndroidManifest.xml
+2	0	ios/Runner/Info.plist
+86	6	lib/config/env_config.dart
+8	5	lib/data/datasources/address_search.dart
+1	1	lib/data/datasources/chambres.dart
+182	6	lib/data/datasources/storage_service.dart
+27	1	lib/data/models/address_suggestion.dart
+13	0	lib/data/models/chambre.dart
+1	1	lib/data/models/charge_reference.dart
+16	0	lib/data/models/immeubles.dart
+1	1	lib/data/models/plage_ouverture.dart
+7	6	lib/data/models/profile_card_data.dart
+1	1	lib/data/models/theme_ref.dart
+1	1	lib/data/models/visite.dart
+7	5	lib/main.dart
+1	1	lib/presentation/admin/charges_reference_page.dart
+1	1	lib/presentation/admin/meuble_categories_page.dart
+1	1	lib/presentation/admin/meuble_types_page.dart
+1	1	lib/presentation/admin/payment_types_page.dart
+1	1	lib/presentation/app_search_bar.dart
+1	1	lib/presentation/auth_gate.dart
+6	7	lib/presentation/chambres/chambre_card.dart
+30	6	lib/presentation/chambres/chambre_detail_page.dart
+1	1	lib/presentation/chambres/chambres_list.dart
+1	1	lib/presentation/finances/factures_list_page.dart
+9	4	lib/presentation/finances/fournisseurs_page.dart
+81	75	lib/presentation/finances/nouvelle_facture_page.dart
+63	212	lib/presentation/home/home_listings_grid.dart
+54	1	lib/presentation/home_page.dart
+6	7	lib/presentation/immeubles/immeuble_card.dart
+27	5	lib/presentation/immeubles/immeuble_public_detail_page.dart
+1	1	lib/presentation/immeubles/immeubles_list_page.dart
+1	1	lib/presentation/login_dialog.dart
+1	1	lib/presentation/messagerie/discussion_page.dart
+1	1	lib/presentation/messagerie/messagerie_row.dart
+1	1	lib/presentation/messagerie/messagerie_view.dart
+41	15	lib/presentation/my_app.dart
+1	1	lib/presentation/nav/app_nav_sidebar.dart
+73	63	lib/presentation/nav/app_sidebar.dart
+1	1	lib/presentation/tour/guided_tours.dart
+1	1	lib/presentation/users/admin/admin_edl_page.dart
+12	3	lib/presentation/users/admin/communication_page.dart
+1	1	lib/presentation/users/admin/comptes_entreprises_page.dart
+1	1	lib/presentation/users/admin/connection_logs_page.dart
+1	1	lib/presentation/users/admin/emails_admin_page.dart
+1	1	lib/presentation/users/admin/maintenance_page.dart
+1	1	lib/presentation/users/admin/super_admin_profil.dart
+1	1	lib/presentation/users/admin/theme_dialog.dart
+1	1	lib/presentation/users/admin/themes_admin_page.dart
+4	3	lib/presentation/users/admin/utilisateurs_admin_page.dart
+1	1	lib/presentation/users/locataires/completer_inscription_page.dart
+1	1	lib/presentation/users/locataires/confirmation_locataire_page.dart
+1	1	lib/presentation/users/locataires/creer_compte_locataire_page.dart
+1	1	lib/presentation/users/locataires/garants_page.dart
+54	1	lib/presentation/users/locataires/locataire_profil.dart
+1	1	lib/presentation/users/proprietaires/agenda_page.dart
+19	13	lib/presentation/users/proprietaires/bail_pdf_preview_page.dart
+1	1	lib/presentation/users/proprietaires/creer_chambre_page.dart
+1	1	lib/presentation/users/proprietaires/creer_compte_proprietaire_page.dart
+9	3	lib/presentation/users/proprietaires/creer_piece_page.dart
+1	1	lib/presentation/users/proprietaires/documentation_page.dart
+1	1	lib/presentation/users/proprietaires/edl_document_editor.dart
+21	15	lib/presentation/users/proprietaires/edl_pdf_preview_page.dart
+1	1	lib/presentation/users/proprietaires/edl_select_annee_dialog.dart
+1	1	lib/presentation/users/proprietaires/edl_select_chambre_dialog.dart
+1	1	lib/presentation/users/proprietaires/edl_select_collectif_avenant_dialog.dart
+1	1	lib/presentation/users/proprietaires/edl_select_entree_sortie_dialog.dart
+6	7	lib/presentation/users/proprietaires/edl_select_immeuble_dialog.dart
+1	1	lib/presentation/users/proprietaires/entreprise_config_page.dart
+4	2	lib/presentation/users/proprietaires/etat_de_lieux_page.dart
+1	1	lib/presentation/users/proprietaires/immeuble_detail_page.dart
+1	1	lib/presentation/users/proprietaires/interactions_page.dart
+1	1	lib/presentation/users/proprietaires/inventaire_page.dart
+1	1	lib/presentation/users/proprietaires/lots_page.dart
+5	6	lib/presentation/users/proprietaires/mes_chambres_page.dart
+5	6	lib/presentation/users/proprietaires/mes_immeubles_page.dart
+1	1	lib/presentation/users/proprietaires/mon_profil_proprietaire_page.dart
+26	2	lib/presentation/users/proprietaires/nouveau_immeuble_page.dart
+1	1	lib/presentation/users/proprietaires/proprietaire_profil.dart
+11	6	lib/presentation/users/proprietaires/resiliation_pdf_builder.dart
+1	1	lib/presentation/users/proprietaires/vetuste_page.dart
+11	6	lib/presentation/users/proprietaires/vetuste_pdf_builder.dart
+1	1	lib/presentation/users/proprietaires/vue_generale_page.dart
+1	1	lib/presentation/widgets/address_autocomplete_field.dart
+1	1	lib/presentation/widgets/app_button.dart
+1	1	lib/presentation/widgets/app_date_picker.dart
+1	1	lib/presentation/widgets/app_list_search_field.dart
+1	1	lib/presentation/widgets/app_top_bar.dart
+1	1	lib/presentation/widgets/bail_requirements_dialog.dart
+1	1	lib/presentation/widgets/bail_signature_flow.dart
+1	1	lib/presentation/widgets/charges_selector.dart
+1	1	lib/presentation/widgets/color_input_field.dart
+1	1	lib/presentation/widgets/contact_dialog.dart
+1	1	lib/presentation/widgets/conversation_view.dart
+1	1	lib/presentation/widgets/document_pdf_button.dart
+1	1	lib/presentation/widgets/edl_date_range_picker.dart
+1	1	lib/presentation/widgets/edl_filter_bar.dart
+1	1	lib/presentation/widgets/edl_parcours_badge.dart
+1	1	lib/presentation/widgets/edl_signature_flow.dart
+1	1	lib/presentation/widgets/electromenager_dialog.dart
+1	1	lib/presentation/widgets/field_help_icon.dart
+1	1	lib/presentation/widgets/filter_button.dart
+1	1	lib/presentation/widgets/filter_panel.dart
+1	1	lib/presentation/widgets/form_page_header.dart
+1	1	lib/presentation/widgets/listing_type_badge.dart
+1	1	lib/presentation/widgets/locataire_search_field.dart
+1	1	lib/presentation/widgets/lot_dialog.dart
+1	1	lib/presentation/widgets/lot_search_field.dart
+19	9	lib/presentation/widgets/notification_card.dart
+1	1	lib/presentation/widgets/number_stepper_field.dart
+1	1	lib/presentation/widgets/payment_methods_section.dart
+8	6	lib/presentation/widgets/photo_carousel.dart
+1	1	lib/presentation/widgets/photo_picker_field.dart
+73	29	lib/presentation/widgets/private_image.dart
+1	1	lib/presentation/widgets/profile_section_card.dart
+1	1	lib/presentation/widgets/profile_visibility_section.dart
+1	1	lib/presentation/widgets/quantity_stepper.dart
+1	1	lib/presentation/widgets/readiness_checklist.dart
+1	1	lib/presentation/widgets/signature_image_edit.dart
+1	1	lib/presentation/widgets/signature_manager.dart
+1	1	lib/presentation/widgets/theme_mode_toggle.dart
+1	1	lib/presentation/widgets/theme_picker.dart
+1	1	lib/presentation/widgets/theme_preview.dart
+1	1	lib/presentation/widgets/unsaved_changes_dialog.dart
+1	1	lib/presentation/widgets/user_profile_card.dart
+1	1	lib/theme/app_accordion.dart
+1	1	lib/theme/app_button_sizes.dart
+1	1	lib/theme/app_colors.dart
+1	1	lib/theme/app_palette.dart
+1	1	lib/theme/app_radius.dart
+1	1	lib/theme/app_tab_bar.dart
+1	1	lib/theme/app_table_theme.dart
+1	1	lib/theme/app_theme.dart
+1	1	lib/theme/app_typography.dart
+1	1	lib/theme/card_delete_button.dart
+1	1	lib/theme/palette_builder.dart
+1	1	lib/utils/color_codec.dart
+1	1	lib/utils/email_field.dart
+1	1	lib/utils/media_embed.dart
+275	48	lib/utils/phone_field.dart
+1	1	lib/utils/responsive_form_wrapper.dart
+1	1	lib/utils/search_delegate_tobar.dart
+1	1	lib/utils/session_guard.dart
+1	1	lib/utils/signature_pad.dart
+1	1	lib/utils/youtube_embed_stub.dart
+1	1	lib/utils/youtube_embed_web.dart
+2	0	macos/Runner/DebugProfile.entitlements
+2	0	macos/Runner/Info.plist
+2	0	macos/Runner/Release.entitlements
+24	9	pubspec.yaml
+12	0	skills-lock.json
+1	1	supabase/functions/delete-account/index.ts
+219	94	supabase/functions/invite-locataire/index.ts
+1	1	supabase/functions/log-connection/index.ts
+31	12	supabase/functions/manage-user-auth/index.ts
+2	2	supabase/functions/notify-activation/index.ts
+14	5	supabase/functions/notify-edl/index.ts
+14	3	supabase/functions/notify-proprietaire/index.ts
+2	2	supabase/functions/notify-rendezvous/index.ts
+60	10	supabase/functions/record-signature-audit/index.ts
+0	0	supabase/{migrations => migrations_legacy}/20260428000000_init_room_rental.sql
+0	0	supabase/{migrations => migrations_legacy}/20260428000001_signup_trigger.sql
+0	0	supabase/{migrations => migrations_legacy}/20260428000002_immeubles_type_n1.sql
+0	0	supabase/{migrations => migrations_legacy}/20260429000003_storage_photos_bucket.sql
+0	0	supabase/{migrations => migrations_legacy}/20260429000004_is_active.sql
+0	0	supabase/{migrations => migrations_legacy}/20260429000005_main_photo.sql
+0	0	supabase/{migrations => migrations_legacy}/20260429000006_immeuble_location.sql
+0	0	supabase/{migrations => migrations_legacy}/20260430000007_factures.sql
+0	0	supabase/{migrations => migrations_legacy}/20260430000008_user_types.sql
+0	0	supabase/{migrations => migrations_legacy}/20260430000009_chambre_loyer.sql
+0	0	supabase/{migrations => migrations_legacy}/20260430000010_fournisseurs_paiement.sql
+0	0	supabase/{migrations => migrations_legacy}/20260504000012_drop_type_client.sql
+0	0	supabase/{migrations => migrations_legacy}/20260504000013_active_users.sql
+0	0	supabase/{migrations => migrations_legacy}/20260526000014_etat_des_lieux_complet.sql
+0	0	supabase/{migrations => migrations_legacy}/20260611000015_bail_location_et_edl_sortie.sql
+0	0	supabase/{migrations => migrations_legacy}/20260612000016_connection_logs.sql
+0	0	supabase/{migrations => migrations_legacy}/20260616000017_notifications_recipient_locataire.sql
+0	0	supabase/{migrations => migrations_legacy}/20260616000018_list_invited_exclude_activated.sql
+0	0	supabase/{migrations => migrations_legacy}/20260618000019_charges_system.sql
+0	0	supabase/{migrations => migrations_legacy}/20260618000020_meuble_categories_reference.sql
+0	0	supabase/{migrations => migrations_legacy}/20260619000021_garants.sql
+0	0	supabase/{migrations => migrations_legacy}/20260623000022_bail_avec_garant.sql
+0	0	supabase/{migrations => migrations_legacy}/20260623000023_admin_broadcast_notification.sql
+0	0	supabase/{migrations => migrations_legacy}/20260623000024_admin_messages_history_and_media.sql
+0	0	supabase/{migrations => migrations_legacy}/20260623000025_edl_last_signature_request_at.sql
+0	0	supabase/{migrations => migrations_legacy}/20260701000026_agenda_rendezvous.sql
+0	0	supabase/{migrations => migrations_legacy}/20260702000027_prevent_role_self_escalation.sql
+0	0	supabase/{migrations => migrations_legacy}/20260702000028_pin_function_search_path.sql
+0	0	supabase/{migrations => migrations_legacy}/20260702000029_revoke_execute_internal_functions.sql
+0	0	supabase/{migrations => migrations_legacy}/20260702000030_edl_soft_delete_actif.sql
+0	0	supabase/{migrations => migrations_legacy}/20260703000031_search_locataires_only.sql
+0	0	supabase/{migrations => migrations_legacy}/20260703000032_notify_edl_proprietaire_set_recipient.sql
+0	0	supabase/{migrations => migrations_legacy}/20260703000033_bail_config_et_resiliation.sql
+0	0	supabase/{migrations => migrations_legacy}/20260703000034_edl_readiness_caution_garants.sql
+0	0	supabase/{migrations => migrations_legacy}/20260715000035_edl_orphan_collectif_trigger.sql
+0	0	supabase/{migrations => migrations_legacy}/20260716000036_super_admin_edl_full_access.sql
+0	0	supabase/{migrations => migrations_legacy}/20260716000037_recettes_sens_remboursement_caution.sql
+0	0	supabase/{migrations => migrations_legacy}/20260716000038_immeuble_lots_copropriete.sql
+0	0	supabase/{migrations => migrations_legacy}/20260717000039_immeuble_lots_catalogue.sql
+0	0	supabase/{migrations => migrations_legacy}/20260717000040_users_client_theme_preference.sql
+0	0	supabase/{migrations => migrations_legacy}/20260717000041_themes_reference.sql
+0	0	supabase/{migrations => migrations_legacy}/20260717000042_theme_preference_free_codes.sql
+0	0	supabase/{migrations => migrations_legacy}/20260717000043_messages_demande_contact.sql
+0	0	supabase/{migrations => migrations_legacy}/20260717000044_chambre_disponibilite_rpc.sql
+0	0	supabase/{migrations => migrations_legacy}/20260717000045_users_client_demande_counterpart.sql
+0	0	supabase/{migrations => migrations_legacy}/20260717000046_notify_nouvelle_demande.sql
+0	0	supabase/{migrations => migrations_legacy}/20260719000001_user_signatures_kind_and_principal.sql
+0	0	supabase/{migrations => migrations_legacy}/20260723000001_messagerie_statut_and_open_messaging.sql
+0	0	supabase/{migrations => migrations_legacy}/20260723000002_annonce_proprietaire_nom_rpc.sql
+0	0	supabase/{migrations => migrations_legacy}/20260809000001_rate_limit_demandes_and_messages.sql
+69	0	test/datasources/storage_service_test.dart
+1	1	test/models/visite_model_test.dart
+1	1	test/presentation/app_nav_sidebar_test.dart
+1	1	test/presentation/app_top_bar_test.dart
+1	1	test/presentation/color_input_field_test.dart
+1	1	test/presentation/messagerie_row_test.dart
+1	1	test/presentation/theme_mode_toggle_test.dart
+1	1	test/presentation/user_profile_card_test.dart
+1	1	test/theme/builtin_palettes_test.dart
+1	1	test/theme/dark_gallery_golden_test.dart
+1	1	test/theme/dark_theme_wiring_test.dart
+-	-	test/theme/goldens/theme_ardoise.png
+-	-	test/theme/goldens/theme_sombre.png
+1	1	test/theme/palette_builder_test.dart

@@ -118,7 +118,7 @@ flowchart TD
     L1["1 — Tableau de bord (read-only: o que está pendente)"]
     L2["2 — État des lieux (badge: à assinar)"]
     L3["3 — Interactions / Messages (badge: notifs)"]
-    L4["4 — Documents"]
+    L4["4 — Documents (Mes baux · Garants · Contrats archivés · Mon dossier)"]
     L5["5 — Finances (recettes : loyers + à recevoir vétusté)"]
     L6["6 — Mon Profil"]
     LPROFIL --> L0 & L1 & L2 & L3 & L4 & L5 & L6

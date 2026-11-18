@@ -61,7 +61,7 @@ flowchart TD
         GARANT -->|ok| SIGNP["Proprio signe → bail_proprietaire_signature_url<br/>Locataire signe → bail_locataire_signature_url<br/>(runSignerBailFlow : relit l'EDL frais)"]
         BLOCK -. "locataire crée/active un garant<br/>(auto-rattaché)" .-> SIGNP
         SIGNP --> BOTH{"2 signatures présentes ?"}
-        BOTH -->|oui| ECH["Échéances générées (Recettes, idempotent) :<br/>caution (loyer × dépôt_mois) + 1 loyer/mois<br/>⚠️ INSERT réservé au proprio (RLS) — locataire<br/>signe en dernier ⇒ rattrapage ensureBailEcheances"]
+        BOTH -->|oui| ECH["Trigger SQL trg_generate_bail_echeances (qui signe en dernier : indifférent)<br/>→ generate_bail_echeances_core (idempotent, SECURITY DEFINER) :<br/>caution (loyer × dépôt_mois) + 1 loyer/mois<br/>+ notification echeances_creees aux 2 parties<br/>ensureBailEcheances = RPC de rattrapage"]
         ECH --> PREVIEW["BailPdfPreviewPage — Imprimer / Télécharger<br/>(garant manquant ⇒ boutons désactivés + bandeau)"]
         PREVIEW --> PRINT([Bail signé + échéances ✅])
     end
@@ -84,7 +84,7 @@ flowchart TD
 | **Finalização** | proprietaire « Finaliser » → `situation=finalise`, chambre `est_loue=true` | fiche EDL | `etat_de_lieux.situation` |
 | **Aceitação EDL** | locataire « Accepter et signer » (aperçu PDF antes) → `date_finalisation` | espace locataire | `etat_de_lieux.locataire_accepte` |
 | **Assinaturas do BAIL** | bailleur **e** locataire — colunas **`bail_*`**, distintas das assinaturas do EDL | « Signer bail » (fiche EDL / Documentation › Baux) | `bail_proprietaire_signature_url`, `bail_locataire_signature_url` + `bail_*_signed_at` |
-| **Échéances** | geradas automaticamente na 2ª assinatura do bail (idempotente; INSERT só do proprietaire → rattrapage `ensureBailEcheances`) | automático | `Recettes` (caution + loyers, statut `a_recevoir`) |
+| **Échéances** | geradas **no servidor** na 2ª assinatura do bail (trigger `trg_generate_bail_echeances`, idempotente, qualquer que seja o último a assinar; `ensureBailEcheances` = RPC `generate_bail_echeances` de rattrapage) | automático | `Recettes` (caution + loyers, statut `a_recevoir`) |
 | **Impressão** | garant presente se exigido (≥ 1) | BailPdfPreviewPage | gate `BailPdfData.garantManquant` |
 
 > **Caution / dépôt de garantie**: o valor é `loyer HC × depot_garantie_mois`
@@ -170,12 +170,13 @@ sequenceDiagram
         G->>DS: autoLinkGarantsForLocataire (privatifs + communes location)
     end
     FLOW->>DS: setBailSignature(role: proprietaire)
-    DS->>R: ensureBailEcheances (si 2 signatures — proprio only)
+    Note over DS,R: trigger SQL trg_generate_bail_echeances (2 signatures)<br/>→ dépôt + loyers gerados no servidor
+    DS->>R: ensureBailEcheances = RPC generate_bail_echeances (rattrapage idempotent)
 
     L->>FICHE: « Signer bail » (pas de question garant)
     FICHE->>FLOW: runSignerBailFlow(role: locataire)
     FLOW->>DS: setBailSignature(role: locataire)
-    Note over DS,R: Locataire signe en dernier : INSERT Recettes<br/>refusé par la RLS sous sa session → les échéances<br/>sont générées au prochain accès du PROPRIO à l'EDL<br/>(ensureBailEcheances, idempotent).
+    Note over DS,R: Locataire signe en dernier : o trigger SQL (SECURITY DEFINER,<br/>fora da RLS) gera as échéances na hora, best-effort —<br/>uma falha vira WARNING e nunca impede a assinatura.
     R-->>P: Échéances « à recevoir » (caution + loyers)
     R-->>L: Échéances « à payer » (Finances)
 ```

@@ -1,0 +1,1130 @@
+{
+ "updated": "2026-11-18T02:42:06+01:00",
+ "branch": "fix/e2e-colocation-2026-11",
+ "waves": {
+  "0": {
+   "fr": "Vague 0 — Sécurité et argent",
+   "pt": "Onda 0 — Segurança e dinheiro",
+   "leantime": 66
+  },
+  "1": {
+   "fr": "Vague 1 — Parcours bloquants",
+   "pt": "Onda 1 — Fluxos bloqueados",
+   "leantime": 67
+  },
+  "2": {
+   "fr": "Vague 2 — Conformité du bail",
+   "pt": "Onda 2 — Conformidade do bail",
+   "leantime": 68
+  },
+  "3": {
+   "fr": "Vague 3 — EDL et signatures",
+   "pt": "Onda 3 — EDL e assinaturas",
+   "leantime": 69
+  },
+  "4": {
+   "fr": "Vague 4 — Finances et finitions",
+   "pt": "Onda 4 — Finanças e acabamento",
+   "leantime": 70
+  },
+  "5": {
+   "fr": "Vague 5 — Documents, candidature et historique",
+   "pt": "Onda 5 — Documentos, candidatura e histórico",
+   "leantime": null
+  }
+ },
+ "items": [
+  {
+   "id": "W0-1",
+   "wave": 0,
+   "kind": "bug",
+   "severity": "P0",
+   "fr": "Restreindre la lecture des notifications à leur destinataire",
+   "pt": "Acesso às notificações restrito ao destinatário",
+   "fix": "Migration : rattraper `recipient_id` des lignes legacy puis restreindre/retirer les policies `notifications_*` historiques ; garder le chemin super admin ; test RLS ; `listByOwner` → `listForRecipient`.",
+   "files": [
+    "supabase/migrations/*",
+    "lib/data/datasources/notifications.dart",
+    "lib/presentation/users/proprietaires/vue_generale_page.dart"
+   ],
+   "security": true,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 71,
+   "diff": []
+  },
+  {
+   "id": "W0-2",
+   "wave": 0,
+   "kind": "bug",
+   "severity": "P0",
+   "fr": "Durcir l'activation des invitations (lien à usage unique) et enrichir l'e-mail",
+   "pt": "Convite de locatário mais seguro e mais claro",
+   "fix": "Lien d'activation à jeton à usage unique ; l'e-mail nomme le bailleur, le bien et la date ; adapter `_handleActivationLink` ; test via Mailpit.",
+   "files": [
+    "supabase/functions/invite-locataire/index.ts",
+    "lib/presentation/my_app.dart",
+    "lib/presentation/users/locataires/completer_inscription_page.dart"
+   ],
+   "security": true,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 72,
+   "diff": []
+  },
+  {
+   "id": "W0-3",
+   "wave": 0,
+   "kind": "bug",
+   "severity": "P0",
+   "fr": "Calcul du nombre de loyers : 12 mois = 12 échéances",
+   "pt": "11 aluguéis em vez de 12",
+   "fix": "Utiliser `duree_bail_mois` quand présent, sinon mois jusqu'à `fin + 1 jour` ; test unitaire 01/12→30/11 = 12 ; couvrir aussi les chemins regenerate et restauration de résiliation ; compléter novembre 2027 de la Chambre Rue.",
+   "files": [
+    "lib/data/datasources/recettes.dart",
+    "test/data/recettes_echeances_test.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 73,
+   "diff": []
+  },
+  {
+   "id": "W0-4",
+   "wave": 0,
+   "kind": "bug",
+   "severity": "P0",
+   "fr": "Génération des échéances côté base à la signature des deux parties (+ rattrapage)",
+   "pt": "Échéances não geradas se o locatário assina por último",
+   "fix": "Fonction SQL idempotente SECURITY DEFINER + trigger quand les 2 signatures du bail existent ; Dart l'appelle (source unique) ; rattrapage des baux déjà signés (dont Chambre Jardin).",
+   "files": [
+    "supabase/migrations/*",
+    "lib/data/datasources/etat_de_lieux.dart",
+    "lib/data/datasources/recettes.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 74,
+   "diff": []
+  },
+  {
+   "id": "W0-5",
+   "wave": 0,
+   "kind": "bug",
+   "severity": "P0",
+   "fr": "Horodatages : UTC à l'écriture, heure locale à l'affichage",
+   "pt": "Horário em UTC/futuro nas assinaturas e mensagens",
+   "fix": "`.toUtc()` à l'écriture des `*_signed_at`/dates ; `.toLocal()` à l'affichage (messages, fil, listes) ; corriger la ligne future de l'EDL 4.",
+   "files": [
+    "lib/data/datasources/etat_de_lieux.dart",
+    "lib/data/models/message.dart",
+    "lib/presentation/widgets/conversation_view.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 75,
+   "diff": []
+  },
+  {
+   "id": "W1-1",
+   "wave": 1,
+   "kind": "bug",
+   "severity": "P0",
+   "fr": "Fiche d'un EDL signé inaccessible : spinner infini du bouton Visualiser",
+   "pt": "Olho « Visualiser » gira para sempre",
+   "fix": "`_detailVueDetaillee` initial = false (ou construire la fiche à l'ouverture) ; bouton « Fermer » + timeout + « Réessayer » ; ajouter « Ouvrir l'EDL » à côté de « Voir bail ».",
+   "files": [
+    "lib/presentation/users/proprietaires/etat_de_lieux_page.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 76,
+   "diff": []
+  },
+  {
+   "id": "W1-2",
+   "wave": 1,
+   "kind": "bug",
+   "severity": "P0",
+   "fr": "« Entrer en contact » sans compte : ouvrir connexion/inscription puis revenir à l'annonce",
+   "pt": "Botão de contato morto para visitante",
+   "fix": "Remplacer `pushNamed('/login')` par le dialogue de connexion/inscription ; mémoriser l'annonce visée et rouvrir le pop-up de contact.",
+   "files": [
+    "lib/presentation/chambres/chambre_detail_page.dart",
+    "lib/presentation/immeubles/immeuble_public_detail_page.dart",
+    "lib/presentation/login_dialog.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 77,
+   "diff": []
+  },
+  {
+   "id": "W1-3",
+   "wave": 1,
+   "kind": "bug",
+   "severity": "P0",
+   "fr": "Afficher loyer, dépôt, durée, meublé et disponibilité sur cartes et fiches",
+   "pt": "Aluguel não aparece nos anúncios",
+   "fix": "Bloc « Conditions » dans `ChambreCard`, `ChambreDetailView`, `ImmeublePublicDetailView` et Mes Chambres ; statut louée/libre.",
+   "files": [
+    "lib/presentation/chambres/chambre_card.dart",
+    "lib/presentation/chambres/chambre_detail_page.dart",
+    "lib/presentation/immeubles/immeuble_public_detail_page.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 78,
+   "diff": []
+  },
+  {
+   "id": "W1-4",
+   "wave": 1,
+   "kind": "bug",
+   "severity": "P0",
+   "fr": "Mot de passe oublié et changement de mot de passe",
+   "pt": "Sem recuperação de senha",
+   "fix": "Lien « Mot de passe oublié ? » (reset par e-mail) dans le dialogue de connexion + changement de mot de passe dans Mon Profil. ÉCHEC CONSTATÉ EN UI (scénario 2) : le changement de mot de passe depuis Mon Profil DÉCONNECTE l'utilisateur et ne change pas le mot de passe (exception non gérée). Cause probable : le client éphémère de `_verifyCurrentPassword` partage le BroadcastChannel `sb-<hôte>-auth-token` avec le client principal sur le web (signedIn puis signOut diffusés) ; correctif : vérifier l'ancien mot de passe par un POST direct sur /auth/v1/token?grant_type=password (package http) sans client gotrue. Aussi : erreur « au moins 8 caractères » périmée sur l'écran de réinitialisation ; titre du mois tronqué (« Mars 19… ») dans le sélecteur de date.",
+   "files": [
+    "lib/presentation/login_dialog.dart",
+    "lib/data/datasources/auth_service.dart",
+    "lib/presentation/users/locataires/*",
+    "lib/presentation/users/proprietaires/mon_profil_proprietaire_page.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 79,
+   "diff": []
+  },
+  {
+   "id": "W2-1",
+   "wave": 2,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Bail PDF : dates de début et de fin du contrat",
+   "pt": "Bail ignora as datas gravadas",
+   "fix": "Utiliser `date_debut_bail`/`date_fin_bail` : « prend effet le … pour N mois, jusqu'au … ».",
+   "files": [
+    "lib/presentation/users/proprietaires/bail_pdf_builder.dart",
+    "lib/presentation/users/proprietaires/bail_pdf_data.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 80,
+   "diff": []
+  },
+  {
+   "id": "W2-2",
+   "wave": 2,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Adresse du bailleur et du locataire (profil, checklist, bail)",
+   "pt": "Bail sem endereço das partes",
+   "fix": "Champ adresse dans Mon Profil, exigé dans la checklist avant génération du bail, imprimé dans les parties.",
+   "files": [
+    "lib/presentation/users/proprietaires/bail_pdf_data.dart",
+    "supabase/migrations/*",
+    "lib/presentation/users/*"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 81,
+   "diff": []
+  },
+  {
+   "id": "W2-3",
+   "wave": 2,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Coordonnées de paiement du bailleur visibles du locataire du bail",
+   "pt": "Locatário não sabe a quem/como pagar",
+   "fix": "RPC SECURITY DEFINER limitée au locataire d'un bail signé ; bloc « Comment payer ? » dans Finances ; IBAN/échéance du dépôt dans l'art. 4 du bail.",
+   "files": [
+    "supabase/migrations/*",
+    "lib/data/datasources/payment_methods.dart",
+    "lib/presentation/users/locataires/locataire_profil.dart",
+    "lib/presentation/users/proprietaires/bail_pdf_builder.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 82,
+   "diff": []
+  },
+  {
+   "id": "W2-4",
+   "wave": 2,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Caution du garant : montant, durée et acte de caution",
+   "pt": "Garant sem valor, duração nem assinatura",
+   "fix": "Montant maximal et durée dans l'art. 4.5 ; acte de caution séparé signé par le garant (workflow par lien) ou mention explicite.",
+   "files": [
+    "lib/presentation/users/proprietaires/bail_pdf_builder.dart",
+    "lib/data/datasources/garants.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "doing",
+   "verified": false,
+   "leantime": 83,
+   "diff": []
+  },
+  {
+   "id": "W2-5",
+   "wave": 2,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Annexes et diagnostics du bail (DPE, notice) : joindre ou mentionner",
+   "pt": "Anexas citadas mas não anexadas",
+   "fix": "Joindre réellement les annexes (stockage) ou « annexes remises le … » ; DPE de l'immeuble dans l'art. 2 ; champs obligatoires avant finalisation.",
+   "files": [
+    "lib/presentation/users/proprietaires/bail_pdf_builder.dart",
+    "lib/presentation/users/proprietaires/edl_readiness.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "doing",
+   "verified": false,
+   "leantime": 84,
+   "diff": []
+  },
+  {
+   "id": "W2-6",
+   "wave": 2,
+   "kind": "bug",
+   "severity": "P2",
+   "fr": "Bail PDF : numérotation, adresse dédoublonnée, cachet cohérent, « Fait à »",
+   "pt": "Detalhes do PDF do bail",
+   "fix": "Numérotation dynamique des articles ; adresse sans doublon CP/ville ; cachet « signé » seulement après signature ; titres liés à leur contenu ; « 1 an(s) ».",
+   "files": [
+    "lib/presentation/users/proprietaires/bail_pdf_builder.dart",
+    "lib/presentation/users/proprietaires/bail_pdf_data.dart",
+    "lib/utils/signature_proof.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 85,
+   "diff": []
+  },
+  {
+   "id": "W3-1",
+   "wave": 3,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Dates par défaut cohérentes (EDL, début/fin de bail, remise des clés)",
+   "pt": "Datas padrão erradas",
+   "fix": "Début de bail = date de l'EDL ; fin = début + durée − 1 jour ; durée héritée de la chambre ; date EDL = date d'effet ; clés = date de l'EDL.",
+   "files": [
+    "lib/presentation/users/proprietaires/etat_de_lieux_page.dart",
+    "lib/presentation/users/proprietaires/edl_document_editor.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 86,
+   "diff": []
+  },
+  {
+   "id": "W3-2",
+   "wave": 3,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "« Finaliser et signer » : récapitulatif et signature enregistrée réutilisée",
+   "pt": "« Signer EDL » finaliza sem aviso e sobrescreve a assinatura",
+   "fix": "Renommer ; écran récapitulatif (loyer, caution, dates, ce qui se verrouille, qui est notifié) ; réutiliser la signature enregistrée.",
+   "files": [
+    "lib/presentation/users/proprietaires/etat_de_lieux_page.dart",
+    "lib/utils/signature_pad.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 87,
+   "diff": []
+  },
+  {
+   "id": "W3-3",
+   "wave": 3,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Notifications et e-mails de bail : à signer, signé, échéances créées",
+   "pt": "Ninguém é avisado das assinaturas do bail",
+   "fix": "Types `bail_a_signer`, `bail_signe`, `echeances_creees` (in-app + e-mail avec lien) ; message de confirmation explicite après signature. Inclut aussi : le clic sur une notification « Nouvelle demande de contact » doit ouvrir la discussion (Messages, initialDemandeId) et la notification doit porter le nom du locataire + un extrait du message ; l'e-mail « EDL à signer » doit contenir un lien, le prénom, la chambre, la date d'entrée et le nom du bailleur.",
+   "files": [
+    "supabase/functions/notify-edl/index.ts",
+    "supabase/migrations/*",
+    "lib/data/datasources/notifications.dart",
+    "lib/data/datasources/etat_de_lieux.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "doing",
+   "verified": false,
+   "leantime": 88,
+   "diff": []
+  },
+  {
+   "id": "W3-4",
+   "wave": 3,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Locataire : relevés, clés et conditions du bail visibles avant de signer",
+   "pt": "Locatário não vê relevés, chaves, aluguel e caução",
+   "fix": "Afficher en lecture seule relevés et clés ; récapitulatif « Conditions du bail » (loyer, dépôt, durée, dates, paiement) dans l'onglet Bail.",
+   "files": [
+    "lib/presentation/users/proprietaires/etat_de_lieux_page.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 89,
+   "diff": []
+  },
+  {
+   "id": "W3-5",
+   "wave": 3,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Avertir avant finalisation avec pièces non renseignées + « Tout en bon état »",
+   "pt": "EDL assinado com pièces vazias",
+   "fix": "Avertissement dans `EdlReadiness` et côté locataire ; action « Tout en bon état » par pièce.",
+   "files": [
+    "lib/presentation/users/proprietaires/edl_readiness.dart",
+    "lib/presentation/users/proprietaires/edl_document_editor.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 90,
+   "diff": []
+  },
+  {
+   "id": "W3-6",
+   "wave": 3,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Locataire : observation avant signature et vocabulaire Avenant/Réserves",
+   "pt": "Locatário não consegue observar antes de assinar",
+   "fix": "Autoriser l'observation sur mur avant l'acceptation ou guider vers l'onglet dédié ; renommer « Avenant/Additions/Divers/comodo » ; retour visuel après enregistrement.",
+   "files": [
+    "lib/presentation/users/proprietaires/etat_de_lieux_page.dart",
+    "lib/presentation/users/locataires/locataire_profil.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 91,
+   "diff": []
+  },
+  {
+   "id": "W3-7",
+   "wave": 3,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Checklist locataire : garant conditionnel et titre « à jour » correct",
+   "pt": "Checklist incoerente com bail sem garant",
+   "fix": "Garant exigé seulement si le bail est « avec garant » ; titre dépendant des tâches réelles ; CTA = première tâche.",
+   "files": [
+    "lib/presentation/users/locataires/locataire_profil.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 92,
+   "diff": []
+  },
+  {
+   "id": "W3-8",
+   "wave": 3,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Invitation : confirmation d'envoi, ordre des e-mails, nom prérempli",
+   "pt": "Convite sem confirmação e e-mails fora de ordem",
+   "fix": "Snackbar « Invitation envoyée à … » ou avertissement ; e-mail EDL d'un compte non activé avec lien d'activation ; préremplir le nom. Transmettre aussi immeubleNom, chambreNom et dateEntree à `inviteLocataire` depuis le formulaire d'EDL (paramètres déjà prévus par W0-2). Allonger la validité du lien d'invitation (otp_expiry 24 h local ; GOTRUE_MAILER_OTP_EXP sur Coolify ; secret ACTIVATION_LINK_TTL_SECONDS aligné). Textes de liens à adapter au type et au créateur (invitation expirée ≠ réinitialisation ; « Votre propriétaire a créé un profil » faux quand le compte vient du super admin).",
+   "files": [
+    "lib/presentation/users/proprietaires/etat_de_lieux_page.dart",
+    "supabase/functions/notify-edl/index.ts"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 93,
+   "diff": []
+  },
+  {
+   "id": "W3-9",
+   "wave": 3,
+   "kind": "bug",
+   "severity": "P2",
+   "fr": "Fermer un EDL : plus de faux « modifications non sauvegardées »",
+   "pt": "Aviso falso ao fechar EDL",
+   "fix": "Drapeau `_dirty` ; fermeture directe si finalisé ou inchangé ; griser « Enregistrer » quand verrouillé. Constat UI : en vue détaillée verrouillée, à largeur étroite il n'y a pas de bouton texte « Fermer » (seule la flèche ← et le sélecteur de vue).",
+   "files": [
+    "lib/presentation/users/proprietaires/etat_de_lieux_page.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 94,
+   "diff": []
+  },
+  {
+   "id": "W3-10",
+   "wave": 3,
+   "kind": "bug",
+   "severity": "P2",
+   "fr": "Barème de vétusté lisible par le locataire sans erreur",
+   "pt": "Erro silencioso de RLS na vetuste_bareme",
+   "fix": "Ne semer le barème que pour un propriétaire ; lecture du barème du bailleur pour le locataire.",
+   "files": [
+    "lib/data/datasources/vetuste.dart",
+    "supabase/migrations/*"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 95,
+   "diff": []
+  },
+  {
+   "id": "W3-11",
+   "wave": 3,
+   "kind": "bug",
+   "severity": "P2",
+   "fr": "Listes à jour après signature (badge, DT SIG. BAIL, carte DATES)",
+   "pt": "Listas desatualizadas após assinar",
+   "fix": "Recharger la liste parente / invalider le cache EDL ; recharger la fiche via `findById` après acceptation et signature.",
+   "files": [
+    "lib/presentation/users/proprietaires/etat_de_lieux_page.dart",
+    "lib/presentation/users/locataires/locataire_profil.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 96,
+   "diff": []
+  },
+  {
+   "id": "W4-1",
+   "wave": 4,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Recettes : colonne Nature, tri croissant, libellés distincts dépôt/loyer",
+   "pt": "Linhas idênticas e ordem confusa",
+   "fix": "Colonne/pastille « Dépôt de garantie » / « Loyer » ; libellé « Loyer — décembre 2026 » ; tri par date puis type ; colonnes triables. Confirmé par l'UI (côté propriétaire ET locataire) : le dépôt et le 1er loyer de décembre sont indiscernables.",
+   "files": [
+    "lib/presentation/finances/factures_list_page.dart",
+    "lib/data/models/recette.dart",
+    "lib/data/datasources/recettes.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 97,
+   "diff": []
+  },
+  {
+   "id": "W4-2",
+   "wave": 4,
+   "kind": "improvement",
+   "severity": "P1",
+   "fr": "« Marquer reçu » : date, mode, montant partiel, annulation",
+   "pt": "Marcar recebido sem data nem modo",
+   "fix": "Dialogue « Reçu le · mode · montant » ; annulation ; confirmation persistante.",
+   "files": [
+    "lib/presentation/finances/factures_list_page.dart",
+    "lib/data/datasources/recettes.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 98,
+   "diff": []
+  },
+  {
+   "id": "W4-3",
+   "wave": 4,
+   "kind": "improvement",
+   "severity": "P1",
+   "fr": "Quittance de loyer PDF et reçu du dépôt, avec envoi par e-mail",
+   "pt": "Sem quittance de aluguel",
+   "fix": "PDF de quittance (art. 21 loi 1989) et reçu du dépôt ; envoi e-mail au locataire ; archivage. MAJ 17/11 : edge function send-quittance + migration 20261117000800 (anti-spam 24 h) + envoi depuis « Prévenir le locataire » ; fonction NON exécutée (runtime edge arrêté, pas de deno), à tester bout en bout avant déploiement.",
+   "files": [
+    "lib/presentation/finances/*",
+    "supabase/functions/*"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "doing",
+   "verified": false,
+   "leantime": 99,
+   "diff": []
+  },
+  {
+   "id": "W4-4",
+   "wave": 4,
+   "kind": "improvement",
+   "severity": "P1",
+   "fr": "Relances et statut « en retard » automatiques, avec réglage propriétaire (activé par défaut)",
+   "pt": "Atraso e relances automáticos com opção de desligar",
+   "fix": "Calcul automatique de « en retard » à l'échéance dépassée + relances e-mail ; **réglage dans le profil/configuration du propriétaire, coché par défaut, désactivable** (table de réglages par propriétaire, RLS propriétaire seul) ; respecter le réglage dans le job.",
+   "files": [
+    "supabase/migrations/*",
+    "lib/data/datasources/recettes.dart",
+    "lib/presentation/users/proprietaires/*"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 100,
+   "diff": []
+  },
+  {
+   "id": "W4-5",
+   "wave": 4,
+   "kind": "improvement",
+   "severity": "P2",
+   "fr": "Finances Vue générale : prochaines échéances et total à recevoir",
+   "pt": "Resumo financeiro mostra zero",
+   "fix": "Cartes « Prochaines échéances (30 j) » et « Total à recevoir » ; libellés complets.",
+   "files": [
+    "lib/presentation/finances/factures_list_page.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 101,
+   "diff": []
+  },
+  {
+   "id": "W4-6",
+   "wave": 4,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "Formulaire chambre : retour à l'immeuble après création",
+   "pt": "Página fica vazia após criar a chambre",
+   "fix": "Après création appeler `onSaved` comme en édition, ou conserver l'immeuble et ré-initialiser le sélecteur de photos.",
+   "files": [
+    "lib/presentation/users/proprietaires/creer_chambre_page.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 102,
+   "diff": []
+  },
+  {
+   "id": "W4-7",
+   "wave": 4,
+   "kind": "bug",
+   "severity": "P2",
+   "fr": "Immeuble : dépôt ≤ 2 mois, durée 12 par défaut, adresse BAN avec numéro, code postal visible",
+   "pt": "Validações do formulário de imóvel",
+   "fix": "Validateur max du dépôt ; préremplir 1 mois / 12 mois ; BAN `type=housenumber` ; afficher le code postal (ticket #51).",
+   "files": [
+    "lib/presentation/users/proprietaires/nouveau_immeuble_page.dart",
+    "lib/data/datasources/address_search.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 103,
+   "diff": []
+  },
+  {
+   "id": "W4-8",
+   "wave": 4,
+   "kind": "bug",
+   "severity": "P2",
+   "fr": "Validations en français et sélecteur de date avec saisie clavier",
+   "pt": "Mensagens em inglês e calendário lento",
+   "fix": "Localiser form_builder_validators en `fr` ; champ JJ/MM/AAAA et sauts mois/année dans `showAppDatePicker`.",
+   "files": [
+    "lib/presentation/my_app.dart",
+    "lib/presentation/widgets/app_date_picker.dart",
+    "lib/utils/email_field.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 104,
+   "diff": []
+  },
+  {
+   "id": "W4-9",
+   "wave": 4,
+   "kind": "bug",
+   "severity": "P2",
+   "fr": "Libellés d'actions cohérents (Signer l'EDL / Signer le bail)",
+   "pt": "Três rótulos para a mesma ação",
+   "fix": "Un libellé par action ; statut complet du badge de parcours ; fiches ouvertes dans le cadre.",
+   "files": [
+    "lib/presentation/users/proprietaires/etat_de_lieux_page.dart",
+    "lib/presentation/widgets/edl_parcours_badge.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 105,
+   "diff": []
+  },
+  {
+   "id": "W4-10",
+   "wave": 4,
+   "kind": "improvement",
+   "severity": "P2",
+   "fr": "Inventaire : « Ajouter et continuer », catalogue complet, jeu minimal des pièces communes",
+   "pt": "Inventário trabalhoso",
+   "fix": "Bouton « Ajouter et continuer » ; « Réfrigérateur/Frigo » au catalogue ; option « jeu minimal » à la génération des pièces communes.",
+   "files": [
+    "lib/presentation/users/proprietaires/inventaire_page.dart",
+    "lib/data/pieces_communes_seed.dart",
+    "supabase/seed.sql"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 106,
+   "diff": []
+  },
+  {
+   "id": "W4-11",
+   "wave": 4,
+   "kind": "improvement",
+   "severity": "P2",
+   "fr": "Carte et listes : recadrage après filtre, statut et prix dans Mes Chambres",
+   "pt": "Carte e listas do proprietário",
+   "fix": "Recadrer la carte quand les résultats reviennent ; badge Louée/Libre et loyer sur les cartes ; photo de façade. Suites de la vérification UI : popup d'immeuble de la carte sans puces ni disponibilité et prix « 450,00 € » (réutiliser le formatteur de ChambreCard) ; titre « Chambres disponibles (2) » faux quand elles sont louées ; « Libre le 30/11/2027 » → « Libre à partir du 01/12/2027 » (fin + 1 jour) ; vide d'environ 50 px dans les cartes de chambre ; fines bandes blanches dans le carrousel de photos.",
+   "files": [
+    "lib/presentation/home/listings_map_view.dart",
+    "lib/presentation/users/proprietaires/mes_chambres_page.dart",
+    "lib/presentation/users/proprietaires/mes_immeubles_page.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 107,
+   "diff": []
+  },
+  {
+   "id": "W4-12",
+   "wave": 4,
+   "kind": "improvement",
+   "severity": "P2",
+   "fr": "Polices et ressources externes : hébergement local (RGPD)",
+   "pt": "Fontes carregadas do Google",
+   "fix": "Embarquer les polices et le CanvasKit en local au lieu de `gstatic.com`. ÉTAT 17/11 : CanvasKit servi localement (--no-web-resources-cdn dans deploy.yml, doc docs/infra/WEB_RESSOURCES_LOCALES.md, build vérifié). POLICES : partiel — 2 .ttf embarqués (PublicSans-Regular, IBMPlexMono-Regular) ; il manque 7 fichiers dans assets/google_fonts/ (Archivo-SemiBold/Bold/ExtraBold, PublicSans-Medium/SemiBold/Bold, IBMPlexMono-Medium) à fournir par l'équipe, puis activer --dart-define=FONTS_BUNDLED=true. HORS PÉRIMÈTRE à traiter : les PDF chargent Noto Sans depuis Google (PdfGoogleFonts) à la génération — même enjeu RGPD. MAJ 17/11 : polices des PDF embarquées (Noto Sans, assets/fonts/, helper pdf_fonts.dart) → plus aucun téléchargement Google à la génération. Restent : 7 .ttf de l'app et vérification réseau en UI. QA UI 17/11 : plus aucune requête fonts.googleapis/gstatic à la génération des PDF (Noto embarqué, accents/€/— OK). RESTENT : unpkg.com (pdf.js du paquet printing, 1re ouverture d'un PDF), www.gstatic.com (canvaskit — en build de dev ; --no-web-resources-cdn est prévu au déploiement) et fonts.gstatic.com (roboto/notosanssymbols = repli de glyphes Flutter). Correction lancée pour pdf.js et le repli de polices. 17/11 : pdf.js — configuration prête (web/index.html lit window.dartPdfJsBaseUrl si web/pdfjs/pdf.min.mjs existe ; README liste les 2 fichiers pdfjs-dist 6.2.108 à fournir) ; polices de repli Flutter (fonts.gstatic.com) documentées, non activées faute de fichiers locaux.",
+   "files": [
+    "pubspec.yaml",
+    "web/index.html",
+    "lib/theme/app_typography.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "doing",
+   "verified": false,
+   "leantime": 108,
+   "diff": []
+  },
+  {
+   "id": "F1",
+   "wave": 5,
+   "kind": "feature",
+   "severity": "P1",
+   "fr": "Coffre-fort de documents de l'utilisateur : saisie une fois, réutilisation",
+   "pt": "Documentos cadastrados uma vez e reutilizados",
+   "fix": "Stockage privé par utilisateur (bucket `documents`, RLS personnelle) : identité, revenus, contrat, avis d'imposition, etc. ; les documents du garant sont rattachés à CE garant. RÈGLES : (1) un locataire ne voit ni n'utilise jamais les documents d'un autre locataire ; (2) quand un locataire loue une chambre, le propriétaire de CETTE chambre reçoit l'accès aux documents nécessaires au bail (il figurera dans l'EDL et le bail) ; (3) à la FINALISATION du contrat (EDL de sortie finalisé, le locataire quitte la chambre) l'accès du propriétaire aux documents du coffre prend fin : il ne garde que l'ARCHIVE du contrat (voir F11) ; il ne revoit des documents que si le locataire loue une autre chambre du même propriétaire (nouveau partage). Aucune durée de conservation inventée : la règle est le cycle de vie du contrat. Première fois : saisie ; ensuite : réutilisation depuis le coffre. IMPLÉMENTÉ 17/11 (local) : tables Documents_Locataire + Document_Types_Reference (12 types), fonction can_read_locataire_document (propriétaire de l'EDL d'entrée actif, bail individuel = privatif, bail location = préneur ; coupé par sortie finalisé ; EXIGE la signature de l'EDL d'entrée par le locataire — anti-collecte), stockage privé coffre/<uid>/, sans cache, onglet « Mon dossier » (Documents locataire) et bouton « Dossier du locataire » dans l'EDL individuel. Tests SQL + 18 tests Flutter OK. PAS de sélecteur PDF côté client (images seulement ; file_picker non disponible hors ligne). QUESTIONS PRODUIT : accès du propriétaire dès la signature de l'EDL d'entrée (ou dès la création, avec risque de collecte) ; bail location multi-préneurs ; lecture par l'entreprise/admin_groupe ; ajout d'un sélecteur de fichiers PDF ; PDF autorisé dans tout le bucket documents. Dette : fichiers du coffre non supprimés par delete-account (RGPD). VÉRIFIÉ en UI : envoi, visualisation, remplacement (ancien fichier supprimé du stockage), suppression avec confirmation, format refusé en français, isolement vs Lucas, accès du propriétaire en lecture seule, nettoyage complet. NON vérifié en UI : limite de taille (outil de test plafonné à 10 Mo) et refus quand l'EDL d'entrée n'est pas signé (couvert par le test SQL).",
+   "files": [
+    "supabase/migrations/*",
+    "lib/data/datasources/storage_service.dart",
+    "lib/presentation/users/locataires/*"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 109,
+   "diff": []
+  },
+  {
+   "id": "F2",
+   "wave": 5,
+   "kind": "feature",
+   "severity": "P1",
+   "fr": "Candidature simplifiée : choisir une chambre et candidater avec le dossier enregistré",
+   "pt": "Candidar-se em poucos cliques",
+   "fix": "Depuis l'annonce : « Candidater » avec le dossier du coffre-fort ; les documents requis sont PARTAGÉS avec le propriétaire de la chambre visée (partage explicite à la candidature, complété automatiquement quand la location est conclue, car le locataire sera dans l'EDL) ; statuts de candidature ; aucun autre locataire n'y a accès. IMPLÉMENTÉ 17/11 (local) : candidature avec consentement par document et par candidature (Candidature_Documents), accès propriétaire limité aux documents cochés et non révoqués tant que la demande n'est pas ignorée, politique de stockage dédiée, option « Candidater avec mon dossier » dans le dialogue de contact, bloc « Dossier partagé » dans la messagerie (propriétaire lecture / locataire retrait), notification avec nombre de documents seulement. Tests SQL + Flutter OK ; UI non vérifiée. QUESTIONS : partager le dossier dans un fil existant ; couper l'accès quand la chambre est louée à un autre ou après N jours ; documents de garants dans le compteur ; avertir le propriétaire d'un retrait. VÉRIFIÉ en UI (17/11) : option « Candidater avec mon dossier », partage d'un seul document, notification « Dossier partagé : 1 document » sans type, bloc dans le fil du propriétaire (lecture seule), retrait par le locataire (coupure immédiate), isolement vs autres locataires. NON prouvé : la coupure du document non coché (le propriétaire de test lit déjà tout le cofre de Sofia via son contrat). Mineurs : préfixe « scaled_ » dans les noms de fichiers, « Retirer » sans confirmation, « Retirer » et « Retirer l'accès » redondants, pas de re-partage dans un fil.",
+   "files": [
+    "lib/presentation/chambres/*",
+    "lib/data/datasources/demandes_contact.dart",
+    "supabase/migrations/*"
+   ],
+   "security": false,
+   "depends": "F1",
+   "status": "done",
+   "verified": true,
+   "leantime": 110,
+   "diff": []
+  },
+  {
+   "id": "F3",
+   "wave": 5,
+   "kind": "feature",
+   "severity": "P1",
+   "fr": "EDL pré-rempli depuis le profil, le dossier et la candidature",
+   "pt": "EDL já vem com os dados",
+   "fix": "Locataire, garant, bail et documents partagés (reçus par le propriétaire au moment de la location) repris automatiquement dans l'EDL depuis le profil et la candidature : moins de saisie et de clics à partir de la 2e fois. IMPLÉMENTÉ 17/11 (local, sans migration) : pré-remplissage du préneur (nom ; adresse lue uniquement via la RPC bail_parties_adresses, donc seulement une fois le locataire lié à l'EDL ; jamais écrite dans Users_Client), candidats suggérés (Demandes_Contact de la chambre, hors ignorées, max 5), indicateur et bouton « Dossier du locataire », badge « Pré-rempli » + bandeau « N champs pré-remplis », dernier index de compteur en hint grisé. Tests purs + widget OK ; UI non vérifiée. NON fait : « date d'entrée prévue » (aucun champ en base), indicateur de dossier à la réouverture de l'EDL, banner côté locataire/collectif individuel. Incident : `dart format` lancé par erreur sur etat_de_lieux_page.dart (bruit ≈ 90 lignes, à contrôler avant commit). QUESTIONS : créer le champ « date d'entrée prévue » ; adresse du locataire dans profile_visibility (masquable) ; lecture de l'adresse avant liaison à l'EDL (nouvelle RPC). VÉRIFIÉ en UI (partiel) : candidat suggéré, ajout en 1 clic, adresse masquée → texte + « Saisir », bouton « Dossier du locataire », profil de Sofia inchangé. BUGS TROUVÉS ET CORRIGÉS : (1) PERTE DE DONNÉES — supprimer l'EDL individuel retirait aussi le préneur du collectif alors qu'un autre EDL du même locataire le référençait encore (corrigé dans EtatDesLieuxDatasource.delete ; la ligne de test a été restaurée) ; (2) préneur dupliqué quand le locataire figurait déjà dans le collectif (corrigé : pas de doublon) ; (3) texte de l'indicateur de dossier écrasé à 1 caractère de large (Wrap). À revérifier. Relevés : hint « Dernier index connu » non observé (pas de collectif finalisé comme source). REVÉRIFIÉ en UI (17/11) : pas de doublon de préneur à l'ajout d'un locataire déjà dans le collectif (PASS), la suppression de l'EDL ne retire plus le préneur du collectif (PASS, base identique à la référence), bandeau lisible sans écrasement (vu avec l'état « Aucun champ pré-rempli »). NON observé : l'indicateur « Dossier : N document(s) » (aucune demande de contact sur la chambre de test) et la mise en page à ~700 px (fenêtre non redimensionnable).",
+   "files": [
+    "lib/presentation/users/proprietaires/etat_de_lieux_page.dart",
+    "lib/data/datasources/etat_de_lieux.dart"
+   ],
+   "security": false,
+   "depends": "F2",
+   "status": "done",
+   "verified": false,
+   "leantime": 111,
+   "diff": []
+  },
+  {
+   "id": "F4",
+   "wave": 5,
+   "kind": "feature",
+   "severity": "P1",
+   "fr": "Historique par pièce/chambre rechargé dans l'EDL (dernier état connu)",
+   "pt": "Cada cômodo guarda seu histórico",
+   "fix": "Pour chaque pièce/chambre : dernier état connu, observations et photos repris dans le nouvel EDL, modifiables sans toucher à l'original (étend `copyStructureWithState`/`copyCommonObservations`). IMPLÉMENTÉ 17/11 (local) : source choisie par pièce (EDL finalisé actif le plus récent du même immeuble, sortie avant entrée à date égale), RPC edl_candidats_historique (métadonnées seulement), copie côté client avec photos recopiées dans l'EDL cible, observations ré-étiquetées propriétaire, table etat_de_lieux_historique (repris/inchange/vierge), badge « Dernier état connu — EDL du … » + « Inchangée » + « Réinitialiser (vierge) ». Remplace le dialogue « Copier les parties communes ? ». Tests SQL + 15 tests Flutter OK ; UI non vérifiée. QUESTIONS : observations écrites par un locataire copiées (ré-étiquetées) ? additions du locataire précédent ? sortie comme source préférée ? source invisible au nouveau locataire ? NON VÉRIFIÉ en UI : aucune source « dernier état connu » dans les données de test (le collectif existant n'est jamais finalisé et les EDL finalisés sont des privatifs ; la chambre de test était neuve). Un test réaliste exige un sortie finalisé suivi d'un nouveau locataire dans la même chambre.",
+   "files": [
+    "lib/data/datasources/edl_details.dart",
+    "lib/data/datasources/observations_edl.dart",
+    "lib/presentation/users/proprietaires/edl_document_editor.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "doing",
+   "verified": false,
+   "leantime": 112,
+   "diff": []
+  },
+  {
+   "id": "F5",
+   "wave": 5,
+   "kind": "improvement",
+   "severity": "P2",
+   "fr": "Assistant « du contact au bail » avec frise d'étapes",
+   "pt": "Assistente do contato ao bail",
+   "fix": "Frise Contact → EDL → Bail → Échéances et état par locataire dans une seule vue. IMPLÉMENTÉ 17/11 (local) : parcours_logic.dart (étapes Contact→Visite→EDL d'entrée→Bail signé→Échéances, état + prochaine étape + action), parcours_stepper.dart (horizontal ≥700 px / vertical / compact), sections locataire (Tableau de bord) et propriétaire (Vue générale « Parcours des locataires »). Tests OK ; UI non vérifiée. QUESTIONS : visite visible au locataire ; contrats terminés ; « bloqué » pour anciens contrats sans échéances ; ligne de demande côté propriétaire ; doublon « Signer le bail ». QA UI 17/11 : FAIL MAJEUR — la frise disparaissait dès que les 5 étapes étaient faites (parcours_logic.dart `if (resume.termine) continue;`) donc invisible avec les données de test ; correction lancée (contrats complets visibles en compact, seuls les contrats résiliés/terminés masqués). CORRIGÉ 17/11 (contrats complets visibles en compact « Parcours complet — tout est en ordre » ; seuls résiliés/sortie finalisée masqués) ; analyze + 1293 tests OK ; revérification UI lancée. VÉRIFIÉ en UI 18/11 : frise visible et « Parcours complet » pour jetable, Lucas et Camille (3 lignes) — PASS. Défauts cosmétiques (étiquettes ~8 px, décalage vertical ~4 px, vides entre étapes) en correction.",
+   "files": [
+    "lib/presentation/users/proprietaires/*"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 113,
+   "diff": []
+  },
+  {
+   "id": "F6",
+   "wave": 5,
+   "kind": "improvement",
+   "severity": "P2",
+   "fr": "Guide post-signature (dépôt, assurance, APL/CAF, clés)",
+   "pt": "Guia pós-assinatura",
+   "fix": "Encart « Prochaines étapes » généré depuis les dates du bail ; rappels. IMPLÉMENTÉ 17/11 (local) : post_signature_guide.dart + prochaines_etapes_card.dart (dépôt, assurance, clés, contrats, aides CAF, changement d'adresse, 1re quittance ; texte neutre), cases manuelles stockées sur l'appareil, carte masquée à 100 % ou 60 jours. Tests OK ; UI non vérifiée. QUESTION : stockage des cases par compte (migration). QA UI 17/11 : PASS (dépôt « à faire » avec acompte, coche manuelle persistante sur l'appareil, texte neutre CAF/service-public). Réserves : montant sans « reçu/reste » ; « Première quittance à émettre » cochée sans preuve d'émission (corrections lancées). Revérifié 18/11 : « Acompte : reçu 150 € · reste 250 € » et « Première quittance disponible » PASS.",
+   "files": [
+    "lib/presentation/users/locataires/*"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 114,
+   "diff": []
+  },
+  {
+   "id": "F7",
+   "wave": 5,
+   "kind": "improvement",
+   "severity": "P2",
+   "fr": "Dossier locataire : DossierFacile et Visale",
+   "pt": "Integração DossierFacile e Visale",
+   "fix": "Import du dossier DossierFacile ; option Visale pour le garant ; mentions de conformité.",
+   "files": [
+    "lib/presentation/users/locataires/*"
+   ],
+   "security": false,
+   "depends": "F1",
+   "status": "todo",
+   "verified": false,
+   "leantime": 115,
+   "diff": []
+  },
+  {
+   "id": "F8",
+   "wave": 5,
+   "kind": "improvement",
+   "severity": "P2",
+   "fr": "Indexation IRL avec avenant et échéances mises à jour",
+   "pt": "Reajuste anual por IRL",
+   "fix": "Révision annuelle du loyer, génération de l'avenant et mise à jour des échéances futures.",
+   "files": [
+    "lib/data/datasources/recettes.dart",
+    "lib/presentation/users/proprietaires/*"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "todo",
+   "verified": false,
+   "leantime": 116,
+   "diff": []
+  },
+  {
+   "id": "F9",
+   "wave": 5,
+   "kind": "improvement",
+   "severity": "P2",
+   "fr": "Demande de visite depuis l'annonce, favoris et alertes",
+   "pt": "Visita, favoritos e alertas",
+   "fix": "Bouton « Demander une visite » (plages d'ouverture) ; favoris ; alertes de nouvelles annonces.",
+   "files": [
+    "lib/presentation/chambres/*",
+    "lib/data/datasources/visites.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "todo",
+   "verified": false,
+   "leantime": 117,
+   "diff": []
+  },
+  {
+   "id": "F11",
+   "wave": 5,
+   "kind": "feature",
+   "severity": "P1",
+   "fr": "Archive immuable du contrat finalisé, consultable par les deux parties",
+   "pt": "Contrato finalizado fica guardado, imutável e acessível às DUAS partes",
+   "fix": "À la finalisation du contrat (EDL de sortie finalisé : le locataire quitte la chambre), le dossier du contrat (bail signé, EDL d'entrée et de sortie, signatures, audit) devient une archive en lecture seule : verrou en base (trigger/RLS) interdisant toute modification. Accès des DEUX parties : le locataire garde l'accès à tous ses contrats passés et le propriétaire accède au contrat passé de chaque locataire de ses chambres (jamais aux contrats d'autres propriétaires ni aux autres locataires). Vue « Contrats passés » pour chacun. Les documents du coffre ne font PAS partie de l'archive consultable par le propriétaire (voir F1). IMPLÉMENTÉ 17/11 (local) : table Contrat_Archives créée à la finalisation du sortie (trigger), immuable même pour super admin/service_role (bypass unique archive_maintenance_delete en SQL direct), lecture locataire+propriétaire, EDL entrée/sortie gelés (sauf étape de clôture : acceptation, signature, résiliation), PDF régénérés à la demande (« Archive — document figé »), onglets « Contrats archivés » (locataire) et « Archives » (propriétaire). Tests SQL + Flutter OK. À vérifier en UI. QUESTIONS PRODUIT en attente : archiver à la finalisation ou après résiliation ; accès support en lecture ; suppression d'un immeuble/propriétaire avec contrat archivé ; cachet « document figé » dans le PDF imprimé ; snapshot des préneurs d'un bail location. VÉRIFIÉ en UI : onglets « Contrats archivés » (locataire) et « Archives » (propriétaire), états vides propres. La création de l'archive à la finalisation du sortie n'est couverte QUE par les tests SQL (aucun sortie finalisé en UI). Barre de titre de l'onglet Archives (propriétaire) ajoutée après le test, à revérifier.",
+   "files": [
+    "supabase/migrations/*",
+    "lib/data/datasources/etat_de_lieux.dart",
+    "lib/presentation/users/locataires/*",
+    "lib/presentation/users/proprietaires/*"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": false,
+   "leantime": 118,
+   "diff": []
+  },
+  {
+   "id": "F10",
+   "wave": 5,
+   "kind": "improvement",
+   "severity": "P2",
+   "fr": "Renouvellement du bail (plus tard, après la correction du bail)",
+   "pt": "Renovação do bail — fica para depois",
+   "fix": "À traiter dans un second temps : le locataire a loué un an et veut continuer (renouvellement/avenant), même chambre ; à concevoir une fois le bail corrigé (vague 2 et suivantes).",
+   "files": [
+    "lib/presentation/users/proprietaires/*",
+    "lib/data/datasources/etat_de_lieux.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "todo",
+   "verified": false,
+   "leantime": 119,
+   "diff": []
+  },
+  {
+   "id": "W4-13",
+   "wave": 4,
+   "kind": "improvement",
+   "severity": "P2",
+   "fr": "Notifications lues consultables et discussion ouverte dans le cadre",
+   "pt": "Histórico de notificações lidas e Discussão dentro do menu",
+   "fix": "Garder un accès aux notifications lues (« Voir les notifications lues ») sur le tableau de bord propriétaire et super admin ; la page « Discussion » ouverte après connexion depuis « Entrer en contact » doit s'afficher dans le cadre (menu latéral) avec une seule flèche de retour. VÉRIFIÉ en UI : historique des notifications lues (propriétaire et locataire), fiche immeuble → chambre dans le cadre. NON testé : « Discuter avec le propriétaire » depuis l'accueil (aucune discussion existante pour le compte de test autorisé). VÉRIFIÉ en UI (17/11) : « Discuter avec le propriétaire » depuis l'accueil s'ouvre dans le cadre, une seule flèche retour.",
+   "files": [
+    "lib/presentation/users/proprietaires/vue_generale_page.dart",
+    "lib/presentation/users/admin/super_admin_profil.dart",
+    "lib/presentation/messagerie/discussion_page.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 120,
+   "diff": []
+  },
+  {
+   "id": "W1-5",
+   "wave": 1,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "E-mail de récupération de mot de passe en français et aux couleurs de HabitaFrance",
+   "pt": "E-mail de recuperação de senha em francês",
+   "fix": "Le gabarit GoTrue `recovery` est resté en anglais (« Reset your password », expéditeur générique) : personnaliser l'objet, le corps HTML et l'expéditeur (config.toml `[auth.email.template.recovery]` + fichier HTML ; même réglage sur Coolify et le cloud). Utiliser le même ton que l'e-mail d'invitation et rappeler d'ouvrir le lien dans le même navigateur.",
+   "files": [
+    "supabase/config.toml",
+    "supabase/templates/recovery.html"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 121,
+   "diff": []
+  },
+  {
+   "id": "W4-14",
+   "wave": 4,
+   "kind": "improvement",
+   "severity": "P2",
+   "fr": "Petits correctifs issus du scénario 2 (e-mail d'invitation, messages tronqués, onglet Bail, texte du récapitulatif)",
+   "pt": "Ajustes finos do segundo cenário",
+   "fix": "(1) e-mail d'invitation : « Date d'entrée prévue » reprend la date de l'EDL au moment de l'invitation (16/11) alors que le bail commencera le 01/12 : omettre la ligne tant que `date_debut_bail` est inconnu ou la libeller « Date de l'état des lieux » ; (2) message d'erreur du dépôt tronqué (« …(location … ») : `errorMaxLines` ou texte plus court ; (3) onglet Bail du propriétaire : ajouter une carte « Conditions financières » en lecture seule (loyer, dépôt, durée, dates) avant « Finaliser et signer » ; (4) titre de l'en-tête EDL collé au bouton « Enregistrer » à 1400 px : plafonner la largeur du titre (Expanded + ellipsis) ; (5) récapitulatif de finalisation : préciser quand le compte du locataire n'est pas encore activé ; (6) QUESTION PRODUIT : l'annonce publique affiche « Libre le 30/11/2027 » dès la finalisation de l'EDL d'entrée (bail pas encore signé) ; (7) recherche d'adresse BAN : filtrer par code postal/citycode pour éviter les mauvaises rues (« 24 rue saint pierre caen »). Ajouts scénario 2 partie 3 (Mineur) : PDF reçu/quittance — « Période » affichée aussi pour le dépôt de garantie, « Adresse non renseignée » du bailleur, cadre « Signature du bailleur » vide malgré la signature enregistrée ; « Vous pouvez le télécharger » → « la » pour une quittance ; colonne « Actions » de Recettes hors écran à 1400 px (scroll horizontal) ; acte de caution : cadre de la mention manuscrite quasi vide en p.1 et lignes d'écriture en p.2 ; pagination de l'aperçu pré-signature ≠ document final (pages 3-4 à 1/3 vides) ; snackbar « Reçu : 400 € … » trop persistant et masque le retour de « Prévenir le locataire ». Ajouts vérification UI du 16/11 (Mineur sauf mention) : session expirée → retour silencieux à l'accueil public, sans message « Votre session a expiré » (à traiter en priorité) ; tableaux Recettes/Mes Finances : colonnes Actions/Document hors écran à 1400 px sans indice de défilement (passer en cartes plus tôt ou figer la colonne) ; « Prévenir le locataire » juste sous « Annuler paiement » et sans anti-doublon ; interrupteurs Relances/Wero/PayPal sans libellé d'accessibilité ; formulaire d'article : suggestions qui se rouvrent sur le champ Immeuble, snackbar « Article ajouté » qui masque les boutons ; bouton « Ajouter les pièces communes et inventaire » affiché même en non meublé ; flèche « ← » orpheline sur l'accueil après déconnexion ; date limite de réserve (15/12 vs 16/12, inclusif ?) ; lien de récupération ouvert → l'autre onglet de la même origine bascule aussi sur la page de réinitialisation ; notification « Nouvelle réserve » : ouvrir directement l'onglet Réserves. Ajouts vérification UI du 16/11 soir (Mineur) : « Retour » d'une chambre ouverte depuis la fiche immeuble ramène à la liste et non à l'immeuble (home_page.dart) ; popup de carte rognée en haut après le zoom automatique et pastille de date hors champ côté locataire (décaler le centre de la hauteur de la popup) ; recadrage après filtre → vue France et non les biens filtrés (à confirmer) ; compteur « 3 chambres disponibles » côté locataire alors que toutes sont louées ; « Vous êtes à jour ✓ » affiché deux fois sur le tableau de bord locataire ; bandeaux « Adresse manquante / DPE » destinés au bailleur visibles par le locataire dans l'aperçu du bail ; titre « Documents » au lieu de « Mes baux » ; adresse avec ville répétée sur la fiche immeuble ; colonne « Statut » de Recettes coupée vers 1200 px. VÉRIFIÉ en UI (17/11) : discussion depuis l'accueil dans le cadre, logout volontaire sans avis, lien de reset sans bascule de l'autre onglet, bouton pièces communes, message dépôt, cartes Recettes, menu ⋮ + anti-doublon « déjà prévenu », carte Conditions financières, bandeaux bailleur masqués au locataire, quittance avec signature, carte (fiche entière, recadrage filtre), compteurs locataire. CORRIGÉ après la vérif (à revérifier) : reçu partiel du dépôt affichait « Période » ; titre « Mention manuscrite » seul en bas de p.1 (bloc inséparable) ; tableau Mes Finances locataire encore tronqué à 1440 px (seuil cartes 1300). NON vérifié : avis « session expirée » (token réel invalide requis), collision titre/Enregistrer sur un EDL non finalisé. Restent mineurs : flèche « ← » orpheline quand on recharge /profile sans session ; libellé « Prévenir le locataire » sur une ligne déjà reçue ; titre « Mes baux » non fait (cosmétique). Ajouts (17/11, scénario F3) : « Quitter sans sauvegarder » laisse l'EDL créé dès le choix du locataire (le libellé promet l'inverse) ; à confirmer : « Finaliser et signer » actif dès l'ajout du locataire alors que l'onglet Bail affiche encore 3 éléments manquants ; texte italique d'adresse masquée long et serré dans la colonne Locataire. QA UI 17/11 : PASS titre sous-section, atalhos, Dossier du locataire en Vue résumée, pas de flèche orpheline. Constat Majeur : PDF de bail/quittance/reçus émis avec « Adresse non renseignée » pour le bailleur (Camille à 4/5) — blocage de génération côté propriétaire lancé. Mineurs : colonnes LOCATAIRE/IMMEUBLE tronquées vers 1250 px ; « Garants » et « Mon dossier » répètent le titre. CORRIGÉ 17/11 : blocage de génération de quittance/reçu côté propriétaire sans adresse (quittance_adresse_gate.dart) ; reste non gaté : « Prévenir le locataire ». VÉRIFIÉ en UI 18/11 : blocage de quittance/reçu sans adresse du bailleur (Camille) PASS, « Fermer »/« Mon Profil » OK, locataire non bloqué. MAJEUR restant : le locataire obtient un PDF avec « Adresse non renseignée » (avertissement + gate sur « Prévenir le locataire » en correction).",
+   "files": [
+    "supabase/functions/invite-locataire/index.ts",
+    "lib/presentation/users/proprietaires/etat_de_lieux_page.dart",
+    "lib/presentation/users/proprietaires/nouveau_immeuble_page.dart",
+    "lib/data/datasources/address_search.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "doing",
+   "verified": false,
+   "leantime": 122,
+   "diff": []
+  },
+  {
+   "id": "W2-7",
+   "wave": 2,
+   "kind": "bug",
+   "severity": "P0",
+   "fr": "Signature du bail : aperçu du document obligatoire avant de signer",
+   "pt": "Bail era assinado sem mostrar o PDF",
+   "fix": "Le bouton « Signer » du dialogue « Bail non signé » enregistre la signature immédiatement sans afficher le PDF : passer par l'aperçu avec « Confirmer ma signature » (pour le propriétaire ET le locataire) ; après signature du locataire, le badge de « Mes Finances »/Documents ne doit plus dire « Bail à signer » mais « En attente de la signature du propriétaire » ; saut de page forcé laissant ~2 écrans blancs avant « X. SIGNATURES » à corriger (PDF).",
+   "files": [
+    "lib/presentation/widgets/bail_signature_flow.dart",
+    "lib/presentation/users/proprietaires/bail_pdf_preview_page.dart",
+    "lib/presentation/users/proprietaires/bail_pdf_builder.dart",
+    "lib/presentation/users/locataires/locataire_profil.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 123,
+   "diff": []
+  },
+  {
+   "id": "W4-15",
+   "wave": 4,
+   "kind": "bug",
+   "severity": "P1",
+   "fr": "« Mes Finances » du locataire : acompte pris en compte, colonne Nature, badge Partiel",
+   "pt": "Mes Finances do locatário ignora o acompte e não distingue dépôt de loyer",
+   "fix": "Constaté en UI (scénario 2) : après un acompte de 150 € sur un dépôt de 400 €, « Mes Finances » affiche À payer 4 800 € / Payé 400 € au lieu de 4 650 € / 550 € ; la ligne du dépôt reste « À payer » sans « Partiel » ; les lignes dépôt et loyer de décembre sont indiscernables. Réutiliser `Recette.solde`/`isPartiel`/`natureOf` (déjà utilisés côté propriétaire) : cartes basées sur le solde, badge « Partiel » + « reçu X · reste Y », colonne/pastille Nature (Dépôt/Loyer).",
+   "files": [
+    "lib/presentation/users/locataires/locataire_profil.dart",
+    "lib/data/models/recette.dart"
+   ],
+   "security": false,
+   "depends": "W4-1",
+   "status": "done",
+   "verified": true,
+   "leantime": 124,
+   "diff": []
+  },
+  {
+   "id": "W4-16",
+   "wave": 4,
+   "kind": "bug",
+   "severity": "P2",
+   "fr": "Notifications : un clic mène toujours à la bonne page",
+   "pt": "Clique em notificações (réserve, quittance) não abre a página certa",
+   "fix": "Constaté en UI : clic sur « Nouvelle réserve » (propriétaire) marque lue mais reste sur la Vue générale (`_onNotifTap` de vue_generale_page.dart : ajouter `edl_addition` → fiche EDL / onglet Réserves) ; clic sur « Votre quittance … disponible » (locataire) reste sur le tableau de bord (`bailNotifTarget` dans bail_notifications.dart : `quittance_disponible` → Finances). Ajouter des tests de mapping type → destination. Aussi : e-mail « Bail signé » dont le bouton « Voir mes échéances » pointe vers la racine ; fermer le dialogue de succès de signature rouvre le PDF du bail au lieu de revenir à la liste.",
+   "files": [
+    "lib/presentation/users/proprietaires/vue_generale_page.dart",
+    "lib/presentation/widgets/bail_notifications.dart",
+    "supabase/functions/notify-edl/index.ts",
+    "lib/presentation/widgets/bail_signature_flow.dart"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": true,
+   "leantime": 125,
+   "diff": []
+  },
+  {
+   "id": "W4-17",
+   "wave": 4,
+   "kind": "bug",
+   "severity": "P2",
+   "fr": "Mise à jour du service worker après déploiement et lien de réinitialisation multi-origine",
+   "pt": "Service worker serve build antigo; reset PKCE falha entre origens",
+   "fix": "(1) Après un déploiement, un navigateur déjà visité a servi l'ANCIEN build tant que le service worker n'était pas désinscrit : vérifier la stratégie de mise à jour de flutter_service_worker.js / invite de rechargement. (2) Le lien de réinitialisation redirige toujours vers http://localhost:44785/?recovery=1 : demandé depuis 127.0.0.1 → « Lien expiré » trompeur (PKCE entre origines) ; utiliser l'origine courante dans `redirectTo` (si autorisée par la liste d'URL) et adapter le message. Mineur en prod (une seule origine). VÉRIFIÉ en UI : lien de réinitialisation demandé depuis 127.0.0.1 → s'ouvre correctement. NON exercé en conditions réelles : bandeau « nouvelle version » (aucun ancien build en cache pendant le test ; validé seulement en navigateur sans interface avec un version.json modifié).",
+   "files": [
+    "web/index.html",
+    "lib/data/datasources/password_service.dart",
+    "supabase/config.toml"
+   ],
+   "security": false,
+   "depends": null,
+   "status": "done",
+   "verified": false,
+   "leantime": 126,
+   "diff": []
+  }
+ ],
+ "milestone": {
+  "fr": "⑤ Corrections E2E et nouvelles fonctionnalités (nov. 2026)",
+  "leantime": 65
+ }
+}

@@ -4,11 +4,11 @@
 
 | Função | Modo | Entrada | Saída | Efeitos |
 |---|---|---|---|---|
-| `invite-locataire` | **create** | `fullName`, `email`, `proprietaireId`, `phone?`, `dateOfBirth?`, `redirectTo?`, `mailTo?` | `{ userId, emailSent, smtpError? }` | `admin.createUser` com **senha temp aleatória** + `email_confirm:true` + `needs_completion:true`; grava `invited_by_proprietaire_id`; envia e-mail SMTP com a senha temp + link `…/?email&temp`; marca `invitation_email_sent` |
-| `invite-locataire` | **resend** | `resend: true`, `userId`, `email`, `fullName?`, `phone?`, `redirectTo?`, `mailTo?` | `{ emailSent, smtpError? }` | `admin.updateUserById` define **nova** senha temp (+ `needs_completion:true`); reenvia o link |
+| `invite-locataire` | **create** | `fullName`, `email`, `proprietaireId`, `phone?`, `dateOfBirth?`, `redirectTo?`, `mailTo?`, `immeubleNom?`, `chambreNom?`, `dateEntree?` | `{ userId, emailSent, smtpError? }` | `admin.createUser` com senha **aleatória desconhecida (nunca enviada)** + `email_confirm:true` + `needs_completion:true` + `invited_by_name`/`invited_by_role`; grava `invited_by_proprietaire_id`; gera um **link `recovery` de uso único** (`generateLink`) e envia o e-mail SMTP (nomeia o bailleur, o bien e a data); marca `invitation_email_sent` |
+| `invite-locataire` | **resend** | `resend: true`, `userId`, `email`, `fullName?`, `phone?`, `redirectTo?`, `mailTo?` | `{ emailSent, smtpError? }` | gera um **novo** link `recovery` (o anterior **deixa de funcionar**) e reenvia; mantém `needs_completion:true` |
 | `invite-locataire` | **test** | `test: true`, `email`, `emailType?` (super_admin) | `{ ok, …, smtpError? }` | só envia e-mail de diagnóstico SMTP (não cria conta) |
 | `invite-locataire` | **delete** | `del: true`, `userId` | `{ deleted }` ou `{ error }` | **anula a invitação** de um locataire *pas encore activé* (`admin.deleteUser`). Recusa se a conta já foi ativada (`needs_completion=false`) ou tem `etat_de_lieux`. Chamado por `EtatDesLieuxDatasource.cancelInvitation` (botão lixeira no card « Locataires invités ») |
-| `notify-edl` | — | `edlId`, `event` (`accepte`/`addition`/`a_signer`), `locataireNom?`, `comodo?`, `texte?`, `mailTo?` | `{ sent, smtpError? }` | e-mail SMTP sobre um EDL; destinatário resolvido server-side; campos de texto com escape HTML |
+| `notify-edl` | — | `edlId`, `event` (`accepte`/`addition`/`a_signer`/`bail_a_signer`/`bail_signe`), `locataireNom?`, `comodo?`, `texte?`, `mailTo?` | `{ sent, smtpError?, skipped? }` | e-mail SMTP sobre um EDL/bail; destinatário resolvido server-side; campos de texto com escape HTML; botão → **raiz** do app (`APP_URL`, sem deep-link); conta **não ativada** ⇒ e-mail **sem** link de ativação |
 | `delete-account` | — | (JWT no header) | `{ success }` ou `{ error }` | bloqueia se houver `etat_de_lieux` com `locataire_id` = usuário; senão `auth.admin.deleteUser` |
 | `notify-proprietaire` | — | `fullName`, `email`, `phone?`, `note?` | best-effort | notifica admin sobre novo cadastro de propriétaire (chamada por `AuthService.notifyProprietaireRegistration`) |
 
@@ -20,7 +20,10 @@
 > - `notify_edl_proprietaire` / `notify_edl_locataire`, `search_locataires`, `list_invited_locataires`: `EXECUTE` revogado de `anon`/`PUBLIC` (só `authenticated`).
 
 > **Segredos usados pela `invite-locataire`**: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
-> `SMTP_PASS`, `SMTP_FROM`, `APP_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
+> `SMTP_PASS`, `SMTP_FROM`, `APP_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+> `ALLOWED_REDIRECT_ORIGINS`, `DEV_TEST_EMAIL` e **`ACTIVATION_LINK_TTL_SECONDS`** (só alinha o texto
+> do e-mail com a validade real do link: `otp_expiry` do GoTrue — `supabase/config.toml` = 86400 em local,
+> `GOTRUE_MAILER_OTP_EXP` no Coolify, « Email OTP expiration » no cloud). `notify-edl` também lê `APP_URL`.
 >
 > **`redirectTo`** (novo): o cliente passa a URL da página de criação de senha no body
 > da chamada. A edge function usa `redirectTo ?? APP_URL` no `generateLink`. O valor vem
@@ -34,7 +37,7 @@
 > criado com o e-mail real. **Gate de segurança:** nos modos `create`/`resend` o `mailTo` só
 > é honrado se for **exatamente igual** ao endereço de teste configurado no servidor via secret
 > **`DEV_TEST_EMAIL`**; caso contrário (prod, ou valor diferente) o link de ativação vai
-> **sempre** ao e-mail real — impede desviar o link (com a senha temp) para um endereço
+> **sempre** ao e-mail real — impede desviar o link de ativação (de uso único) para um endereço
 > arbitrário. Para ativar em dev: `supabase secrets set DEV_TEST_EMAIL=<endereço de teste>`.
 
 ---
@@ -54,22 +57,23 @@ sequenceDiagram
 
     PR->>APP: "Enregistrer un nouveau locataire" (nome, email, phone?)
     APP->>EF: invoke('invite-locataire', { create, redirectTo, mailTo? })
-    EF->>EF: gera senha temp aleatória
-    EF->>AUTH: admin.createUser(email, password:temp, email_confirm:true,\ndata:{full_name, type_code:'locataire', needs_completion:true, phone?, dob?})
+    EF->>EF: gera senha aleatória (NUNCA enviada)
+    EF->>AUTH: admin.createUser(email, password:aleatória, email_confirm:true,\ndata:{full_name, type_code:'locataire', needs_completion:true, invited_by_name, invited_by_role, phone?, dob?})
     AUTH-->>TRG: novo auth.users (e-mail já confirmado)
     TRG->>UC: cria linha Users_Client (lê raw_user_meta_data)
     EF->>EF: aguarda 400 ms
     EF->>UC: update invited_by_proprietaire_id = proprietaireId
-    EF->>SMTP: e-mail com senha temp + link …/?email&temp
+    EF->>AUTH: admin.generateLink(type:'recovery', email, redirectTo)
+    EF->>SMTP: e-mail (bailleur, bien, data, validade) + link de uso único
     EF->>UC: invitation_email_sent = true
     EF-->>APP: { userId, emailSent }
     APP-->>PR: locataire adicionado como preneur
 
-    LC->>SMTP: recebe e-mail (senha temp + link)
-    LC->>APP: clica no link (raiz + ?email&temp)
-    APP->>AUTH: signInWithPassword(email, temp) automático
-    AUTH-->>APP: signedIn (needs_completion) → /completer-inscription
-    LC->>APP: define NOVA senha
+    LC->>SMTP: recebe e-mail (link de uso único, sem senha)
+    LC->>AUTH: abre API/auth/v1/verify (token, type=recovery)
+    AUTH-->>APP: sessão + passwordRecovery → routeForRecoverySession(needsCompletion:true)
+    APP-->>LC: /completer-inscription (nomeia quem criou a conta)
+    LC->>APP: define a senha
     APP->>AUTH: updateUser(password, needs_completion:false)
     AUTH-->>APP: conta ativada → /profile
 ```
@@ -88,8 +92,8 @@ sequenceDiagram
 
     PR->>APP: "Renvoyer →" num locataire invité
     APP->>EF: invoke('invite-locataire', { resend:true, userId, email, fullName })
-    EF->>AUTH: generateLink('magiclink', email)
-    EF->>SMTP: reenvia e-mail
+    EF->>AUTH: generateLink('recovery', email) — substitui o link anterior (que deixa de funcionar)
+    EF->>SMTP: reenvia e-mail (novo link de uso único, sem senha)
     EF->>EF: remarca invitation_email_sent/sent_at
     EF-->>APP: { emailSent }
 ```
@@ -131,6 +135,12 @@ sequenceDiagram
 |---|---|---|
 | `search_locataires` | `search_query` | Autocomplete de locataires no formulário de EDL |
 | `list_invited_locataires` | `p_proprietaire_id` | Card "Locataires invités" (filtra `invited_by_proprietaire_id`) |
+| `bail_parties_adresses` | `p_edl_id` | Moradas das partes do bail (preneurs só em bail `location`) — ver [09](09_immeuble_vers_bail.md) |
+| `bailleur_payment_methods` | `p_edl_id` | Coordenadas de pagamento do bailleur para o locataire de um bail finalisé |
+| `generate_bail_echeances` | `p_edl_id` | Rattrapage idempotente das échéances do bail (o trigger já as gera) |
+| `notify_quittance_disponible` | `p_recette_id` | « Prévenir le locataire » — ver [18](18_relances_automatiques.md) |
+| `edl_candidats_historique` | `p_immeuble_id`, `p_exclude_edl?` | Candidatos ao « dernier état connu » — ver [19](19_edl_prefill_historique.md) |
+| `process_echeances_relances` | — | **service_role/cron**: relances automáticas — ver [18](18_relances_automatiques.md) |
 
 Ambas são chamadas via `supabase.rpc(...)` e retornam linhas compatíveis com
 `UsersClient.fromJson`.

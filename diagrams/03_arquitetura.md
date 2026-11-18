@@ -63,6 +63,9 @@ graph TB
             MCD["MeubleCategoriesDatasource"]
             CRD["ChargesReferenceDatasource / ImmeubleChargesDatasource"]
             VET["VetusteDatasource"]
+            DLS["DocumentsLocataireDatasource / CandidaturesDatasource\n(sem DataCache — dados pessoais)"]
+            ARC["ContratArchivesDatasource (só leitura)\nEdlHistoriqueDatasource / EdlPrefillDatasource"]
+            PSV["ProprietaireSettingsDatasource / PasswordService"]
         end
     end
 
@@ -76,23 +79,26 @@ graph TB
             T6[("etat_de_lieux / _observations")]
             T7[("vetuste_bareme / vetuste_decompte / _ligne")]
             T7[("User_Permissions")]
+            T8[("Documents_Locataire / Candidature_Documents\nContrat_Archives (imutável) / etat_de_lieux_historique\nProprietaire_Settings — fora de DataCache e Realtime")]
         end
         subgraph RPC["RPC (SECURITY DEFINER)"]
             R1["search_locataires"]
             R2["list_invited_locataires"]
+            R3["generate_bail_echeances / bail_parties_adresses\nbailleur_payment_methods / notify_quittance_disponible\nedl_candidats_historique / process_echeances_relances (cron)"]
         end
         subgraph SAuth["Supabase Auth"]
             AUTH[("auth.users + trigger\n→ Users_Client")]
         end
         subgraph Storage["Storage"]
             BKT[("Bucket: photos\n(público — anúncios)")]
-            BKD[("Bucket: documents\n(privado — assinaturas + fotos EDL\nRLS: can_access_edl / dono)")]
+            BKD[("Bucket: documents\n(privado — assinaturas + fotos EDL + cofre coffre/uid/\nRLS: can_access_edl / dono / can_read_locataire_document)")]
         end
         subgraph EF["Edge Functions (Deno)"]
             EF1["invite-locataire (create/resend/test)\n🔒 auth: gestor/super_admin"]
             EF2["delete-account"]
             EF3["notify-proprietaire (referenciada)"]
-            EF4["notify-edl (accepte/addition/a_signer)\n🔒 auth + can_access_edl"]
+            EF4["notify-edl (accepte/addition/a_signer/bail_a_signer/bail_signe)\n🔒 auth + can_access_edl"]
+            EF5["send-quittance (e-mail quittance, anti-spam 24 h)\n🔒 JWT manual + proprietaire da ligne"]
         end
     end
 

@@ -2,6 +2,12 @@
 
 > Atualizado para refletir o esquema completo: referência, patrimônio, finanças,
 > état des lieux, inventário, visitas e permissões.
+>
+> **Campanha E2E 11/2026:** + cofre de documentos (`Documents_Locataire`,
+> `Document_Types_Reference`), `Candidature_Documents`, `Contrat_Archives`,
+> `etat_de_lieux_historique`, `Proprietaire_Settings`; colunas novas em `Users_Client`
+> (morada), `Recettes` (pagamento parcial/relances) e `Notifications` (`demande_id`,
+> `recette_id`). Migrations `20261116*`/`20261117*` — **aplicadas só em local**.
 
 ## Diagrama Entidade-Relacionamento
 
@@ -20,6 +26,9 @@ erDiagram
         bool invitation_email_sent
         timestamp invitation_sent_at
         uuid invited_by_proprietaire_id FK
+        text adresse "domicílio (E2E 11/2026) — só via RPC bail_parties_adresses"
+        text code_postal
+        text ville
     }
 
     User_Types_Reference {
@@ -317,8 +326,13 @@ erDiagram
         numeric montant
         date date_echeance
         date date_paiement
-        text statut
+        text statut "a_recevoir | recu | en_retard (sem 'partiel')"
+        text sens "recevoir | payer"
         text notes
+        text mode_paiement "virement, cheque, especes, wero, paypal, carte, prelevement, titre_service, autre"
+        numeric montant_recu "cumul encaissado; solde = montant - montant_recu"
+        timestamp rappel_envoye_at "job de relances"
+        timestamp derniere_relance_at "job de relances"
         timestamp created_at
     }
 
@@ -401,11 +415,82 @@ erDiagram
         text title
         text body
         int etat_de_lieux_id FK
+        int demande_id FK "nouvelle_demande -> abre a discussão"
+        int recette_id FK "idempotência quittance/relances"
         text media_type
         text media_url
         int admin_message_id FK
         bool is_read
         timestamp created_at
+    }
+
+    Proprietaire_Settings {
+        uuid owner_id PK "FK auth.users, 1 linha por proprietaire"
+        bool relances_auto "default true; linha ausente = true"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    Recettes_Email_Quittance {
+        bigint recette_id PK "FK Recettes (cascade)"
+        text doc_type PK "quittance | recu | depot"
+        timestamp last_sent_at "anti-spam 24 h — RLS sem política, só service_role"
+    }
+
+    Document_Types_Reference {
+        text code PK
+        text label
+        text categorie "locataire | garant"
+        bool multiple
+        int ordre
+        bool is_active
+    }
+
+    Documents_Locataire {
+        bigint id PK
+        uuid owner_id FK "cofre do locataire"
+        text type_code FK
+        int garant_id FK "só tipos de garant"
+        text nom_fichier
+        text storage_path UK "coffre/owner_id/ts.ext"
+        text mime
+        int taille "max 10 Mo"
+        bool actif "false = substituído"
+        timestamp created_at
+    }
+
+    Candidature_Documents {
+        bigint id PK
+        bigint demande_id FK
+        bigint document_id FK
+        timestamp shared_at
+        timestamp revoked_at "null = consentimento ativo"
+    }
+
+    Contrat_Archives {
+        bigint id PK
+        bigint edl_entree_id "sem FK"
+        bigint edl_sortie_id "sem FK; UK com locataire_id"
+        uuid proprietaire_id "sem FK"
+        uuid locataire_id "sem FK"
+        bigint immeuble_id "sem FK"
+        bigint chambre_id "sem FK"
+        jsonb snapshot "IMUTÁVEL"
+        jsonb documents "refs + resolvidos na leitura"
+        timestamp archived_at
+    }
+
+    etat_de_lieux_historique {
+        bigint id PK
+        bigint etat_de_lieux_id FK
+        bigint piece_id FK "XOR chambre_id"
+        bigint chambre_id FK "XOR piece_id"
+        bigint source_edl_id "sem FK"
+        date source_date
+        text statut "repris | inchange | vierge"
+        jsonb copied_obs_ids "ids das observações copiadas"
+        timestamp created_at
+        timestamp updated_at
     }
 
     Admin_Messages {
@@ -421,6 +506,21 @@ erDiagram
     }
 
     Users_Client }o--|| User_Types_Reference : "tem tipo"
+    Proprietaire_Settings ||--|| Users_Client : "réglages do proprietaire (owner_id)"
+    Documents_Locataire }o--|| Users_Client : "cofre de (owner_id)"
+    Documents_Locataire }o--|| Document_Types_Reference : "tipo"
+    Documents_Locataire }o--o| Garants : "documento do garant"
+    Candidature_Documents }o--|| Demandes_Contact : "candidature (consentimento)"
+    Candidature_Documents }o--|| Documents_Locataire : "documento partilhado"
+    Contrat_Archives }o..o| etat_de_lieux : "snapshot de (SEM FK) entrée/sortie"
+    Contrat_Archives }o..o| Users_Client : "locataire / proprietaire (SEM FK)"
+    etat_de_lieux_historique }o--|| etat_de_lieux : "EDL alvo"
+    etat_de_lieux_historique }o--o| Pieces : "pièce repris"
+    etat_de_lieux_historique }o--o| Chambres : "chambre repris"
+    etat_de_lieux_historique }o..o| etat_de_lieux : "fonte (source_edl_id, SEM FK)"
+    Notifications }o--o| Demandes_Contact : "demande_id"
+    Recettes_Email_Quittance }o--|| Recettes : "último envio por documento"
+    Notifications }o--o| Recettes : "recette_id"
     Garants }o--|| Users_Client : "garant de (locataire)"
     Notifications }o--|| Users_Client : "destinée à (recipient)"
     Notifications }o--o| etat_de_lieux : "concerne un EDL"
@@ -517,6 +617,12 @@ erDiagram
 | etat_de_lieux → etat_de_lieux_observations | 1 : N (também há cópia denormalizada em `observations` JSONB) |
 | Propriétaire → Locataires convidados | 1 : N (`invited_by_proprietaire_id`) |
 | User → Permissions | N : N (via `User_Permissions`) |
+| Locataire → Documents_Locataire | 1 : N (cofre; um por tipo « único » ativo) |
+| Garant → Documents_Locataire | 1 : N (tipos de categoria `garant`) |
+| Demande de contact → Candidature_Documents → Documents_Locataire | N : N (consentimento por documento, revogável) |
+| EDL de sortie finalisé → Contrat_Archives | 1 : N (uma por locataire; bail location → um por preneur) |
+| EDL → etat_de_lieux_historique | 1 : N (uma por pièce/chambre repris) |
+| Proprietaire → Proprietaire_Settings | 1 : 0..1 |
 
 ---
 
@@ -553,3 +659,23 @@ erDiagram
     do proprietaire **e** do locataire (RLS `locataire_select_recettes`).
 - **`Inventaire` vétusté**: `valeur_achat` (preço de compra), `date_acquisition` e `categorie_vetuste`
   (sobrepõe a categoria do meuble para itens `nom_custom`). Alimentam o pré-preenchimento do décompte.
+
+### Cofre, candidature, arquivo, histórico e réglages (campanha E2E 11/2026)
+
+- **`Documents_Locataire`** — cofre do locataire. Bucket privado `documents`, caminho `coffre/<owner_id>/…`
+  (CHECK `documents_locataire_path_chk`). `actif=false` = substituído (trigger `documents_locataire_guard`
+  substitui atomicamente os tipos « um só »). Leitura pelo bailleur: **só depois de o locataire assinar** o
+  EDL de entrada/bail (`signature_audit`) e **até** a sortie ser finalisé (`can_read_locataire_document`), ou
+  por candidatura consentida (`can_read_candidature_document`). Nunca em cache/Realtime.
+- **`Candidature_Documents`** — `UNIQUE(demande_id, document_id)`; revogar = `revoked_at`; o proprietaire só lê
+  linhas não revogadas de uma demanda não `ignore`.
+- **`Contrat_Archives`** — **sem FKs** (a ligação às outras tabelas é só por id guardado): um CASCADE/SET NULL
+  esbarraria no trigger de imutabilidade. Única por (`edl_sortie_id`, `locataire_id`). Imutável para todos,
+  incluindo `service_role`; saída única `archive_maintenance_delete` (SQL direto, `postgres`).
+- **`etat_de_lieux_historique`** — `piece_id` XOR `chambre_id` (CHECK `edl_historique_cible`); `source_edl_id`
+  sem FK para a história sobreviver à eliminação (admin) do EDL fonte.
+- **`Recettes` — pagamento parcial**: sem statut `partiel`; `montant_recu` cumulativo (CHECK
+  `recettes_recu_solde_check`). Fluxo completo: [12_finances_recettes.md](12_finances_recettes.md) e
+  [18_relances_automatiques.md](18_relances_automatiques.md).
+- **Contraste com o resto do modelo**: estas tabelas ficam **fora do `DataCache` e do Realtime** (dados pessoais ou
+  imutáveis); ver `CLAUDE.md` § Datasources.

@@ -35,7 +35,11 @@ graph TD
         UC10f["Gérer ses garants (Documents › Garants)"]
         UC10g["Consulter ses baux (Documents › Mes baux)"]
         UC10h["Voir ses échéances à payer (Finances)"]
-        UC10i["Additions / avenant (fenêtre ouverte)"]
+        UC10i["Réserves (ex-additions/avenant, fenêtre ouverte)"]
+        UC10j["Cofre « Mon dossier » (documents, garants)"]
+        UC10k["Candidater avec mon dossier (consentement par document)"]
+        UC10l["Consulter ses contrats archivés (lecture seule)"]
+        UC10m["Changer / réinitialiser son mot de passe"]
     end
 
     subgraph PropAcoes["Propriétaire"]
@@ -48,7 +52,10 @@ graph TD
         UC18["Marcar contato estabelecido"]
         UC19["Gerenciar fornecedores (dados bancários)"]
         UC20["Finances : recettes (échéances)\n+ dépenses/factures"]
-        UC21["Documentation : baux + ma signature"]
+        UC21["Documentation : baux + ma signature + Archives (F11)"]
+        UC23a["Relances automatiques (Mon Profil, ON par défaut)"]
+        UC23b["Quittance / reçu + « Prévenir le locataire »"]
+        UC23c["Lire le dossier partagé d'un candidat (lecture seule)"]
         UC22["Criar/gerir états des lieux\n(entrée/sortie, avenant)"]
         UC22b["Convidar locataire (edge fn invite)"]
         UC22c["Configuration du bail + Finaliser\n+ Demander signature"]
@@ -68,10 +75,11 @@ graph TD
 
     V --> UC1 & UC2 & UC3 & UC5 & UC6 & UC7
     L --> UC1 & UC2 & UC3 & UC7 & UC9 & UC9b & UC9c
-    L --> UC10 & UC10b & UC10c & UC10d & UC10e & UC10f & UC10g & UC10h & UC10i
+    L --> UC10 & UC10b & UC10c & UC10d & UC10e & UC10f & UC10g & UC10h & UC10i & UC10j & UC10k & UC10l & UC10m
     P --> UC7 & UC9 & UC9b
     P --> UC11 & UC14 & UC14b & UC14c & UC15 & UC17 & UC18 & UC19 & UC20 & UC21
     P --> UC22 & UC22b & UC22c & UC22d & UC22e
+    P --> UC23a & UC23b & UC23c
     A --> UC7 & UC9 & UC30 & UC31 & UC32 & UC33 & UC34 & UC35 & UC36
 ```
 
@@ -81,7 +89,7 @@ graph TD
 
 O menu do locataire (`AppNavSidebar`): **Rechercher location** · **Tableau de
 bord** · **État des lieux** · **Interactions** · **Documents** (Mes baux ·
-Garants) · **Finances** · **Mon Profil**.
+Garants · Contrats archivés · Mon dossier) · **Finances** · **Mon Profil**.
 
 ```mermaid
 flowchart LR
@@ -89,7 +97,7 @@ flowchart LR
 
     subgraph Conta
         S1["Criar conta (nome, email, telefone,\ndata nascimento, senha)"]
-        S1b["OU completar inscrição\nvinda de convite (e-mail + mdp temp.)"]
+        S1b["OU completar inscrição\nvinda de convite (link de uso único)"]
         S2["Login"]
         S3["Editar perfil + signature"]
         S3b["Supprimer mon compte\n(bloqueado se houver EDL)"]
@@ -111,7 +119,8 @@ flowchart LR
         S11["Enregistrer / activer garants\n(auto-rattachés aos baux « avec garant »)"]
         S12["Signer le bail → 2ª assinatura\ngera échéances"]
         S13["Documents › Mes baux : consulter/PDF"]
-        S14["Additions / observations próprias\n(fenêtre d'avenant)"]
+        S14["Réserves / observations próprias\n(fenêtre d'avenant)"]
+        S14b["Mon dossier (cofre) · Contrats archivés"]
     end
 
     subgraph Fin["Finances & alertas"]
@@ -125,7 +134,7 @@ flowchart LR
     S6 --> S8
     L --> S9
     S9 --> S10 --> S12
-    L --> S11 & S13 & S14
+    L --> S11 & S13 & S14 & S14b
     L --> S15 & S16
 ```
 
@@ -137,7 +146,7 @@ Menu (`AppNavSidebar` com submenus): **Vue générale** · **Gestion Immobilièr
 (Mes Propriétés · Mes Chambres · Inventaire) · **Agenda** · **Finances** (Vue
 générale · Recettes · Dépenses/Factures) · **Fournisseurs** · **État des lieux**
 (Vision générale · Entrée · Sortie · Vétusté) · **Documentation** (Vue générale ·
-Baux · Ma signature) · **Interactions** · **Mon Profil**.
+Baux · Ma signature · Archives) · **Interactions** · **Mon Profil**.
 
 ```mermaid
 flowchart LR

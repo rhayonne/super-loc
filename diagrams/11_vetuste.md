@@ -82,7 +82,7 @@ sequenceDiagram
     PG->>DS: buildCandidatesForSortie(sortie)
     DS->>DB: listSections(sortie) + listSections(edl_entree_id)
     DB-->>DS: lignes (etat_usure)
-    DS->>DS: compara N<B<U<M ; retém dégradations\n+ pré-remplit via Inventaire (valeur_achat/date/cat)
+    DS->>DS: compara rangs N a M, retém dégradations,\npré-remplit via Inventaire (valeur_achat/date/cat)
     DS-->>PG: candidats (lignes calculées)
     alt candidats non vides
         PG->>P: Pop-up « Dégradation détectée — créer la vétusté ? »
