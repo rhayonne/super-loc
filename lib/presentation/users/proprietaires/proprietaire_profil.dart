@@ -97,6 +97,15 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
   // (→ on y revient après enregistrement/annulation).
   bool _chambreFromDetail = false;
 
+  // Pré-sélection du formulaire « Ajouter un article » après la création d'une
+  // chambre (action « Inventaire » du message). `_invSeq` re-clé la page pour
+  // qu'elle s'ouvre sur le formulaire ; les ids sont effacés dès qu'on change
+  // de section (voir `_changeSection`) pour ne pas rouvrir le formulaire au
+  // retour.
+  int _invSeq = 0;
+  int? _invInitialImmeubleId;
+  int? _invInitialChambreId;
+
   // Formulário / detalhe facture
   bool _showFactureForm = false;
   FactureModel? _factureTarget;
@@ -310,6 +319,8 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
       _editingChambre = null;
       _factureTarget = null;
       _facturePrefilledImmeubleId = null;
+      _invInitialImmeubleId = null;
+      _invInitialChambreId = null;
       _searchCtrl.clear();
     });
   }
@@ -363,6 +374,8 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
 
   void _openChambreCreation() => setState(() {
     _editingChambre = null;
+    _chambrePrefilledImmeubleId = null;
+    _chambreFromDetail = false;
     _showChambreForm = true;
     _showImmeubleForm = false;
     _showFactureForm = false;
@@ -371,18 +384,30 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
   /// Action du message « Immeuble créé. Ensuite : ajoutez une chambre. » : ouvre
   /// le formulaire de chambre sous Gestion Immobilière › Mes Chambres. Appelée
   /// depuis un snackbar (jusqu'à 8 s après) : on vérifie que l'écran existe encore.
-  void _ajouterChambreApresImmeuble() {
+  ///
+  /// [immeubleId] = l'immeuble qui vient d'être créé : il arrive pré-sélectionné
+  /// dans le formulaire (le propriétaire n'a pas à le rechercher).
+  void _ajouterChambreApresImmeuble(int immeubleId) {
     if (!mounted) return;
     _changeSection(_Section.gestion);
     _gestionTabCtrl.index = 1;
     _openChambreCreation();
+    setState(() => _chambrePrefilledImmeubleId = immeubleId);
   }
 
   /// Action « Inventaire » du message affiché après la création d'une chambre :
   /// ouvre Gestion Immobilière › Inventaire (même garde que ci-dessus).
-  void _ouvrirInventaireApresChambre() {
+  ///
+  /// Le formulaire « Ajouter un article » s'ouvre directement, avec l'immeuble
+  /// et la chambre qui viennent d'être créés pré-sélectionnés.
+  void _ouvrirInventaireApresChambre(int immeubleId, int? chambreId) {
     if (!mounted) return;
     _openGestionTab(2);
+    setState(() {
+      _invSeq++;
+      _invInitialImmeubleId = immeubleId;
+      _invInitialChambreId = chambreId;
+    });
   }
 
   void _openChambreEdition(ChambreModel ch) => setState(() {
@@ -589,9 +614,7 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
       // (en rechargeant les chambres) au lieu de fermer toute la vue.
       return CreerChambrePage(
         chambre: _editingChambre,
-        prefilledImmeubleId: _chambreFromDetail
-            ? _chambrePrefilledImmeubleId
-            : null,
+        prefilledImmeubleId: _chambrePrefilledImmeubleId,
         onSaved:
             _chambreFromDetail ? _returnToDetailReloadChambres : _closeForm,
         onBack:
@@ -701,7 +724,12 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
           onModifier: _openChambreEdition,
           onCreerChambre: _openChambreCreation,
         ),
-        const InventairePage(),
+        InventairePage(
+          key: ValueKey('inv$_invSeq'),
+          initialShowForm: _invInitialImmeubleId != null,
+          initialImmeubleId: _invInitialImmeubleId,
+          initialChambreId: _invInitialChambreId,
+        ),
         const LotsPage(),
       ],
     );
@@ -1085,14 +1113,8 @@ class _SearchResultsPageState extends State<_SearchResultsPage> {
             .toList();
 
         if (immeubles.isEmpty && chambres.isEmpty) {
-          return Center(
-            child: Text(
-              'Aucun résultat pour « ${widget.query} »',
-              style: AppTypography.bodyMd.copyWith(
-                color: AppColors.onSurfaceVariant,
-              ),
-            ),
-          );
+          // Se tait si la section « Aide » a une réponse pour cette recherche.
+          return SearchNoResultsNotice(query: widget.query);
         }
 
         return ListView(

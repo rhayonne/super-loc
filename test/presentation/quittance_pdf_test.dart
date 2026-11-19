@@ -80,9 +80,9 @@ void main() {
       expect(quittanceKindOf(rec(notes: 'Décompte de vétusté')), isNull);
     });
     test('libellés du bouton', () {
-      expect(quittanceButtonLabel(QuittanceKind.quittance), 'Quittance');
-      expect(quittanceButtonLabel(QuittanceKind.recuDepot), 'Reçu');
-      expect(quittanceButtonLabel(QuittanceKind.recuPartiel), 'Reçu');
+      expect(quittanceButtonLabel(QuittanceKind.quittance), 'Voir la quittance');
+      expect(quittanceButtonLabel(QuittanceKind.recuDepot), 'Voir le reçu');
+      expect(quittanceButtonLabel(QuittanceKind.recuPartiel), 'Voir le reçu');
     });
   });
 
@@ -258,7 +258,7 @@ void main() {
           .map((b) => b.label)
           .toList()
         ..sort();
-      expect(labels, ['Quittance', 'Reçu', 'Reçu']);
+      expect(labels, ['Voir la quittance', 'Voir le reçu', 'Voir le reçu']);
     });
   });
 }

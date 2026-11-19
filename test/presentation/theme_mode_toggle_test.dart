@@ -33,6 +33,16 @@ Future<double> _decalagePastille(
 }
 
 void main() {
+  group('confirmation de la bascule', () {
+    test('courte (≤ 70 caractères) et 4 s', () {
+      for (final dark in [true, false]) {
+        expect(
+            themeToggleConfirmation(dark: dark).length, lessThanOrEqualTo(70));
+      }
+      expect(kThemeToggleSnackDuration, const Duration(seconds: 4));
+    });
+  });
+
   group('ThemeSwitchTrack — la position dit l’état', () {
     testWidgets('clair : pastille à gauche, soleil ; sombre : à droite, lune',
         (tester) async {

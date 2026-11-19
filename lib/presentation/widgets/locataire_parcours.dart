@@ -193,20 +193,31 @@ String _plural(int n, String singular, [String? plural]) =>
 /// Résumé du tableau de bord à partir des tâches **réelles**.
 ///
 /// [missingDossier] = éléments **obligatoires** non faits de la checklist
-/// « Conditions pour louer ». Le bouton principal est la première tâche
-/// actionnable ; « Rechercher une location » seulement s'il n'y a rien d'autre.
+/// « Conditions pour louer » (les facultatifs, comme l'ajout de documents, ne
+/// comptent jamais). Le bouton principal est la première tâche actionnable ;
+/// « Rechercher une location » seulement s'il n'y a rien d'autre.
+///
+/// [dossierCtaLabel] : libellé du bouton quand la tâche est un élément manquant
+/// de la checklist — il doit nommer la **destination réelle** (« Compléter mon
+/// profil » → Mon Profil, « Créer ma signature »…), jamais un « dossier »
+/// ambigu (le mot désigne aussi « Mon dossier », les documents).
+///
+/// **Une seule phrase** : quand une seule catégorie est en attente, la phrase
+/// complète est le titre (« 3 éléments à compléter ») et [detail] reste vide —
+/// on ne répète plus « 3 éléments en attente » puis « 3 éléments … ».
 DashboardSummary summarizeDashboard({
   required int edlToSign,
   required int bailToSign,
   required int missingDossier,
   required int unreadNotifs,
+  String dossierCtaLabel = 'Compléter mon profil',
 }) {
   final count = edlToSign + bailToSign + missingDossier + unreadNotifs;
   final parts = <String>[
     if (edlToSign > 0) '${_plural(edlToSign, "état des lieux", "états des lieux")} à signer',
     if (bailToSign > 0) '${_plural(bailToSign, "bail", "baux")} à signer',
     if (missingDossier > 0)
-      '${_plural(missingDossier, "élément")} du dossier à compléter',
+      '${_plural(missingDossier, "élément")} à compléter',
     if (unreadNotifs > 0)
       _plural(unreadNotifs, 'notification non lue', 'notifications non lues'),
   ];
@@ -215,16 +226,24 @@ DashboardSummary summarizeDashboard({
       : bailToSign > 0
       ? (DashboardCta.signBail, 'Signer le bail')
       : missingDossier > 0
-      ? (DashboardCta.completeDossier, 'Compléter mon dossier')
+      ? (DashboardCta.completeDossier, dossierCtaLabel)
       : (DashboardCta.search, 'Rechercher une location');
+  final String title;
+  final String detail;
+  if (count == 0) {
+    title = 'Vous êtes à jour ✓';
+    detail = 'Rien en attente : aucun document à signer, profil complet.';
+  } else if (parts.length == 1) {
+    title = parts.first[0].toUpperCase() + parts.first.substring(1);
+    detail = '';
+  } else {
+    title = '${_plural(count, "élément")} en attente';
+    detail = parts.join(' · ');
+  }
   return DashboardSummary(
     count: count,
-    title: count == 0
-        ? 'Vous êtes à jour ✓'
-        : '${_plural(count, "élément")} en attente',
-    detail: count == 0
-        ? 'Rien en attente : aucun document à signer, dossier complet.'
-        : parts.join(' · '),
+    title: title,
+    detail: detail,
     cta: cta,
     ctaLabel: label,
   );

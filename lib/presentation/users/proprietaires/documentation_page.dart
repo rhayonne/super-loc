@@ -192,18 +192,24 @@ class _VisionGeneralePage extends StatelessWidget {
 /// Avis légal sur la signature électronique et sa validation dans l'application.
 /// Affiché au propriétaire (Documentation) et au locataire (espace signature).
 class ESignatureNoticeCard extends StatelessWidget {
-  const ESignatureNoticeCard({super.key});
+  /// `false` : sans cadre ni fond propres (le bloc vit déjà dans une carte, ex.
+  /// l'accordéon « En savoir plus sur la signature électronique »).
+  final bool framed;
+
+  const ESignatureNoticeCard({super.key, this.framed = true});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
-        borderRadius: AppRadius.borderLg,
-        border: Border.all(color: AppColors.outlineVariant),
-      ),
+      padding: framed ? const EdgeInsets.all(AppSpacing.md) : EdgeInsets.zero,
+      decoration: framed
+          ? BoxDecoration(
+              color: AppColors.surfaceContainerLow,
+              borderRadius: AppRadius.borderLg,
+              border: Border.all(color: AppColors.outlineVariant),
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

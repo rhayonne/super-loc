@@ -8,6 +8,7 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Section **« Ma fiche de profil »** de l'écran Mon Profil : l'utilisateur y
 /// choisit, champ par champ, ce que l'autre partie voit de lui — un locataire
@@ -28,10 +29,16 @@ class ProfileVisibilitySection extends StatefulWidget {
   /// Qui verra cette fiche — « aux locataires », « aux propriétaires »…
   final String audience;
 
+  /// Appelé après un enregistrement **réussi** : l'hôte recharge le profil (le
+  /// pop-up « Entrer en contact » et cet écran lisent la même fiche — sans
+  /// rechargement, ils garderaient l'ancien réglage).
+  final VoidCallback? onChanged;
+
   const ProfileVisibilitySection({
     super.key,
     required this.profile,
     required this.audience,
+    this.onChanged,
   });
 
   @override
@@ -54,12 +61,16 @@ class _ProfileVisibilitySectionState extends State<ProfileVisibilitySection> {
     });
     try {
       await AuthService.updateProfileVisibility(_visibility);
+      widget.onChanged?.call();
     } catch (e) {
       if (!mounted) return;
       setState(() => _visibility = previous);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Impossible d\'enregistrer ce réglage : $e'),
+          content: Text(
+            'Impossible d\'enregistrer ce réglage. '
+            '${userMessage(e, contexte: 'profile_visibility')}',
+          ),
         ),
       );
     } finally {

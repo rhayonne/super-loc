@@ -115,11 +115,13 @@ void main() {
         loadDocs: () async => [_doc(1, 'rib')],
         loadGarants: () async => {},
         delete: (d) async => deleted = d,
+        isShared: (_) async => false,
       ),
     );
     await t.tap(find.byTooltip('Supprimer'));
     await t.pumpAndSettle();
     expect(find.text('Supprimer ce document ?'), findsOneWidget);
+    expect(find.textContaining('actuellement partagé'), findsNothing);
     await t.tap(find.text('Supprimer').last);
     await t.pumpAndSettle();
     expect(deleted?.id, 1);
@@ -155,5 +157,88 @@ void main() {
     );
     await t.pump();
     expect(find.textContaining('Aucun document accessible'), findsOneWidget);
+  });
+
+  testWidgets('suppression d\'un document PARTAGÉ : l\'avertissement le dit', (t) async {
+    DocumentLocataire? deleted;
+    await _pump(
+      t,
+      MonDossierPage(
+        loadTypes: () async => _types,
+        loadDocs: () async => [_doc(1, 'rib')],
+        loadGarants: () async => {},
+        delete: (d) async => deleted = d,
+        isShared: (d) async => d.id == 1,
+      ),
+    );
+    await t.tap(find.byTooltip('Supprimer'));
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining(
+          'Ce document est actuellement partagé avec un propriétaire : il ne sera plus accessible.'),
+      findsOneWidget,
+    );
+    // Annuler : rien n'est supprimé.
+    await t.tap(find.text('Annuler'));
+    await t.pumpAndSettle();
+    expect(deleted, isNull);
+  });
+
+  testWidgets('vérification du partage en échec : la suppression reste possible, sans avertissement', (t) async {
+    DocumentLocataire? deleted;
+    await _pump(
+      t,
+      MonDossierPage(
+        loadTypes: () async => _types,
+        loadDocs: () async => [_doc(1, 'rib')],
+        loadGarants: () async => {},
+        delete: (d) async => deleted = d,
+        isShared: (_) async => throw Exception('réseau'),
+      ),
+    );
+    await t.tap(find.byTooltip('Supprimer'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('actuellement partagé'), findsNothing);
+    await t.tap(find.text('Supprimer').last);
+    await t.pumpAndSettle();
+    expect(deleted?.id, 1);
+  });
+
+  testWidgets('texte de confidentialité exact (partage à la candidature + accès après signature)', (t) async {
+    await _pump(
+      t,
+      MonDossierPage(
+        loadTypes: () async => _types,
+        loadDocs: () async => const [],
+        loadGarants: () async => {},
+      ),
+    );
+    expect(find.text(kDossierPrivacyText), findsOneWidget);
+    expect(kDossierPrivacyText, contains('quand vous candidatez'));
+    expect(kDossierPrivacyText, contains('retirer l\'accès à tout moment'));
+    expect(kDossierPrivacyText, contains('état des lieux d\'entrée signé'));
+    expect(kDossierPrivacyText, isNot(contains('seul')),
+        reason: 'ne plus prétendre que « vous seul » voyez avant la signature');
+  });
+
+  testWidgets('libellés : « Ajouter » quand vide, « Remplacer » quand un fichier existe', (t) async {
+    await _pump(
+      t,
+      MonDossierPage(
+        loadTypes: () async => _types,
+        loadDocs: () async => [_doc(1, 'rib')],
+        loadGarants: () async => {},
+      ),
+    );
+    // RIB fourni (un seul fichier) → Remplacer ; pièce d'identité vide → Ajouter.
+    expect(find.text('Remplacer'), findsOneWidget);
+    expect(find.text('Ajouter'), findsOneWidget);
+  });
+
+  test('deleteDocumentMessage', () {
+    expect(deleteDocumentMessage('a.png', shared: false),
+        '« a.png » sera supprimé définitivement de votre dossier.');
+    expect(deleteDocumentMessage('a.png', shared: true),
+        contains('actuellement partagé avec un propriétaire'));
   });
 }

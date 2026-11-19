@@ -10,7 +10,7 @@ import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/phone_field.dart';
 import 'package:habitafrance/utils/user_message.dart';
 
-// Dialogue « Créer un locataire » (nom, e-mail, téléphone) → crée le compte via
+// Dialogue « Inviter un locataire » (nom, e-mail, téléphone) → crée le compte via
 // la fonction edge `invite-locataire` et envoie l'e-mail d'activation.
 //
 // Extrait de `etat_de_lieux_page.dart` (audit M23) pour que le même dialogue
@@ -117,6 +117,10 @@ class CreerLocataireDialog extends StatefulWidget {
   final String? chambreNom;
   final DateTime? dateEntree;
 
+  /// Remplace la vérification d'e-mail existant (tests : pas de réseau).
+  @visibleForTesting
+  final Future<bool> Function(String email)? emailExistsCheck;
+
   const CreerLocataireDialog({
     super.key,
     required this.proprietaireId,
@@ -124,6 +128,7 @@ class CreerLocataireDialog extends StatefulWidget {
     this.immeubleNom,
     this.chambreNom,
     this.dateEntree,
+    this.emailExistsCheck,
   });
 
   @override
@@ -143,7 +148,20 @@ class CreerLocataireDialogState extends State<CreerLocataireDialog> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    // L'erreur « e-mail déjà enregistré » ne doit pas survivre à une
+    // modification du champ : elle décrivait l'ancienne valeur.
+    _emailCtrl.addListener(_clearEmailError);
+  }
+
+  void _clearEmailError() {
+    if (_emailError != null) setState(() => _emailError = null);
+  }
+
+  @override
   void dispose() {
+    _emailCtrl.removeListener(_clearEmailError);
     _nameCtrl.dispose();
     _emailCtrl.dispose();
     super.dispose();
@@ -169,7 +187,9 @@ class CreerLocataireDialogState extends State<CreerLocataireDialog> {
     });
 
     try {
-      if (await EtatDesLieuxDatasource.emailExists(email)) {
+      if (await (widget.emailExistsCheck ?? EtatDesLieuxDatasource.emailExists)(
+        email,
+      )) {
         setState(() {
           _emailError =
               'Cet e-mail est déjà enregistré. Recherchez ce locataire par son '
@@ -232,7 +252,7 @@ class CreerLocataireDialogState extends State<CreerLocataireDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Créer un locataire'),
+      title: const Text('Inviter un locataire'),
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
@@ -259,6 +279,9 @@ class CreerLocataireDialogState extends State<CreerLocataireDialog> {
                     labelText: 'E-mail *',
                     hintText: 'jean@example.com',
                     errorText: _emailError,
+                    // Le message d'e-mail déjà pris est long : il passe à la
+                    // ligne au lieu d'être tronqué par « … ».
+                    errorMaxLines: 4,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),

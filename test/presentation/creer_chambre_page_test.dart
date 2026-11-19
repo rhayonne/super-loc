@@ -201,4 +201,54 @@ void main() {
       expect(saved.single.dureeBailMois, 24);
     });
   });
+
+  group('Enchaînement immeuble → chambre → inventaire (usabilité)', () {
+    final a = ImmeublesModel(id: 11, name: 'Immeuble A', locationMeuble: true);
+    final b = ImmeublesModel(id: 22, name: 'Immeuble B', locationMeuble: true);
+
+    testWidgets("l'immeuble recommandé arrive pré-sélectionné", (t) async {
+      t.view.physicalSize = const Size(1000, 2400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(_host(CreerChambrePage(
+        prefilledImmeubleId: 22,
+        immeublesLoader: () async => [a, b],
+        saver: (c, {required isEditing}) async {},
+      )));
+      await t.pumpAndSettle();
+      // Le champ « Nom de la chambre » n'est plus verrouillé : l'immeuble B est
+      // déjà choisi (affiché dans le sélecteur), sans clic.
+      expect(find.text('Immeuble B'), findsWidgets);
+      expect(find.text('Immeuble A'), findsNothing); // menu fermé : seul B s'affiche
+      final nom = t.widget<TextField>(
+        find.widgetWithText(TextField, 'Nom de la chambre'),
+      );
+      expect(nom.enabled, isNot(false));
+    });
+
+    testWidgets("l'action « Inventaire » transmet l'immeuble de la chambre créée",
+        (t) async {
+      t.view.physicalSize = const Size(1000, 2400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final appels = <(int, int?)>[];
+      await t.pumpWidget(_host(CreerChambrePage(
+        prefilledImmeubleId: 22,
+        immeublesLoader: () async => [a, b],
+        saver: (c, {required isEditing}) async {},
+        onOuvrirInventaire: (imm, ch) => appels.add((imm, ch)),
+      )));
+      await t.pumpAndSettle();
+      await t.enterText(
+          find.widgetWithText(TextField, 'Nom de la chambre'), 'Chambre test');
+      await t.enterText(
+          find.widgetWithText(TextField, 'Prix du loyer (€/mois)'), '450');
+      await t.pump();
+      await t.tap(find.text('Créer la chambre'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Inventaire'));
+      await t.pump();
+      expect(appels, [(22, null)]);
+    });
+  });
 }

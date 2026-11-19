@@ -88,6 +88,8 @@ class _ThemeModeToggleState extends State<ThemeModeToggle> {
               : '${cible.label} appliqué. Le réglage n\'a pas pu être '
                     'enregistré sur cet appareil : il sera perdu au prochain '
                     'chargement.',
+          // Un échec mérite un peu plus de temps de lecture que la confirmation.
+          duration: const Duration(seconds: 6),
         );
       }
     } finally {
@@ -96,23 +98,18 @@ class _ThemeModeToggleState extends State<ThemeModeToggle> {
   }
 
   /// Le message de confirmation — réservé aux personnes connectées (voir
-  /// [_toggle]). Il nomme l'effet réel (« votre thème par défaut »), sa portée
-  /// (le compte, donc tous les appareils) et où revenir dessus.
-  String _confirmation(ThemeRef theme) {
-    final sombre = theme.palette.isDark;
-    final quoi = sombre ? 'Thème sombre activé' : 'Thème clair rétabli';
-    return '$quoi. C\'est désormais votre thème par défaut : vous le '
-        'retrouverez à chaque connexion, sur tous vos appareils. Vous pouvez '
-        'en changer dans « Mon profil › Apparence ».';
-  }
+  /// [_toggle]). Court (une ligne, ≤ 70 caractères) : il dit l'essentiel — le
+  /// thème est retenu sur le compte, donc sur tous les appareils. Les détails
+  /// (où changer) vivent dans « Mon profil › Apparence ».
+  String _confirmation(ThemeRef theme) =>
+      themeToggleConfirmation(dark: theme.palette.isDark);
 
-  void _say(ScaffoldMessengerState? messenger, String message) {
+  void _say(ScaffoldMessengerState? messenger, String message,
+      {Duration duration = kThemeToggleSnackDuration}) {
     if (messenger == null || !mounted) return;
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(message), duration: const Duration(seconds: 6)),
-      );
+      ..showSnackBar(SnackBar(content: Text(message), duration: duration));
   }
 
   @override
@@ -300,3 +297,12 @@ class ThemeSwitchTrack extends StatelessWidget {
     );
   }
 }
+
+/// Durée du snackbar de confirmation de la bascule claire/sombre.
+const Duration kThemeToggleSnackDuration = Duration(seconds: 4);
+
+/// Texte de confirmation de la bascule (connecté seulement). Pur et testé :
+/// une seule ligne, ≤ 70 caractères.
+String themeToggleConfirmation({required bool dark}) => dark
+    ? 'Thème sombre activé — retenu sur votre compte.'
+    : 'Thème clair rétabli — retenu sur votre compte.';

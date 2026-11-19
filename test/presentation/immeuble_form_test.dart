@@ -120,6 +120,46 @@ void main() {
     });
   });
 
+  group('durée du bail : rien d\'affiché avant le choix meublé / non', () {
+    test('vide tant que « Location meublée ? » n\'est pas choisi', () {
+      expect(dureeInitialeAffichee(meuble: null), '');
+      expect(dureeHelperText(null), "Choisissez d'abord meublé ou non");
+    });
+
+    test('après le choix : minimum légal (ou durée enregistrée)', () {
+      expect(dureeInitialeAffichee(meuble: true), '12');
+      expect(dureeInitialeAffichee(meuble: false), '36');
+      expect(dureeInitialeAffichee(enregistree: 24, meuble: true), '24');
+      // Édition d'un immeuble sans « meublé » mais avec une durée : on l'affiche.
+      expect(dureeInitialeAffichee(enregistree: 24, meuble: null), '24');
+      expect(dureeHelperText(true), contains('Minimum légal'));
+      expect(dureeHelperText(false), contains('Minimum légal'));
+    });
+
+    test('règle de gravation inchangée : meublé 12, nu 36, repli 36', () {
+      // Choix fait → le champ était pré-rempli (12 / 36) : on enregistre ce texte.
+      expect(dureeBailAEnregistrer('12', true), 12);
+      expect(dureeBailAEnregistrer('36', false), 36);
+      expect(dureeBailAEnregistrer('24', true), 24);
+      // Jamais choisi + champ laissé vide : repli historique 36 (comme avant).
+      expect(dureeBailAEnregistrer('', null), 36);
+      expect(dureeBailAEnregistrer(null, null), 36);
+      // Choisi puis vidé volontairement : pas de valeur inventée.
+      expect(dureeBailAEnregistrer('', true), isNull);
+    });
+
+    test('choisir meublé sur un champ vide remplit 12 (36 pour non meublé)', () {
+      expect(
+        dureeAfterMeubleChange(current: '', previousMeuble: null, newMeuble: true),
+        '12',
+      );
+      expect(
+        dureeAfterMeubleChange(current: '', previousMeuble: null, newMeuble: false),
+        '36',
+      );
+    });
+  });
+
   group('code postal (W4-7 / P-07)', () {
     test('5 chiffres acceptés ; vide accepté (facultatif)', () {
       expect(codePostalError('14000'), isNull);

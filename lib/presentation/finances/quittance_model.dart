@@ -99,9 +99,11 @@ QuittanceKind? quittanceKindOf(RecetteModel r) {
       : QuittanceKind.quittance;
 }
 
-/// Libellé du bouton : « Quittance » pour une quittance, « Reçu » sinon.
+/// Libellé du bouton : « Voir la quittance » pour une quittance, « Voir le
+/// reçu » sinon. Le verbe lève l'ambiguïté avec le badge de statut « Reçu »
+/// (loyer encaissé) affiché sur la même ligne.
 String quittanceButtonLabel(QuittanceKind kind) =>
-    kind == QuittanceKind.quittance ? 'Quittance' : 'Reçu';
+    kind == QuittanceKind.quittance ? 'Voir la quittance' : 'Voir le reçu';
 
 String quittanceTitre(QuittanceKind kind) => switch (kind) {
       QuittanceKind.quittance => 'Quittance de loyer',

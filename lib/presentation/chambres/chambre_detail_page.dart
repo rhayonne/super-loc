@@ -108,6 +108,7 @@ class _ChambreDetailViewState extends State<ChambreDetailView> {
         chambreId: bundle.chambre.id,
         chambreName: bundle.chambre.roomName,
         onSent: _reload,
+        onOuvrirDiscussion: widget.onOuvrirDiscussion,
       );
     });
   }
@@ -213,6 +214,7 @@ class _ChambreDetailViewState extends State<ChambreDetailView> {
       chambreId: bundle.chambre.id,
       chambreName: bundle.chambre.roomName,
       onSent: _reload,
+      onOuvrirDiscussion: widget.onOuvrirDiscussion,
     );
   }
 
@@ -620,6 +622,7 @@ class _DetailContent extends StatelessWidget {
       chambreId: chambre.id,
       chambreName: chambre.roomName,
       onSent: () => onContactSent?.call(),
+      onOuvrirDiscussion: onOuvrirDiscussion,
     );
   }
 

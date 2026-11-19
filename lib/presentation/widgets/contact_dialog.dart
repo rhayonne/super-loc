@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/demandes_contact.dart';
+import 'package:habitafrance/data/models/profile_card_data.dart';
+import 'package:habitafrance/data/models/profile_visibility.dart';
 import 'package:habitafrance/data/models/candidature.dart';
 import 'package:habitafrance/presentation/widgets/candidature_dialog.dart';
 import 'package:habitafrance/data/models/document_locataire.dart';
@@ -20,6 +23,14 @@ import 'package:habitafrance/theme/app_typography.dart';
 ///
 /// [chambreId]/[chambreName] optionnels : contact au niveau de l'immeuble
 /// (annonce d'immeuble) quand ils sont nuls. [onSent] est appelé après succès.
+///
+/// [onOuvrirDiscussion] : quand la fiche vit dans le **quadro** du locataire,
+/// le snackbar de succès propose « Ouvrir la discussion » (ouvre le fil dans
+/// le quadro). Sans quadro (accueil public), seul le message est affiché.
+///
+/// Le [profile] reçu est **rechargé** avant d'ouvrir le pop-up (best-effort) :
+/// la liste des données transmises doit refléter les réglages de « Ma fiche de
+/// profil » **du moment**, pas ceux d'une fiche chargée il y a longtemps.
 Future<void> showContactDialog(
   BuildContext context, {
   required UsersClient profile,
@@ -28,43 +39,105 @@ Future<void> showContactDialog(
   int? chambreId,
   String? chambreName,
   VoidCallback? onSent,
+  ValueChanged<int>? onOuvrirDiscussion,
+  Future<UsersClient?> Function()? reloadProfile,
+  @visibleForTesting
+  Future<void> Function(String message, List<int> documentIds)? sendOverride,
+  @visibleForTesting
+  Future<int?> Function()? findDemandeIdOverride,
 }) async {
+  // Le messager est capturé AVANT tout `await` : `onSent` fait souvent
+  // recharger la fiche hôte (qui démonte le widget appelant), et le message de
+  // succès ne doit pas dépendre de ce `context` encore monté.
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  var fresh = profile;
+  try {
+    fresh = await (reloadProfile ?? AuthService.loadCurrentProfile)() ?? profile;
+  } catch (_) {/* best-effort : on garde la fiche reçue */}
+  if (!context.mounted) return;
   final outcome = await showDialog<ContactOutcome>(
     context: context,
     builder: (ctx) => ContactDialog(
-      profile: profile,
+      profile: fresh,
       immeubleId: immeubleId,
       immeubleName: immeubleName,
       chambreName: chambreName,
       // L'envoi vit DANS le dialogue : il reste ouvert tant que ça n'a pas
       // réussi, pour que le texte et la sélection de documents ne se perdent
       // jamais sur un échec réseau (B2).
-      send: (message, documentIds) =>
-          DemandesContactDatasource.createWithMessage(
-        locataireId: profile.id,
-        immeubleId: immeubleId,
-        chambreId: chambreId,
-        message: message,
-        documentIds: documentIds,
-      ),
+      send: sendOverride ??
+          (message, documentIds) =>
+              DemandesContactDatasource.createWithMessage(
+                locataireId: fresh.id,
+                immeubleId: immeubleId,
+                chambreId: chambreId,
+                message: message,
+                documentIds: documentIds,
+              ),
     ),
   );
   if (outcome == null) return; // annulé : rien n'est parti
   onSent?.call();
-  if (!context.mounted) return;
   final texte = switch (outcome) {
     ContactOutcome.sent => 'Votre message a été envoyé au propriétaire.',
+    ContactOutcome.sentCandidature =>
+      'Candidature envoyée, sans document partagé.',
     ContactOutcome.sentWithDocuments =>
-      'Votre candidature a été envoyée avec ses documents.',
+      'Candidature envoyée, avec les documents choisis.',
     // Le message est parti, aucun document n'est partagé (sans risque).
     ContactOutcome.sentWithoutShare => "Message envoyé, mais votre dossier n'a "
         "pas pu être partagé. Aucun document n'a été transmis.",
   };
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texte)));
+  // Retrouve le fil créé (best-effort) pour proposer de l'ouvrir : sans quadro
+  // ([onOuvrirDiscussion] nul) ou sans id, on se contente du message.
+  int? demandeId;
+  if (onOuvrirDiscussion != null) {
+    try {
+      demandeId = await (findDemandeIdOverride ??
+          () => DemandesContactDatasource.existingDemandeId(
+                locataireId: fresh.id,
+                chambreId: chambreId,
+                immeubleId: immeubleId,
+              ))();
+    } catch (_) {/* best-effort : pas d'action, juste le message */}
+  }
+  messenger
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(contactSentSnackBar(
+      texte,
+      onOpen: demandeId == null
+          ? null
+          : () => onOuvrirDiscussion!(demandeId!),
+    ));
 }
 
+/// Snackbar de succès d'un envoi de contact/candidature. Avec [onOpen], porte
+/// l'action « Ouvrir la discussion ». Durée explicite : un snackbar **avec
+/// action** peut sinon rester affiché indéfiniment.
+@visibleForTesting
+SnackBar contactSentSnackBar(String texte, {VoidCallback? onOpen}) => SnackBar(
+      content: Text(texte),
+      duration: const Duration(seconds: 6),
+      persist: false,
+      action: onOpen == null
+          ? null
+          : SnackBarAction(label: 'Ouvrir la discussion', onPressed: onOpen),
+    );
+
 /// Issue d'un envoi réussi, renvoyée par [ContactDialog] à `showContactDialog`.
-enum ContactOutcome { sent, sentWithDocuments, sentWithoutShare }
+enum ContactOutcome {
+  /// Simple message (pas de candidature).
+  sent,
+
+  /// Candidature envoyée **sans** document partagé (interrupteur allumé, rien coché).
+  sentCandidature,
+
+  /// Candidature envoyée avec au moins un document.
+  sentWithDocuments,
+
+  /// Message parti, mais le partage du dossier a échoué.
+  sentWithoutShare,
+}
 
 /// Contenu du pop-up « Entrer en contact ». Public pour être testable (les
 /// callbacks [send]/[loadProprioNom]/[loadTypes]/[loadDocs] remplacent le
@@ -157,9 +230,11 @@ class _ContactDialogState extends State<ContactDialog> {
     try {
       await widget.send(texte, ids);
       if (!mounted) return;
-      Navigator.of(context).pop(ids.isEmpty
-          ? ContactOutcome.sent
-          : ContactOutcome.sentWithDocuments);
+      Navigator.of(context).pop(ids.isNotEmpty
+          ? ContactOutcome.sentWithDocuments
+          : _candidature.enabled
+              ? ContactOutcome.sentCandidature
+              : ContactOutcome.sent);
     } on CandidatureShareException {
       // Le message est parti ; seul le partage du dossier a échoué.
       if (!mounted) return;
@@ -225,56 +300,62 @@ class _ContactDialogState extends State<ContactDialog> {
                   ],
                 ),
                 const Divider(height: AppSpacing.lg),
-                Text(
-                  'En envoyant ce message, vous acceptez de transmettre les '
-                  'informations suivantes — nom complet, âge, numéro de '
-                  'téléphone et adresse e-mail — au propriétaire du bien afin '
-                  'qu\'il puisse vous répondre.',
-                  style: AppTypography.bodyMd,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceContainerLow,
-                    borderRadius: AppRadius.borderMd,
-                    border: Border.all(color: AppColors.outlineVariant),
-                  ),
-                  child: Column(
+                Builder(builder: (context) {
+                  // Seulement ce que la personne accepte de montrer (réglages
+                  // de « Ma fiche de profil ») : un champ masqué n'est pas listé.
+                  final d = contactDisclosure(p);
+                  return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _InfoRow(
-                          icon: Icons.person_outline,
-                          label: 'Nom complet',
-                          value: p.fullName ?? '—'),
-                      _InfoRow(
-                          icon: Icons.cake_outlined,
-                          label: 'Âge',
-                          value: p.calculatedAge != null
-                              ? '${p.calculatedAge} ans'
-                              : '—'),
-                      _InfoRow(
-                          icon: Icons.phone_outlined,
-                          label: 'Téléphone',
-                          value: p.phone ?? '—'),
-                      _InfoRow(
-                          icon: Icons.email_outlined,
-                          label: 'E-mail',
-                          value: p.email),
-                      const Divider(height: AppSpacing.lg),
-                      if (widget.chambreName != null)
-                        _InfoRow(
-                            icon: Icons.bed_outlined,
-                            label: 'Chambre',
-                            value: widget.chambreName!),
-                      _InfoRow(
-                          icon: Icons.apartment_outlined,
-                          label: 'Immeuble',
-                          value: widget.immeubleName),
+                      Text(
+                        d.consentSentence,
+                        key: const ValueKey('contact-consent'),
+                        style: AppTypography.bodyMd,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceContainerLow,
+                          borderRadius: AppRadius.borderMd,
+                          border: Border.all(color: AppColors.outlineVariant),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _InfoRow(
+                                icon: Icons.person_outline,
+                                label: 'Nom complet',
+                                value: d.fullName ?? '—'),
+                            for (final e in d.fields.entries)
+                              _InfoRow(
+                                  icon: _iconOf(e.key),
+                                  label: e.key.label,
+                                  value: e.value),
+                            const Divider(height: AppSpacing.lg),
+                            if (widget.chambreName != null)
+                              _InfoRow(
+                                  icon: Icons.bed_outlined,
+                                  label: 'Chambre',
+                                  value: widget.chambreName!),
+                            _InfoRow(
+                                icon: Icons.apartment_outlined,
+                                label: 'Immeuble',
+                                value: widget.immeubleName),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Autre chose à montrer, ou à cacher ? Réglez-le dans '
+                        '« Mon Profil › Ma fiche de profil ».',
+                        style: AppTypography.labelSm
+                            .copyWith(color: AppColors.onSurfaceVariant),
+                      ),
                     ],
-                  ),
-                ),
+                  );
+                }),
                 const SizedBox(height: AppSpacing.md),
                 CandidatureDossierSection(
                   locataireId: p.id,
@@ -368,6 +449,12 @@ class _ContactDialogState extends State<ContactDialog> {
     );
   }
 }
+
+IconData _iconOf(ProfileVisibilityField f) => switch (f) {
+      ProfileVisibilityField.age => Icons.cake_outlined,
+      ProfileVisibilityField.phone => Icons.phone_outlined,
+      ProfileVisibilityField.email => Icons.email_outlined,
+    };
 
 class _InfoRow extends StatelessWidget {
   final IconData icon;

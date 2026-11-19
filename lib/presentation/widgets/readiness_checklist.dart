@@ -13,14 +13,30 @@ class ChecklistItem {
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// Libellé du bouton principal du tableau de bord quand cet élément est le
+  /// premier manquant (décrit la **destination réelle** : « Compléter mon
+  /// profil », « Créer ma signature »…). Défaut : [label].
+  final String? ctaLabel;
+
+  /// Élément **non bloquant** (recommandé, jamais exigé) : n'entre ni dans le
+  /// compteur « n/N », ni dans la barre de progression, ni dans « Tout est
+  /// prêt ». Il reste visible, marqué « Facultatif », tant qu'il n'est pas fait.
+  final bool optional;
+
   const ChecklistItem({
     required this.label,
     required this.done,
     this.hint,
     this.actionLabel,
     this.onAction,
+    this.ctaLabel,
+    this.optional = false,
   });
 }
+
+/// Éléments **obligatoires** non faits (ceux qui comptent pour « à jour »).
+List<ChecklistItem> missingRequired(Iterable<ChecklistItem> items) =>
+    items.where((i) => !i.optional && !i.done).toList();
 
 /// Carte « Conditions pour louer » : liste de prérequis avec une barre de
 /// progression et, pour chaque élément manquant, un lien direct pour le résoudre
@@ -43,14 +59,18 @@ class ReadinessChecklist extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = items.length;
-    final doneCount = items.where((i) => i.done).length;
+    // Compteur et progression : seulement les éléments OBLIGATOIRES.
+    final required = items.where((i) => !i.optional).toList();
+    final total = required.length;
+    final doneCount = required.where((i) => i.done).length;
     final allDone = doneCount == total;
     final progress = total == 0 ? 1.0 : doneCount / total;
+    final optionalPending = items.any((i) => i.optional && !i.done);
 
-    // Une fois toutes les conditions remplies, la carte n'a plus rien à
-    // signaler — elle disparaît (au lieu de rester affichée barrée en vert).
-    if (allDone) return const SizedBox.shrink();
+    // Une fois TOUT fait (obligatoire et facultatif), la carte n'a plus rien à
+    // signaler — elle disparaît. Un élément facultatif en attente la maintient
+    // affichée, sans jamais bloquer ni gonfler le compteur.
+    if (allDone && !optionalPending) return const SizedBox.shrink();
 
     return Container(
       width: double.infinity,
@@ -96,7 +116,9 @@ class ReadinessChecklist extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            allDone ? 'Tout est prêt ✓' : subtitle,
+            allDone
+                ? 'Tout l\'essentiel est prêt ✓ — il reste un conseil ci-dessous.'
+                : subtitle,
             style: AppTypography.bodyMd
                 .copyWith(color: AppColors.onSurfaceVariant),
           ),
@@ -131,7 +153,9 @@ class _ChecklistRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item.label,
+                  item.optional && !done
+                      ? '${item.label} — facultatif'
+                      : item.label,
                   style: AppTypography.bodyMd.copyWith(
                     color: done ? AppColors.onSurfaceVariant : null,
                     decoration: done ? TextDecoration.lineThrough : null,

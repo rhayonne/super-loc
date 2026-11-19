@@ -105,7 +105,7 @@ class CreerChambrePage extends StatefulWidget {
   final VoidCallback? onSaved;
   final VoidCallback? onBack;
 
-  /// Pré-sélectionne (et verrouille) l'immeuble — ex. depuis le détail d'un
+  /// Pré-sélectionne (sans verrouiller) l'immeuble — ex. depuis le détail d'un
   /// immeuble via « Ajouter chambre ».
   final int? prefilledImmeubleId;
 
@@ -122,7 +122,10 @@ class CreerChambrePage extends StatefulWidget {
   /// Raccourci « Inventaire » proposé dans le message qui suit la CRÉATION
   /// d'une chambre (étape suivante : meubler la chambre). Null = pas de
   /// raccourci, le message ne fait que dire quoi faire ensuite.
-  final VoidCallback? onOuvrirInventaire;
+  ///
+  /// Reçoit l'immeuble et (si connue) la chambre qui viennent d'être créés : le
+  /// formulaire « Ajouter un article » s'ouvre alors avec les deux pré-sélectionnés.
+  final void Function(int immeubleId, int? chambreId)? onOuvrirInventaire;
 
   const CreerChambrePage({
     super.key,
@@ -378,13 +381,16 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
         ),
       );
 
+      ChambreModel? created;
       if (widget.saver != null) {
         await widget.saver!(model, isEditing: _isEditing);
       } else if (_isEditing) {
         await ChambresDatasource.update(model);
       } else {
-        await ChambresDatasource.create(model);
+        created = await ChambresDatasource.create(model);
       }
+      final createdImmeubleId = model.immeubleId;
+      final createdId = created?.id;
 
       if (!mounted) return;
       // Après une CRÉATION on dit quoi faire ensuite (le propriétaire ne sait
@@ -403,7 +409,10 @@ class _CreerChambrePageState extends State<CreerChambrePage> {
           action: (!_isEditing && widget.onOuvrirInventaire != null)
               ? SnackBarAction(
                   label: 'Inventaire',
-                  onPressed: widget.onOuvrirInventaire!,
+                  onPressed: () => widget.onOuvrirInventaire!(
+                    createdImmeubleId,
+                    createdId,
+                  ),
                 )
               : null,
         ),

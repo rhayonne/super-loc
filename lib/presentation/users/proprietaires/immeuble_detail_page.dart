@@ -16,6 +16,7 @@ import 'package:habitafrance/data/models/piece.dart';
 import 'package:habitafrance/data/permissions/permissions_service.dart';
 import 'package:habitafrance/presentation/users/proprietaires/creer_piece_page.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
+import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
 import 'package:habitafrance/presentation/widgets/immeuble_delete_flow.dart';
 import 'package:habitafrance/presentation/widgets/permission_gate.dart';
 import 'package:habitafrance/presentation/users/proprietaires/inventaire_page.dart';
@@ -167,13 +168,15 @@ class _ImmeubleDetailPageState extends State<ImmeubleDetailPage> {
     }
   }
 
-  /// « Supprimer l'immeuble » : bloqué s'il a un historique, sinon confirmé
-  /// puis supprimé en cascade ; la fiche se referme (retour à la liste).
+  /// « Supprimer l'immeuble » : bloqué s'il a un historique (avec l'option de
+  /// le désactiver), sinon confirmé puis supprimé en cascade ; la fiche se
+  /// referme (retour à la liste) quand l'immeuble est supprimé ou désactivé.
   Future<void> _supprimerImmeuble() async {
     final done = await runImmeubleDeleteFlow(
       context,
       immeubleId: widget.immeuble.id,
       immeubleNom: widget.immeuble.name,
+      isActive: widget.immeuble.isActive,
     );
     if (done && mounted) widget.onBack?.call();
   }
@@ -190,47 +193,77 @@ class _ImmeubleDetailPageState extends State<ImmeubleDetailPage> {
     final totalLoue = widget.chambres.where((c) => c.estLoue).length;
     final totalLibre = widget.chambres.length - totalLoue;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── En-tête ────────────────────────────────────────────────────────
-          Row(
-            children: [
-              if (widget.onBack != null) ...[
-                IconButton.outlined(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Barre standard (AppTopBar) : retour · nom + adresse · Modifier · ⋯.
+        // Le menu « ⋯ » porte « Supprimer l'immeuble » EN HAUT de la fiche (le
+        // bloc « Zone dangereuse » du bas reste, mais il fallait 100+ lignes
+        // de défilement pour le trouver).
+        AppTopBar(
+          title: widget.immeuble.name,
+          subtitle: widget.immeuble.address,
+          leading: widget.onBack == null
+              ? null
+              : IconButton.outlined(
                   icon: const Icon(Icons.arrow_back),
                   onPressed: widget.onBack,
                   tooltip: 'Retour',
                 ),
-                const SizedBox(width: AppSpacing.md),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(widget.immeuble.name, style: AppTypography.headlineMd),
-                    if (widget.immeuble.address != null)
-                      Text(
-                        widget.immeuble.address!,
-                        style: AppTypography.bodyMd
-                            .copyWith(color: AppColors.onSurfaceVariant),
-                      ),
-                  ],
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PermissionGate(
+                permission: Perm.immeublesEdit,
+                child: AppButton.edit(
+                  label: 'Modifier',
+                  icon: Icons.edit_outlined,
+                  onPressed: widget.onModifierImmeuble,
                 ),
               ),
               PermissionGate(
-                permission: Perm.immeublesEdit,
-                child: OutlinedButton.icon(
-                  onPressed: widget.onModifierImmeuble,
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Modifier'),
+                permission: Perm.immeublesDelete,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                  child: PopupMenuButton<String>(
+                    key: const Key('immeuble_menu_actions'),
+                    tooltip: "Plus d'actions",
+                    icon: const Icon(Icons.more_horiz),
+                    onSelected: (v) {
+                      if (v == 'supprimer') _supprimerImmeuble();
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem<String>(
+                        key: const Key('immeuble_menu_supprimer'),
+                        value: 'supprimer',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.delete_outline,
+                              size: 18,
+                              color: AppColors.error,
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Text(
+                              "Supprimer l'immeuble",
+                              style: TextStyle(color: AppColors.error),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
-
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           const SizedBox(height: AppSpacing.md),
 
           // ── Résumé rapide ──────────────────────────────────────────────────
@@ -554,6 +587,9 @@ class _ImmeubleDetailPageState extends State<ImmeubleDetailPage> {
           ),
         ],
       ),
+          ),
+        ),
+      ],
     );
   }
 }

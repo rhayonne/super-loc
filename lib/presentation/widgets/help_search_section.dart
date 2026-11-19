@@ -109,6 +109,37 @@ class _HelpTile extends StatelessWidget {
   }
 }
 
+/// Message « Aucun résultat pour « x » » d'une page de résultats de biens.
+///
+/// **Se tait** quand la section « Aide » a, elle, des correspondances pour la
+/// même [query] : afficher « Aucun résultat » juste sous une réponse « Aide »
+/// se contredisait (« où résilier ? » → réponse + « aucun résultat »).
+class SearchNoResultsNotice extends StatelessWidget {
+  final String query;
+  final HelpAudience audience;
+
+  const SearchNoResultsNotice({
+    super.key,
+    required this.query,
+    this.audience = HelpAudience.proprietaire,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (searchHelp(query, audience: audience).isNotEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Center(
+      child: Text(
+        'Aucun résultat pour « $query »',
+        style: AppTypography.bodyMd.copyWith(
+          color: AppColors.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
 /// Enveloppe d'une page de résultats : la section « Aide » au-dessus (bornée à
 /// ~45 % de la hauteur, défilable), puis [child] — les résultats de biens —
 /// dans le reste de l'espace.

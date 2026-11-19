@@ -73,12 +73,26 @@ class AppTopBar extends StatelessWidget {
   /// Sous-titre optionnel affiché sous le titre.
   final String? subtitle;
 
+  /// Largeur maximale du titre quand [wrapTrailing] est actif (au-delà : « … »).
+  static const double wrapTitleMaxWidth = 420;
+
+  /// Les actions [trailing] **passent à la ligne** (sous le titre) quand elles
+  /// ne tiennent pas à côté de lui, au lieu d'être coupées ou de défiler.
+  ///
+  /// Pour les barres chargées (fiches d'état des lieux : Enregistrer · Fermer ·
+  /// Document · Finaliser et signer…) dont la largeur naturelle dépasse la zone
+  /// de contenu vers 1000 px. Les actions doivent alors être elles-mêmes un
+  /// `Wrap` (c'est le cas de [FormHeaderActions]). Le gabarit (fond, ombre,
+  /// marges, hauteur minimale) reste celui de la barre standard.
+  final bool wrapTrailing;
+
   const AppTopBar({
     super.key,
     required this.title,
     this.leading,
     this.trailing,
     this.subtitle,
+    this.wrapTrailing = false,
   });
 
   @override
@@ -120,6 +134,42 @@ class AppTopBar extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
+          // Barre chargée : titre puis actions qui passent à la ligne (jamais
+          // coupées). `spaceBetween` : actions à droite quand tout tient sur
+          // une ligne, à gauche sous le titre quand elles ont dû passer.
+          if (wrapTrailing && trailing != null) {
+            return ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: AppButtonSizes.standard.height,
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth < wrapTitleMaxWidth
+                          ? constraints.maxWidth
+                          : wrapTitleMaxWidth,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (effectiveLeading != null) ...[
+                          effectiveLeading,
+                          const SizedBox(width: AppSpacing.md),
+                        ],
+                        Flexible(child: titleBlock),
+                      ],
+                    ),
+                  ),
+                  trailing!,
+                ],
+              ),
+            );
+          }
           // En dessous de ~640 px : on empile (titre au-dessus, actions
           // dessous, défilables) pour éviter d'écraser le titre.
           final stack = constraints.maxWidth < 640 && trailing != null;

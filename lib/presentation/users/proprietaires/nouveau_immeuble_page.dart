@@ -78,9 +78,36 @@ String? depotMoisError(String? raw, {required bool? meuble}) {
 }
 
 /// Durée légale minimale du bail, en mois : 12 en meublé, 36 en nu.
-/// Tant que « Location meublée ? » n'est pas choisi, on propose 36 (le cas nu).
+/// Tant que « Location meublée ? » n'est pas choisi, la valeur de repli est 36
+/// (le cas nu) — **mais elle n'est plus AFFICHÉE** avant le choix (voir
+/// [dureeInitialeAffichee]) : un « 36 » proposé avant d'avoir répondu
+/// laissait croire que le minimum était déjà réglé.
 @visibleForTesting
 int defaultDureeBailMois(bool? meuble) => meuble == true ? 12 : 36;
+
+/// Valeur affichée dans « Durée du bail » à l'ouverture : **vide** tant que
+/// « Location meublée ? » n'est pas choisi (et que l'immeuble n'a pas de durée
+/// enregistrée) ; sinon la durée enregistrée, ou le minimum légal du choix.
+@visibleForTesting
+String dureeInitialeAffichee({int? enregistree, required bool? meuble}) {
+  if (enregistree != null) return '$enregistree';
+  return meuble == null ? '' : '${defaultDureeBailMois(meuble)}';
+}
+
+/// Texte d'aide sous « Durée du bail » : invite à choisir d'abord meublé ou
+/// non tant que ce n'est pas fait, puis rappelle le minimum légal.
+@visibleForTesting
+String dureeHelperText(bool? meuble) => meuble == null
+    ? "Choisissez d'abord meublé ou non"
+    : 'Minimum légal : 12 mois (meublé) · 36 mois (non meublé)';
+
+/// Durée **enregistrée** : la valeur saisie ; si elle est vide parce que
+/// « Location meublée ? » n'a jamais été choisi, on retombe sur le repli
+/// historique (36) — la règle de gravation n'a pas changé : meublé 12, nu 36.
+@visibleForTesting
+int? dureeBailAEnregistrer(String? raw, bool? meuble) =>
+    int.tryParse((raw ?? '').trim()) ??
+    (meuble == null ? defaultDureeBailMois(null) : null);
 
 /// Texte de la durée après un changement de « Location meublée ? ».
 ///
@@ -133,7 +160,7 @@ class NouveauImmeublePage extends StatefulWidget {
   /// « Ajouter une chambre » : action du message affiché après la **création**
   /// d'un immeuble (prochaine étape logique). Null → le message n'a pas
   /// d'action (écrans qui ne savent pas ouvrir le formulaire de chambre).
-  final VoidCallback? onAjouterChambre;
+  final void Function(int immeubleId)? onAjouterChambre;
 
   /// Démarre automatiquement le **tour guidé** à l'ouverture (lien du manuel
   /// `?tour=immeuble` ou bouton « Oui » de la boîte de dialogue d'accueil).
@@ -201,7 +228,9 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
 
   /// Texte initial + clé du champ « Durée du bail » : re-clé quand « Location
   /// meublée ? » change et que la durée suit le défaut légal (12 ↔ 36).
-  String _dureeInitial = '36';
+  // Vide tant que « Location meublée ? » n'est pas choisi (voir
+  // [dureeInitialeAffichee]).
+  String _dureeInitial = '';
   int _dureeEpoch = 0;
   String? _dpe; // classe DPE sélectionnée (pour afficher la croix « effacer »)
 
@@ -248,8 +277,10 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
       _isBailLocation = imm.bailLocation;
       _meuble = imm.locationMeuble;
       _dpe = imm.dpeClasse;
-      _dureeInitial =
-          imm.dureeBailMois?.toString() ?? '${defaultDureeBailMois(_meuble)}';
+      _dureeInitial = dureeInitialeAffichee(
+        enregistree: imm.dureeBailMois,
+        meuble: _meuble,
+      );
       _typesFuture.then((types) {
         if (!mounted) return;
         final match = types.where((t) => t.id == imm.typeId).firstOrNull;
@@ -600,7 +631,10 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
       ),
       dpeClasse: trimOrNull(values['dpe_classe'] as String?),
       irlReference: trimOrNull(values['irl_reference'] as String?),
-      dureeBailMois: int.tryParse((values['duree_bail_mois'] as String?) ?? ''),
+      dureeBailMois: dureeBailAEnregistrer(
+        values['duree_bail_mois'] as String?,
+        meuble,
+      ),
     );
   }
 
@@ -736,7 +770,8 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
           action: (!_isEditing && widget.onAjouterChambre != null)
               ? SnackBarAction(
                   label: 'Ajouter une chambre',
-                  onPressed: widget.onAjouterChambre!,
+                  // L'immeuble qui vient d'être créé arrive pré-sélectionné.
+                  onPressed: () => widget.onAjouterChambre!(saved.id),
                 )
               : null,
         ),
@@ -909,27 +944,24 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
       children: [
         Text(
           'Les pièces courantes sont déjà cochées : décochez celles que le '
-          'logement n\'a pas, cochez les autres '
-          '(leur inventaire est créé si la location est meublée). '
+          'logement n\'a pas. '
           'Indiquez une quantité pour en créer plusieurs (ex. 2 WC).',
           style: AppTypography.bodyMd.copyWith(
             color: AppColors.onSurfaceVariant,
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        PiecesCommunesSelector(
-          draft: _draft,
-          meuble: _meuble,
-          onChanged: () => setState(() {}),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        // Pas de bouton « Ajouter » : la sélection ci-dessus est déjà le
-        // brouillon, matérialisé par « Enregistrer » (`_persistDraft`).
+        // Pas de bouton « Ajouter » : la sélection est déjà le brouillon,
+        // matérialisé par « Enregistrer » (`_persistDraft`). Le sélecteur dit
+        // lui-même, en bas, ce qui sera créé (pièces + inventaire si meublé) :
+        // une seconde phrase quasi identique ici était redondante. La clé
+        // `_kCommunes` (cible du tour guidé) est donc posée sur le sélecteur.
         KeyedSubtree(
           key: _kCommunes,
-          child: _editNote(
-            'Les pièces cochées (et leur inventaire si meublé) seront créées '
-            "à l'enregistrement.",
+          child: PiecesCommunesSelector(
+            draft: _draft,
+            meuble: _meuble,
+            onChanged: () => setState(() {}),
           ),
         ),
       ],
@@ -1666,8 +1698,7 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
                                   name: 'duree_bail_mois',
                                   initialValue: _dureeInitial,
                                   labelText: 'Durée du bail (mois)',
-                                  helperText:
-                                      'Minimum légal : 12 mois (meublé) · 36 mois (non meublé)',
+                                  helperText: dureeHelperText(_meuble),
                                   prefixIcon: Icons.calendar_month_outlined,
                                   min: 1,
                                 ),

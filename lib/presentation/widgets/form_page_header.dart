@@ -16,16 +16,26 @@ class FormPageHeader extends StatelessWidget {
   /// Widget à direita do título (ex: botão "Finaliser").
   final Widget? trailing;
 
+  /// Les actions passent à la ligne quand elles ne tiennent pas (voir
+  /// [AppTopBar.wrapTrailing]) — fiches d'EDL, barre chargée.
+  final bool wrapTrailing;
+
   const FormPageHeader({
     super.key,
     required this.title,
     this.leading,
     this.trailing,
+    this.wrapTrailing = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return AppTopBar(title: title, leading: leading, trailing: trailing);
+    return AppTopBar(
+      title: title,
+      leading: leading,
+      trailing: trailing,
+      wrapTrailing: wrapTrailing,
+    );
   }
 }
 
@@ -61,10 +71,15 @@ class FormHeaderActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    // `Wrap` : sur une ligne tant que la largeur est libre (barre standard),
+    // à la ligne quand la barre est étroite et [AppTopBar.wrapTrailing] borne
+    // la largeur — « Finaliser et signer » n'est ainsi plus jamais coupé.
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
       children: [
-        if (onSave != null) ...[
+        if (onSave != null)
           FilledButton.icon(
             onPressed: isSaving ? null : onSave,
             style: AppTheme.saveButtonStyle,
@@ -77,8 +92,6 @@ class FormHeaderActions extends StatelessWidget {
                 : const Icon(Icons.save_outlined, size: 18),
             label: Text(saveLabel),
           ),
-          const SizedBox(width: AppSpacing.sm),
-        ],
         OutlinedButton.icon(
           onPressed: isSaving ? null : onClose,
           style: AppTheme.cancelButtonStyle,
@@ -86,18 +99,16 @@ class FormHeaderActions extends StatelessWidget {
           label: Text(closeLabel),
         ),
         if (extraActions.isNotEmpty) ...[
-          const SizedBox(width: AppSpacing.md),
           // Séparateur vertical avant les actions secondaires (ex. Finaliser).
-          Container(
-            width: 1,
-            height: 28,
-            color: AppColors.outlineVariant,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+            child: Container(
+              width: 1,
+              height: 28,
+              color: AppColors.outlineVariant,
+            ),
           ),
-          const SizedBox(width: AppSpacing.md),
-          for (var i = 0; i < extraActions.length; i++) ...[
-            if (i > 0) const SizedBox(width: AppSpacing.sm),
-            extraActions[i],
-          ],
+          ...extraActions,
         ],
       ],
     );

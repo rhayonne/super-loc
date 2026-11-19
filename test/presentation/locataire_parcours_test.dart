@@ -160,9 +160,50 @@ void main() {
         unreadNotifs: 0,
       );
       expect(s.upToDate, isFalse);
-      expect(s.title, '1 élément en attente');
+      // Une seule catégorie : UNE phrase (pas « 1 élément en attente » puis
+      // « 1 élément … » dessous).
+      expect(s.title, '1 élément à compléter');
+      expect(s.detail, isEmpty);
       expect(s.cta, DashboardCta.completeDossier);
-      expect(s.ctaLabel, 'Compléter mon dossier');
+      // Libellé par défaut = destination réelle (Mon Profil), pas « dossier ».
+      expect(s.ctaLabel, 'Compléter mon profil');
+    });
+
+    test('le libellé du bouton nomme la destination réelle', () {
+      final s = summarizeDashboard(
+        edlToSign: 0,
+        bailToSign: 0,
+        missingDossier: 2,
+        unreadNotifs: 0,
+        dossierCtaLabel: 'Créer ma signature',
+      );
+      expect(s.ctaLabel, 'Créer ma signature');
+      // Le libellé n'est repris que pour la tâche « dossier ».
+      expect(
+        summarizeDashboard(
+          edlToSign: 1,
+          bailToSign: 0,
+          missingDossier: 2,
+          unreadNotifs: 0,
+          dossierCtaLabel: 'Créer ma signature',
+        ).ctaLabel,
+        "Relire et signer l'état des lieux",
+      );
+    });
+
+    test('jamais de redondance titre/détail', () {
+      for (final s in [
+        summarizeDashboard(edlToSign: 0, bailToSign: 0, missingDossier: 3, unreadNotifs: 0),
+        summarizeDashboard(edlToSign: 2, bailToSign: 0, missingDossier: 0, unreadNotifs: 0),
+        summarizeDashboard(edlToSign: 0, bailToSign: 0, missingDossier: 0, unreadNotifs: 4),
+      ]) {
+        expect(s.detail, isEmpty, reason: s.title);
+        expect(s.title, isNot(contains('en attente')));
+      }
+      final multi = summarizeDashboard(
+          edlToSign: 1, bailToSign: 0, missingDossier: 3, unreadNotifs: 0);
+      expect(multi.title, '4 éléments en attente');
+      expect(multi.detail, contains('3 éléments à compléter'));
     });
 
     test('priorité du bouton : EDL > bail > dossier > recherche', () {
@@ -220,12 +261,12 @@ void main() {
       expect(
         summarizeDashboard(
           edlToSign: 2, bailToSign: 0, missingDossier: 0, unreadNotifs: 0,
-        ).detail,
-        contains('2 états des lieux à signer'),
+        ).title,
+        '2 états des lieux à signer',
       );
       expect(s.detail, isNot(contains('EDL')));
       expect(s.ctaLabel, "Relire et signer l'état des lieux");
-      expect(s.detail, contains('3 éléments du dossier à compléter'));
+      expect(s.detail, contains('3 éléments à compléter'));
       expect(s.detail, contains('1 notification non lue'));
     });
 

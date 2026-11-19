@@ -95,6 +95,8 @@ class _SharedDossierBlockState extends State<SharedDossierBlock> {
         message: '$body\n\n$kDossierRepartagerInfo',
         confirmLabel: 'Retirer',
         destructive: true,
+        // Rien n'est supprimé : on coupe un accès → cadenas, pas corbeille.
+        confirmIcon: Icons.lock_outline,
         confirmKey: const ValueKey('dossier-confirmer-retrait'),
       );
 
@@ -118,17 +120,25 @@ class _SharedDossierBlockState extends State<SharedDossierBlock> {
         (widget.revokeAll ?? CandidaturesDatasource.revokeAll)(widget.demandeId));
   }
 
+  /// Exécute le retrait ; le snackbar « Accès retiré. » n'apparaît que si le
+  /// retrait a **réussi** (sinon : message d'échec, jamais de faux succès).
   Future<void> _run(Future<void> Function() action) async {
     setState(() => _busy = true);
+    var ok = false;
     try {
       await action();
+      ok = true;
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Impossible de retirer l\'accès. Réessayez.')));
-      }
+      // L'échec est signalé ci-dessous (message, pas d'exception remontée).
     }
-    if (mounted) setState(() => _busy = false);
+    if (mounted) {
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(ok
+            ? 'Accès retiré.'
+            : 'Impossible de retirer l\'accès. Réessayez.'),
+      ));
+    }
     await _load();
   }
 

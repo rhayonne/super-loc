@@ -19,6 +19,12 @@ import 'package:habitafrance/theme/app_typography.dart';
 export 'package:habitafrance/data/models/filter_state.dart'
     show ChambreFilter, BailTypeFilter;
 
+/// Titres des deux modules « contrat » : explicites sur ce qu'ils filtrent
+/// (avant, « Type de bail » et « Location » prêtaient à confusion — « Location »
+/// désignait l'ameublement ET un type de bail).
+const String kFilterBailTitle = 'Type de bail : Location / Colocation';
+const String kFilterMeubleTitle = 'Ameublement : Meublée / Non meublée';
+
 /// Catálogo de módulos de filtro disponíveis no [FilterPanel].
 ///
 /// COMO USAR:
@@ -374,7 +380,11 @@ class _FilterPanelState extends State<FilterPanel> {
                         Row(
                           children: [
                             Expanded(
-                              child: AppButton.delete(
+                              // Neutre (bordé) : « Réinitialiser » efface des
+                              // critères de recherche, rien de précieux — le
+                              // rouge « destructif » l'effrayait à tort.
+                              child: AppButton.cancel(
+                                key: const ValueKey('filtres-reinitialiser'),
                                 size: AppButtonSize.compact,
                                 fullWidth: true,
                                 icon: Icons.clear_all,
@@ -459,7 +469,7 @@ class _FilterPanelState extends State<FilterPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Type de bail', style: AppTypography.labelMd),
+        Text(kFilterBailTitle, style: AppTypography.labelMd),
         const SizedBox(height: AppSpacing.sm),
         Wrap(
           spacing: AppSpacing.sm,
@@ -490,7 +500,7 @@ class _FilterPanelState extends State<FilterPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Location', style: AppTypography.labelMd),
+        Text(kFilterMeubleTitle, style: AppTypography.labelMd),
         const SizedBox(height: AppSpacing.sm),
         Wrap(
           spacing: AppSpacing.sm,

@@ -162,6 +162,7 @@ class _ImmeublePublicDetailViewState extends State<ImmeublePublicDetailView> {
       immeubleId: imm.id,
       immeubleName: imm.name,
       onSent: _refreshPending,
+      onOuvrirDiscussion: widget.onOuvrirDiscussion,
     );
   }
 

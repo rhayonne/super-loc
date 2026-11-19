@@ -60,4 +60,28 @@ void main() {
     await tester.tap(find.text('Rompre le bail'));
     expect(went, HelpDestination.edlEntree);
   });
+
+  group('SearchNoResultsNotice', () {
+    testWidgets('aucune réponse « Aide » : affiche « Aucun résultat »',
+        (tester) async {
+      await tester.pumpWidget(_wrap(const SearchNoResultsNotice(query: 'zzzxqj')));
+      expect(find.text('Aucun résultat pour « zzzxqj »'), findsOneWidget);
+    });
+
+    testWidgets('une réponse « Aide » existe : le message se tait',
+        (tester) async {
+      await tester.pumpWidget(_wrap(const SearchNoResultsNotice(query: 'résilier')));
+      expect(find.textContaining('Aucun résultat'), findsNothing);
+    });
+
+    testWidgets('page complète : « Aide » + zone vide sans contradiction',
+        (tester) async {
+      await tester.pumpWidget(_wrap(const SearchResultsWithHelp(
+        query: 'résilier',
+        child: SearchNoResultsNotice(query: 'résilier'),
+      )));
+      expect(find.text('Aide'), findsOneWidget);
+      expect(find.textContaining('Aucun résultat'), findsNothing);
+    });
+  });
 }

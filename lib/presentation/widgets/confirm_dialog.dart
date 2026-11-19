@@ -14,6 +14,9 @@ import 'package:habitafrance/presentation/widgets/app_button.dart';
 /// le dialogue ou cliquer à côté donnent `false` (jamais `null`).
 ///
 /// [confirmKey] donne une clé au bouton de confirmation (tests de widget).
+/// [confirmIcon] remplace l'icône du bouton de confirmation (défaut : la
+/// corbeille pour [destructive]). À utiliser quand « destructif » ne veut pas
+/// dire « supprimer » — ex. retirer un accès (cadenas) : rien n'est effacé.
 Future<bool> showConfirmDialog(
   BuildContext context, {
   required String title,
@@ -22,6 +25,7 @@ Future<bool> showConfirmDialog(
   String cancelLabel = 'Annuler',
   bool destructive = false,
   Key? confirmKey,
+  IconData? confirmIcon,
 }) async {
   final ok = await showDialog<bool>(
     context: context,
@@ -37,12 +41,14 @@ Future<bool> showConfirmDialog(
           AppButton.delete(
             key: confirmKey,
             label: confirmLabel,
+            icon: confirmIcon ?? Icons.delete_outline,
             onPressed: () => Navigator.of(ctx).pop(true),
           )
         else
           AppButton.primary(
             key: confirmKey,
             label: confirmLabel,
+            icon: confirmIcon,
             onPressed: () => Navigator.of(ctx).pop(true),
           ),
       ],

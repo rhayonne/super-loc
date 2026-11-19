@@ -34,6 +34,11 @@ import 'package:habitafrance/theme/app_theme.dart';
 ///   `true`). À mettre à `false` pour une date de naissance ou toute date
 ///   passée lointaine : ces raccourcis n'y ont aucun sens. Voir aussi
 ///   [showAppBirthDatePicker].
+/// * [showFutureShortcuts] — quand les raccourcis sont affichés, retire les
+///   deux puces **tournées vers l'avenir** (« Demain », « Dans 7 j ») et ne
+///   garde que « Aujourd'hui » : pour une date qui ne peut pas être future
+///   (date de paiement, de remise…) sans perdre le raccourci utile. Défaut
+///   `true`.
 ///
 /// Retour : la date choisie, ou `null` si annulé.
 Future<DateTime?> showAppDatePicker(
@@ -43,6 +48,7 @@ Future<DateTime?> showAppDatePicker(
   DateTime? lastDate,
   DateTime? focusDate,
   bool showShortcuts = true,
+  bool showFutureShortcuts = true,
 }) {
   return showGeneralDialog<DateTime>(
     context: context,
@@ -61,6 +67,7 @@ Future<DateTime?> showAppDatePicker(
           lastDate: lastDate,
           focusDate: focusDate,
           showShortcuts: showShortcuts,
+          showFutureShortcuts: showFutureShortcuts,
         ),
       ),
     ),
@@ -214,12 +221,14 @@ class _DatePopup extends StatefulWidget {
   final DateTime? lastDate;
   final DateTime? focusDate;
   final bool showShortcuts;
+  final bool showFutureShortcuts;
   const _DatePopup({
     this.initial,
     this.firstDate,
     this.lastDate,
     this.focusDate,
     this.showShortcuts = true,
+    this.showFutureShortcuts = true,
   });
 
   @override
@@ -711,16 +720,18 @@ class _DatePopupState extends State<_DatePopup> {
       children: [
         _chip("Aujourd'hui", _selected != null && _same(_selected!, today),
             () => _jumpTo(today)),
-        _chip(
-            'Demain',
-            _selected != null &&
-                _same(_selected!, today.add(const Duration(days: 1))),
-            () => _jumpTo(today.add(const Duration(days: 1)))),
-        _chip(
-            'Dans 7 j',
-            _selected != null &&
-                _same(_selected!, today.add(const Duration(days: 7))),
-            () => _jumpTo(today.add(const Duration(days: 7)))),
+        if (widget.showFutureShortcuts) ...[
+          _chip(
+              'Demain',
+              _selected != null &&
+                  _same(_selected!, today.add(const Duration(days: 1))),
+              () => _jumpTo(today.add(const Duration(days: 1)))),
+          _chip(
+              'Dans 7 j',
+              _selected != null &&
+                  _same(_selected!, today.add(const Duration(days: 7))),
+              () => _jumpTo(today.add(const Duration(days: 7)))),
+        ],
       ],
     );
   }

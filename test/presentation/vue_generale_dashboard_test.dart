@@ -156,13 +156,67 @@ void main() {
       );
       await tester.tap(find.text('Ouvrir'));
       await tester.pumpAndSettle();
-      expect(find.text('Créer un locataire'), findsOneWidget);
+      expect(find.text('Inviter un locataire'), findsOneWidget);
       await tester.tap(find.text('Créer et inviter'));
       await tester.pump();
       expect(
         find.text("Le nom et l'e-mail sont obligatoires."),
         findsOneWidget,
       );
+    });
+
+    testWidgets(
+        'e-mail déjà pris : message complet (non tronqué) et effacé dès que '
+        "l'e-mail change", (tester) async {
+      tester.view.physicalSize = const Size(900, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (c) => TextButton(
+                onPressed: () => showDialog<void>(
+                  context: c,
+                  builder: (_) => CreerLocataireDialog(
+                    proprietaireId: 'p',
+                    emailExistsCheck: (_) async => true,
+                  ),
+                ),
+                child: const Text('Ouvrir'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Ouvrir'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nom complet *'),
+        'Jean Dupont',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'E-mail *'),
+        'jean@example.com',
+      );
+      await tester.tap(find.text('Créer et inviter'));
+      await tester.pumpAndSettle();
+      const erreur = 'Cet e-mail est déjà enregistré. Recherchez ce locataire '
+          'par son e-mail complet dans le champ de recherche.';
+      final texte = find.text(erreur);
+      expect(texte, findsOneWidget);
+      // Non tronqué : le champ autorise plusieurs lignes et le message
+      // occupe bien plus d'une ligne (≈ 16 px) à cette largeur.
+      expect(tester.widget<Text>(texte).maxLines, greaterThan(1));
+      expect(tester.getSize(texte).height, greaterThan(30));
+
+      // Modifier l'e-mail efface l'erreur (elle parlait de l'ancienne valeur).
+      await tester.enterText(
+        find.widgetWithText(TextField, 'E-mail *'),
+        'autre@example.com',
+      );
+      await tester.pump();
+      expect(find.text(erreur), findsNothing);
     });
   });
 }

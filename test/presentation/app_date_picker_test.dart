@@ -19,6 +19,7 @@ Future<void> _open(
   DateTime? lastDate,
   DateTime? focusDate,
   bool showShortcuts = true,
+  bool showFutureShortcuts = true,
   bool birth = false,
 }) async {
   tester.view.physicalSize = const Size(800, 1300);
@@ -51,6 +52,7 @@ Future<void> _open(
                         lastDate: lastDate,
                         focusDate: focusDate,
                         showShortcuts: showShortcuts,
+                        showFutureShortcuts: showFutureShortcuts,
                       );
                 _closed = true;
               },
@@ -356,6 +358,14 @@ void main() {
       expect(find.text("Aujourd'hui"), findsOneWidget);
       expect(find.text('Demain'), findsOneWidget);
       expect(find.text('Dans 7 j'), findsOneWidget);
+    });
+
+    testWidgets('showFutureShortcuts: false garde « Aujourd\'hui » seulement',
+        (tester) async {
+      await _open(tester, showFutureShortcuts: false);
+      expect(find.text("Aujourd'hui"), findsOneWidget);
+      expect(find.text('Demain'), findsNothing);
+      expect(find.text('Dans 7 j'), findsNothing);
     });
 
     testWidgets('showShortcuts: false les retire', (tester) async {

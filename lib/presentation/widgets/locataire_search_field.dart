@@ -8,6 +8,15 @@ import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 
+/// Message affiché quand la recherche ne trouve personne : explique POURQUOI
+/// (la recherche par nom ne couvre que les locataires déjà liés au bailleur).
+const kLocataireSearchEmptyMessage =
+    'Aucun locataire trouvé. Il n\'a peut-être pas encore été invité : '
+    'utilisez « Inviter un locataire ».';
+
+/// Selo d'un locataire invité par l'appelant dont le compte n'est pas activé.
+const kLocataireInvitePendingLabel = 'Invité(e) — compte non activé';
+
 /// Champ de recherche de locataire **réutilisable**, avec liste de résultats
 /// rendue **en ligne** (sous le champ) — fiable dans tout layout (pas
 /// d'OverlayPortal). Utilisé dans les EDL collectif **et** individuel.
@@ -150,12 +159,12 @@ class _LocataireSearchFieldState extends State<LocataireSearchField> {
                     ),
                   )
                 : (_ctrl.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.close, size: 18),
-                        tooltip: 'Effacer la recherche',
-                        onPressed: _clear,
-                      )
-                    : null),
+                      ? IconButton(
+                          icon: const Icon(Icons.close, size: 18),
+                          tooltip: 'Effacer la recherche',
+                          onPressed: _clear,
+                        )
+                      : null),
             isDense: true,
             border: const OutlineInputBorder(),
           ),
@@ -175,62 +184,79 @@ class _LocataireSearchFieldState extends State<LocataireSearchField> {
         borderRadius: AppRadius.borderSm,
         color: AppColors.surfaceContainerLowest,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (_searching)
-            const Padding(
-              padding: EdgeInsets.all(AppSpacing.md),
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+      // Material transparent : sans lui, l'encre des ListTile est cachée par le
+      // fond du Container (et Flutter lève une assertion en debug).
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_searching)
+              const Padding(
+                padding: EdgeInsets.all(AppSpacing.md),
+                child: Center(
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
                 ),
-              ),
-            )
-          else if (_results.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  _ctrl.text.trim().isEmpty
-                      ? 'Tapez un nom ou un e-mail…'
-                      : 'Aucun locataire trouvé.',
-                  style: AppTypography.bodyMd
-                      .copyWith(color: AppColors.onSurfaceVariant),
+              )
+            else if (_results.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _ctrl.text.trim().isEmpty
+                        ? 'Tapez un nom ou un e-mail…'
+                        : kLocataireSearchEmptyMessage,
+                    style: AppTypography.bodyMd.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
                 ),
-              ),
-            )
-          else
-            ..._results.take(6).map((u) {
-              final already = widget.selectedIds.contains(u.id);
-              return ListTile(
+              )
+            else
+              ..._results.take(6).map((u) {
+                final already = widget.selectedIds.contains(u.id);
+                return ListTile(
+                  dense: true,
+                  enabled: !already,
+                  title: Text(u.fullName ?? u.email),
+                  subtitle: Text(
+                    u.invitationEnAttente
+                        ? '${u.email} · $kLocataireInvitePendingLabel'
+                        : u.email,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: already
+                      ? Icon(Icons.check, size: 18, color: AppColors.primary)
+                      : null,
+                  onTap: already ? null : () => _pick(u),
+                );
+              }),
+            if (widget.onCreateNew != null) ...[
+              const Divider(height: 1),
+              ListTile(
                 dense: true,
-                enabled: !already,
-                title: Text(u.fullName ?? u.email),
-                subtitle: Text(u.email,
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
-                trailing: already
-                    ? Icon(Icons.check, size: 18, color: AppColors.primary)
-                    : null,
-                onTap: already ? null : () => _pick(u),
-              );
-            }),
-          if (widget.onCreateNew != null) ...[
-            const Divider(height: 1),
-            ListTile(
-              dense: true,
-              leading: Icon(Icons.person_add_outlined,
-                  size: 20, color: AppColors.primary),
-              title: Text(widget.createNewLabel,
-                  style:
-                      AppTypography.labelMd.copyWith(color: AppColors.primary)),
-              onTap: widget.onCreateNew,
-            ),
+                leading: Icon(
+                  Icons.person_add_outlined,
+                  size: 20,
+                  color: AppColors.primary,
+                ),
+                title: Text(
+                  widget.createNewLabel,
+                  style: AppTypography.labelMd.copyWith(
+                    color: AppColors.primary,
+                  ),
+                ),
+                onTap: widget.onCreateNew,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

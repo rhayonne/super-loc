@@ -22,14 +22,21 @@ class CandidatureSelection {
   });
 }
 
+/// « 0 document sélectionné », « 1 document sélectionné », « N documents
+/// sélectionnés » (pur, testé).
+String selectionCounterLabel(int n) =>
+    n > 1 ? '$n documents sélectionnés' : '$n document sélectionné';
+
 /// Section « Candidater avec mon dossier » du pop-up « Entrer en contact » (pas
 /// un second flux : le pop-up crée la demande + le message, cette section ne
 /// fait que choisir **quels documents** accompagnent la demande).
 ///
-/// Consentement explicite : chaque document est une case à cocher (pré-cochées
-/// à l'activation), partagé avec le seul propriétaire de CE bien, révocable
-/// ensuite depuis la messagerie. Sans document, propose « Compléter mon
-/// dossier » mais n'empêche jamais de candidater sans dossier.
+/// Consentement **explicite et spécifique** (RGPD) : chaque document est une
+/// case à cocher, **décochée par défaut** — rien n'est partagé tant que la
+/// personne n'a pas coché elle-même (ou cliqué « Tout sélectionner », qui est
+/// un geste volontaire). Partagé avec le seul propriétaire de CE bien, révocable
+/// ensuite depuis la messagerie. Sans document, propose « Ajouter des
+/// documents » mais n'empêche jamais de candidater sans dossier.
 class CandidatureDossierSection extends StatefulWidget {
   final ValueChanged<CandidatureSelection> onChanged;
   final Future<List<DocumentTypeRef>> Function()? loadTypes;
@@ -78,10 +85,12 @@ class _CandidatureDossierSectionState extends State<CandidatureDossierSection> {
       setState(() {
         _summary = DossierSummary.from(types: types, docs: docs);
         _choices = buildDossierChoices(types: types, docs: docs);
-        // Pré-coché : « poucos cliques » ; le locataire décoche ce qu'il veut garder.
-        _selected
-          ..clear()
-          ..addAll(_choices.map((c) => c.doc.id));
+        // Consentement explicite : aucun document n'est coché d'office. Au
+        // rechargement (après « Ajouter des documents »), on ne garde que ce
+        // qui était DÉJÀ coché et existe encore — un document nouvellement
+        // ajouté n'est jamais coché à la place de la personne.
+        final ids = _choices.map((c) => c.doc.id).toSet();
+        _selected.retainAll(ids);
         _loading = false;
       });
     } catch (_) {
@@ -100,6 +109,16 @@ class _CandidatureDossierSectionState extends State<CandidatureDossierSection> {
       documentIds: _enabled ? _selected.toList() : const [],
     ),
   );
+
+  void _selectAll() {
+    setState(() => _selected.addAll(_choices.map((c) => c.doc.id)));
+    _emit();
+  }
+
+  void _clearSelection() {
+    setState(_selected.clear);
+    _emit();
+  }
 
   Future<void> _toggle(bool v) async {
     setState(() => _enabled = v);
@@ -235,15 +254,40 @@ class _CandidatureDossierSectionState extends State<CandidatureDossierSection> {
       if (_choices.isEmpty) ...[
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Votre dossier est vide. Complétez-le une seule fois : il sera '
-          'réutilisable pour toutes vos candidatures.',
+          'Votre dossier est vide. Ajoutez vos documents une seule fois : ils '
+          'seront réutilisables pour toutes vos candidatures. Vous pouvez aussi '
+          'candidater sans dossier.',
           style: AppTypography.labelSm,
         ),
       ] else ...[
         const SizedBox(height: AppSpacing.xs),
         Text(
-          'Cochez les documents à partager avec le propriétaire de ce bien :',
+          'Cochez les documents à partager avec le propriétaire de ce bien '
+          '(aucun n\'est coché d\'office) :',
           style: AppTypography.labelSm,
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                selectionCounterLabel(_selected.length),
+                key: const ValueKey('candidature-compteur'),
+                style: AppTypography.labelMd,
+              ),
+            ),
+            if (_selected.length < _choices.length)
+              TextButton(
+                key: const ValueKey('candidature-tout'),
+                onPressed: _selectAll,
+                child: const Text('Tout sélectionner'),
+              )
+            else
+              TextButton(
+                key: const ValueKey('candidature-aucun'),
+                onPressed: _clearSelection,
+                child: const Text('Tout désélectionner'),
+              ),
+          ],
         ),
         for (final c in _choices)
           CheckboxListTile(
@@ -281,7 +325,7 @@ class _CandidatureDossierSectionState extends State<CandidatureDossierSection> {
         child: TextButton.icon(
           key: const ValueKey('candidature-completer'),
           icon: const Icon(Icons.folder_open_outlined, size: 16),
-          label: const Text('Compléter mon dossier'),
+          label: const Text('Ajouter des documents'),
           onPressed: _completer,
         ),
       ),

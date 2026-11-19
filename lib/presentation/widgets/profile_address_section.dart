@@ -5,9 +5,14 @@ import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/presentation/widgets/address_autocomplete_field.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/theme/app_colors.dart';
+import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/presentation/users/proprietaires/bail_pdf_data.dart'
+    show joinAddress;
+import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/utils/address_number.dart';
+import 'package:habitafrance/utils/address_street.dart';
 import 'package:habitafrance/utils/auth_error.dart';
 
 /// Section **« Mon adresse »** de l'écran Mon Profil, commune au propriétaire
@@ -23,8 +28,17 @@ import 'package:habitafrance/utils/auth_error.dart';
 /// ([keepTypedHouseNumber]). Code postal et ville se remplissent à la sélection
 /// et restent modifiables (adresse hors BAN ou saisie libre).
 ///
+/// **Lecture d'abord** (même motif que « Mes informations ») : une adresse déjà
+/// enregistrée s'affiche en lecture avec un bouton **« Modifier »** ; les
+/// champs ne s'ouvrent qu'à la demande (« Annuler » / « Enregistrer »).
+/// Sans adresse, on arrive directement en saisie.
+///
+/// Le champ « Adresse » ne garde que **la voie** (numéro compris) : code postal
+/// et ville ont leurs propres champs — le bail recolle les trois
+/// (`joinAddress`), les répéter dans « Adresse » les affichait deux fois.
+///
 /// Enregistrement autonome (comme `PaymentMethodsSection`) : un bouton propre,
-/// pas de dépendance au bouton « Sauvegarder » de la carte « Mes informations ».
+/// pas de dépendance au bouton « Enregistrer » de la carte « Mes informations ».
 class ProfileAddressSection extends StatefulWidget {
   final UsersClient? profile;
 
@@ -63,14 +77,43 @@ class _ProfileAddressSectionState extends State<ProfileAddressSection> {
 
   bool _enregistrement = false;
 
+  /// Valeurs enregistrées (lecture + retour de « Annuler »).
+  String _savedAdresse = '';
+  String _savedCp = '';
+  String _savedVille = '';
+
+  /// Mode édition : d'emblée seulement s'il n'y a encore aucune adresse.
+  bool _editing = true;
+
   @override
   void initState() {
     super.initState();
-    _initialAdresse = widget.profile?.adresse ?? '';
-    _current = _initialAdresse;
-    _cpCtrl.text = widget.profile?.codePostal ?? '';
-    _villeCtrl.text = widget.profile?.ville ?? '';
+    _savedAdresse = widget.profile?.adresse ?? '';
+    _savedCp = widget.profile?.codePostal ?? '';
+    _savedVille = widget.profile?.ville ?? '';
+    _editing = _savedAdresse.trim().isEmpty;
+    _loadFields();
   }
+
+  /// Remet les champs sur les valeurs enregistrées.
+  void _loadFields() {
+    _initialAdresse = _savedAdresse;
+    _current = _savedAdresse;
+    _previous = _savedAdresse;
+    _cpCtrl.text = _savedCp;
+    _villeCtrl.text = _savedVille;
+    _fieldKey = UniqueKey();
+  }
+
+  void _startEdit() => setState(() {
+        _loadFields();
+        _editing = true;
+      });
+
+  void _cancelEdit() => setState(() {
+        _loadFields();
+        _editing = false;
+      });
 
   @override
   void dispose() {
@@ -87,17 +130,20 @@ class _ProfileAddressSectionState extends State<ProfileAddressSection> {
 
   void _onSuggestion(AddressSuggestion s) {
     final merged = keepTypedHouseNumber(_previous, s.label);
+    // Seulement la voie : CP et ville vont dans leurs propres champs.
+    final street =
+        streetOnly(merged, postcode: s.postcode, city: s.city);
     _cpCtrl.text = s.postcode;
     _villeCtrl.text = s.city;
-    if (merged == s.label) {
+    if (street == s.label) {
       _current = s.label;
       return;
     }
-    // Le numéro tapé manquait au libellé BAN : on recrée le champ avec le texte
-    // complété (sinon il afficherait le libellé sans numéro).
+    // Le libellé BAN affiché (avec CP + ville, ou sans le numéro tapé) n'est pas
+    // ce qu'on enregistre : on recrée le champ avec la voie seule.
     setState(() {
-      _initialAdresse = merged;
-      _current = merged;
+      _initialAdresse = street;
+      _current = street;
       _fieldKey = UniqueKey();
     });
   }
@@ -116,6 +162,12 @@ class _ProfileAddressSectionState extends State<ProfileAddressSection> {
             ? 'Adresse effacée'
             : 'Adresse enregistrée',
       );
+      setState(() {
+        _savedAdresse = _current.trim();
+        _savedCp = _cpCtrl.text.trim();
+        _savedVille = _villeCtrl.text.trim();
+        _editing = _savedAdresse.isEmpty;
+      });
       widget.onSaved?.call();
     } catch (e) {
       if (!mounted) return;
@@ -131,61 +183,104 @@ class _ProfileAddressSectionState extends State<ProfileAddressSection> {
 
   @override
   Widget build(BuildContext context) {
+    final intro = Text(
+      widget.isLocataire
+          ? 'Votre domicile actuel. Il figure dans le bail, qui doit '
+                'identifier les deux parties. Il n\'est pas affiché dans '
+                'la messagerie.'
+          : 'Votre adresse de bailleur. Elle figure dans le bail, qui '
+                'doit identifier les deux parties. Elle n\'est pas '
+                'affichée dans la messagerie.',
+      style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Mon adresse', style: AppTypography.titleLg),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          widget.isLocataire
-              ? 'Votre domicile actuel. Il figure dans le bail, qui doit '
-                    'identifier les deux parties. Il n\'est pas affiché dans '
-                    'la messagerie.'
-              : 'Votre adresse de bailleur. Elle figure dans le bail, qui '
-                    'doit identifier les deux parties. Elle n\'est pas '
-                    'affichée dans la messagerie.',
-          style: AppTypography.bodyMd.copyWith(
-            color: AppColors.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        AddressAutocompleteField(
-          key: _fieldKey,
-          initialValue: _initialAdresse,
-          onChanged: _onChanged,
-          onSuggestionSelected: _onSuggestion,
-        ),
-        const SizedBox(height: AppSpacing.md),
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 140,
-              child: TextField(
-                controller: _cpCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Code postal'),
+            Expanded(child: Text('Mon adresse', style: AppTypography.titleLg)),
+            if (!_editing)
+              AppButton.edit(
+                key: const ValueKey('adresse-modifier'),
+                label: 'Modifier',
+                size: AppButtonSize.compact,
+                onPressed: _startEdit,
               ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: TextField(
-                controller: _villeCtrl,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Ville'),
-              ),
-            ),
           ],
         ),
+        const SizedBox(height: AppSpacing.sm),
+        intro,
         const SizedBox(height: AppSpacing.lg),
-        Align(
-          alignment: Alignment.centerRight,
-          child: AppButton.save(
-            label: 'Enregistrer',
-            onPressed: _enregistrement ? null : _enregistrer,
-            isBusy: _enregistrement,
+        if (!_editing)
+          Container(
+            key: const ValueKey('adresse-lecture'),
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: 14,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceContainerLow,
+              borderRadius: AppRadius.borderSm,
+              border: Border.all(color: AppColors.outlineVariant),
+            ),
+            child: Text(
+              joinAddress(_savedAdresse, _savedCp, _savedVille),
+              style: AppTypography.bodyMd,
+            ),
+          )
+        else ...[
+          AddressAutocompleteField(
+            key: _fieldKey,
+            initialValue: _initialAdresse,
+            onChanged: _onChanged,
+            onSuggestionSelected: _onSuggestion,
           ),
-        ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 140,
+                child: TextField(
+                  controller: _cpCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Code postal'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: TextField(
+                  controller: _villeCtrl,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Ville'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                if (_savedAdresse.trim().isNotEmpty)
+                  AppButton.cancel(
+                    key: const ValueKey('adresse-annuler'),
+                    label: 'Annuler',
+                    onPressed: _enregistrement ? null : _cancelEdit,
+                  ),
+                AppButton.save(
+                  key: const ValueKey('adresse-enregistrer'),
+                  label: 'Enregistrer',
+                  onPressed: _enregistrement ? null : _enregistrer,
+                  isBusy: _enregistrement,
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

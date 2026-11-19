@@ -77,7 +77,7 @@ void main() {
   testWidgets('cartes de synthèse nommées sans ambiguïté + dont dépôt', (tester) async {
     await pump(tester, data);
     expect(find.text('Total à recevoir (bail)'), findsOneWidget);
-    expect(find.text('Échéance du mois'), findsOneWidget);
+    expect(find.text('Échéances du mois en cours'), findsOneWidget);
     expect(find.textContaining('dont dépôt'), findsOneWidget);
   });
 

@@ -45,6 +45,13 @@ class InventairePage extends StatefulWidget {
   /// Ouvre directement le formulaire d'ajout.
   final bool initialShowForm;
 
+  /// Immeuble / chambre **suggérés** au formulaire d'ajout (ex. après la
+  /// création d'une chambre) : simplement pré-sélectionnés — contrairement à
+  /// [prefilledImmeubleId]/[prefilledChambreId], ils ne filtrent pas la liste
+  /// et ne verrouillent pas les sélecteurs.
+  final int? initialImmeubleId;
+  final int? initialChambreId;
+
   /// Si fourni, la barre de titre affiche un bouton « Retour » (page ouverte
   /// depuis une fiche, ex. détail d'immeuble) et [subtitle] sous le titre.
   final VoidCallback? onBack;
@@ -55,6 +62,8 @@ class InventairePage extends StatefulWidget {
     this.prefilledImmeubleId,
     this.prefilledChambreId,
     this.initialShowForm = false,
+    this.initialImmeubleId,
+    this.initialChambreId,
     this.onBack,
     this.subtitle,
   });
@@ -114,6 +123,9 @@ class _InventairePageState extends State<InventairePage> {
         existing: _editing,
         prefilledImmeubleId: widget.prefilledImmeubleId,
         prefilledChambreId: widget.prefilledChambreId,
+        // Suggestions seulement pour un NOUVEL article (pas en modification).
+        initialImmeubleId: _editing == null ? widget.initialImmeubleId : null,
+        initialChambreId: _editing == null ? widget.initialChambreId : null,
         onClose: (refresh) {
           setState(() {
             _showForm = false;
@@ -961,6 +973,10 @@ class InventaireArticleForm extends StatefulWidget {
   final InventaireModel? existing;
   final int? prefilledImmeubleId;
   final int? prefilledChambreId;
+
+  /// Pré-sélection **non verrouillée** (voir [InventairePage.initialImmeubleId]).
+  final int? initialImmeubleId;
+  final int? initialChambreId;
   final void Function(bool refresh) onClose;
 
   /// Données du formulaire (défaut : lecture Supabase du propriétaire courant).
@@ -978,6 +994,8 @@ class InventaireArticleForm extends StatefulWidget {
     this.existing,
     this.prefilledImmeubleId,
     this.prefilledChambreId,
+    this.initialImmeubleId,
+    this.initialChambreId,
     required this.onClose,
     this.bundleLoader,
     this.createArticle,
@@ -1102,8 +1120,9 @@ class _InventaireFormState extends State<InventaireArticleForm> {
 
     // Pre-fill immeuble/chambre after loading
     if (mounted) {
-      final preImmId =
-          widget.existing?.immeubleId ?? widget.prefilledImmeubleId;
+      final preImmId = widget.existing?.immeubleId ??
+          widget.prefilledImmeubleId ??
+          widget.initialImmeubleId;
       if (preImmId != null) {
         final imm = immeubles.where((i) => i.id == preImmId).firstOrNull;
         if (imm != null) {
@@ -1118,7 +1137,9 @@ class _InventaireFormState extends State<InventaireArticleForm> {
           });
         }
       }
-      final preChId = widget.existing?.chambreId ?? widget.prefilledChambreId;
+      final preChId = widget.existing?.chambreId ??
+          widget.prefilledChambreId ??
+          widget.initialChambreId;
       if (preChId != null) {
         final ch = chambres.where((c) => c.id == preChId).firstOrNull;
         if (ch != null) setState(() => _chambre = ch);

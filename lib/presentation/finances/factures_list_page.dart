@@ -750,7 +750,7 @@ class _RecettesTabState extends State<RecettesTab> {
                       onTap: () => toggleStatut('a_recevoir'),
                     ),
                     FinanceSummaryChip(
-                      label: 'Échéance du mois',
+                      label: 'Échéances du mois en cours',
                       amount: totals.echeanceMois,
                       caption: '${_plural(totals.echeanceMoisCount, 'échéance')} · $mois',
                       color: AppColors.secondary,

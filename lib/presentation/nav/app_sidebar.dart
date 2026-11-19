@@ -9,7 +9,7 @@ import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_theme_legacy.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:sidebarx/sidebarx.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:habitafrance/utils/user_manual.dart';
 
 export 'package:sidebarx/sidebarx.dart' show SidebarXController, SidebarXItem;
 
@@ -495,12 +495,8 @@ class _ManualButtonState extends State<_ManualButton>
 
   void _open() {
     // Em web: abre `manual/index.html` numa nova aba, **relativo** à base da
-    // app. Antes usava um path absoluto `/manual/index.html`, o que quebrava
-    // no GitHub Pages (site sob `/super-loc/`) → 404. Como as rotas têm um só
-    // segmento (ex. `/super-loc/profile`), `resolve` preserva o prefixo e dá
-    // `/super-loc/manual/index.html`.
-    final url = Uri.base.resolve('manual/index.html');
-    launchUrl(url, mode: LaunchMode.externalApplication);
+    // app (ver `manualUri`: um path absoluto quebrava no GitHub Pages).
+    openUserManual();
   }
 
   @override

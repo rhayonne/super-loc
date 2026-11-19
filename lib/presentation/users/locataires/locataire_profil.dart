@@ -15,7 +15,9 @@ import 'package:habitafrance/utils/auth_error.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/inventaire.dart';
 import 'package:habitafrance/data/datasources/etat_de_lieux.dart';
+import 'package:habitafrance/data/datasources/documents_locataire.dart';
 import 'package:habitafrance/data/datasources/garants.dart';
+import 'package:habitafrance/presentation/widgets/locataire_help_card.dart';
 import 'package:habitafrance/presentation/widgets/readiness_checklist.dart';
 import 'package:habitafrance/presentation/widgets/theme_picker.dart';
 import 'package:habitafrance/data/datasources/immeubles.dart';
@@ -59,8 +61,7 @@ import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
 import 'package:habitafrance/presentation/users/locataires/garants_page.dart';
 import 'package:habitafrance/presentation/users/locataires/mon_dossier_page.dart';
 import 'package:habitafrance/presentation/users/proprietaires/bail_pdf_preview_page.dart';
-import 'package:habitafrance/presentation/users/proprietaires/documentation_page.dart'
-    show ESignatureNoticeCard;
+import 'package:habitafrance/presentation/widgets/edl_locataire_empty_state.dart';
 import 'package:habitafrance/data/models/bail_notifications.dart';
 import 'package:habitafrance/presentation/widgets/bail_signature_flow.dart';
 import 'package:habitafrance/data/models/map_poi.dart';
@@ -119,6 +120,10 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
   /// État courant pour la checklist « Conditions pour louer ».
   bool _hasSignature = false;
   bool _hasGarant = false;
+
+  /// Le dossier contient-il une pièce d'identité ? `null` = inconnu (lecture
+  /// échouée) → l'élément facultatif « Documents du dossier » n'est pas montré.
+  bool? _hasIdentityDoc;
 
   /// Onglet initial de la section Documents (0 = Baux, 1 = Garants) — utilisé
   /// pour ouvrir directement les Garants depuis le raccourci du tableau de bord.
@@ -181,6 +186,10 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
         GarantsDatasource.activeByLocataire(uid),
         SignaturesDatasource.getSavedUrl(),
         MessagesDatasource.unreadCount(refresh: true),
+        // Best-effort : un échec ici ne doit pas faire tomber le tableau de bord.
+        DocumentsLocataireDatasource.listForLocataire(uid)
+            .then<bool?>((d) => d.any((x) => x.typeCode == 'piece_identite'))
+            .catchError((_) => null),
       ]);
       if (!mounted) return;
       final all = results[0] as List<ChambreModel>;
@@ -190,6 +199,7 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
       final garants = results[4] as List<GarantModel>;
       final signatureUrl = results[5] as String?;
       final msgNonLus = results[6] as int;
+      final hasIdentity = results[7] as bool?;
       // Les chambres louées restent visibles dans la recherche (le locataire
       // peut vouloir repérer ce qui va bientôt se libérer) — le filtre
       // « Disponibilité » de _ChambresSection permet de les masquer.
@@ -231,6 +241,7 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
         _garantRequired = garantExige;
         _hasSignature = signatureUrl != null;
         _hasGarant = garants.isNotEmpty;
+        _hasIdentityDoc = hasIdentity;
         _error = null;
       });
     } catch (e) {
@@ -260,6 +271,12 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
   void _goToEdl() => _go(_idxEdl);
 
   void _goToProfil() => _go(_idxProfil);
+
+  /// Documents › Mon dossier (les pièces à fournir) — distinct de Mon Profil.
+  void _goToDossier() {
+    setState(() => _docSub = 3);
+    _go(_idxDocuments);
+  }
 
   /// Destination d'une étape de la frise « du contact au bail ».
   void _onParcoursAction(ParcoursAction a) {
@@ -553,12 +570,19 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
         onCompleterProfil: _goToProfil,
         onCreerSignature: _createSignature,
         onParcoursAction: _onParcoursAction,
+        hasIdentityDoc: _hasIdentityDoc,
+        onVoirDossier: _goToDossier,
       ),
       _idxChambres => _ChambresSection(
         chambres: bundle.available,
         onTap: _openChambre,
       ),
-      _idxProfil => _ProfilSection(profile: bundle.profile),
+      _idxProfil => _ProfilSection(
+        profile: bundle.profile,
+        // Recharge le profil du parent : « Entrer en contact » et l'aperçu de
+        // « Ma fiche de profil » lisent la même fiche.
+        onChanged: _refresh,
+      ),
       _idxEdl => _InteractionsSection(
         key: ValueKey('edl$_edlSub'),
         initialTab: _edlSub,
@@ -650,22 +674,16 @@ class _LocBundle {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Barre de titre standard des pages du locataire (même style que « Mon Profil »).
-/// [title] = nom de la page ; [actions] = boutons optionnels à droite (ex. Modifier/
-/// Sauvegarder du profil). Hauteur constante pour rester identique sur toutes les pages.
+/// [title] = nom de la page. Hauteur constante pour rester identique sur toutes
+/// les pages (les actions d'édition vivent dans l'en-tête de leur section).
 class _LocataireSectionBar extends StatelessWidget {
   final String title;
-  final List<Widget> actions;
-  const _LocataireSectionBar({required this.title, this.actions = const []});
+  const _LocataireSectionBar({required this.title});
 
   @override
   Widget build(BuildContext context) {
     // Barre standard du système (fond distinct + ombre en bas via le thème).
-    return AppTopBar(
-      title: title,
-      trailing: actions.isEmpty
-          ? null
-          : Row(mainAxisSize: MainAxisSize.min, children: actions),
-    );
+    return AppTopBar(title: title);
   }
 }
 
@@ -697,6 +715,12 @@ class _DashboardSection extends StatelessWidget {
   /// Action d'une étape du parcours (frise « du contact au bail »).
   final ValueChanged<ParcoursAction> onParcoursAction;
 
+  /// Pièce d'identité présente dans « Mon dossier » ? `null` = inconnu.
+  final bool? hasIdentityDoc;
+
+  /// Ouvre Documents › Mon dossier.
+  final VoidCallback onVoirDossier;
+
   const _DashboardSection({
     required this.bundle,
     required this.pendingEdls,
@@ -715,6 +739,8 @@ class _DashboardSection extends StatelessWidget {
     required this.onCompleterProfil,
     required this.onCreerSignature,
     required this.onParcoursAction,
+    this.hasIdentityDoc,
+    required this.onVoirDossier,
   });
 
   /// Construit les conditions « prêt à louer » du locataire.
@@ -730,6 +756,7 @@ class _DashboardSection extends StatelessWidget {
         hint: 'Nom, téléphone et date de naissance',
         done: profilComplet,
         actionLabel: 'Compléter',
+        ctaLabel: 'Compléter mon profil',
         onAction: onCompleterProfil,
       ),
       // Le bail doit identifier les parties, adresse comprise : obligatoire.
@@ -738,6 +765,7 @@ class _DashboardSection extends StatelessWidget {
         hint: 'Obligatoire pour louer : elle figure dans le bail',
         done: p?.hasAdresse ?? false,
         actionLabel: 'Renseigner',
+        ctaLabel: 'Renseigner mon adresse',
         onAction: onCompleterProfil,
       ),
       ChecklistItem(
@@ -745,6 +773,7 @@ class _DashboardSection extends StatelessWidget {
         hint: 'Nécessaire pour signer vos états des lieux et baux',
         done: hasSignature,
         actionLabel: 'Créer ma signature',
+        ctaLabel: 'Créer ma signature',
         onAction: onCreerSignature,
       ),
       // Un garant n'est demandé que si le bail du locataire est « avec
@@ -756,7 +785,21 @@ class _DashboardSection extends StatelessWidget {
           hint: 'Exigé par votre bail (« avec garant »)',
           done: hasGarant,
           actionLabel: 'Ajouter un garant',
+          ctaLabel: 'Ajouter un garant',
           onAction: onVoirGarants,
+        ),
+      // Les pièces du dossier servent à candidater : recommandé, JAMAIS
+      // bloquant (on peut candidater sans dossier). Caché si l'état est inconnu.
+      if (hasIdentityDoc != null)
+        ChecklistItem(
+          label: 'Documents du dossier (au moins une pièce d\'identité)',
+          hint: 'Déposés une fois dans « Mon dossier », réutilisables pour '
+              'chaque candidature',
+          done: hasIdentityDoc!,
+          optional: true,
+          actionLabel: 'Ajouter mes documents',
+          ctaLabel: 'Ajouter mes documents',
+          onAction: onVoirDossier,
         ),
     ];
   }
@@ -774,12 +817,17 @@ class _DashboardSection extends StatelessWidget {
     // Tâches RÉELLES : EDL/bail à signer + éléments obligatoires manquants de
     // la checklist + notifications non lues. « À jour » seulement si rien.
     final checklist = _checklistItems();
-    final missing = checklist.where((i) => !i.done).toList();
+    // Seuls les éléments OBLIGATOIRES comptent (les documents du dossier sont
+    // facultatifs : ils n'empêchent ni « à jour » ni la candidature).
+    final missing = missingRequired(checklist);
     final summary = summarizeDashboard(
       edlToSign: pendingEdls.length,
       bailToSign: pendingBails.length,
       missingDossier: missing.length,
       unreadNotifs: unreadNotifs.length,
+      dossierCtaLabel: missing.isEmpty
+          ? 'Compléter mon profil'
+          : (missing.first.ctaLabel ?? missing.first.label),
     );
     final aJour = summary.upToDate;
     final VoidCallback ctaAction = switch (summary.cta) {
@@ -842,14 +890,16 @@ class _DashboardSection extends StatelessWidget {
                                   color: AppColors.onPrimaryFixedVariant,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                summary.detail,
-                                style: AppTypography.bodyMd.copyWith(
-                                  color: AppColors.onPrimaryFixedVariant
-                                      .withValues(alpha: 0.75),
+                              if (summary.detail.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  summary.detail,
+                                  style: AppTypography.bodyMd.copyWith(
+                                    color: AppColors.onPrimaryFixedVariant
+                                        .withValues(alpha: 0.75),
+                                  ),
                                 ),
-                              ),
+                              ],
                               const SizedBox(height: AppSpacing.lg),
                               SizedBox(
                                 width: narrow ? double.infinity : null,
@@ -972,7 +1022,11 @@ class _DashboardSection extends StatelessWidget {
                         onTap: onNotifTap,
                         onMarkAllRead: onMarkAllNotifsRead,
                       ),
+                      const SizedBox(height: AppSpacing.xl),
                     ],
+
+                    // ── Aide : le manuel, sans le chercher dans le menu ─────
+                    const LocataireHelpCard(),
                   ],
                 ),
               ),
@@ -1455,7 +1509,11 @@ class _ChambresSectionState extends State<_ChambresSection> {
 class _ProfilSection extends StatefulWidget {
   final UsersClient? profile;
 
-  const _ProfilSection({required this.profile});
+  /// Un enregistrement (infos, adresse, visibilité) a réussi : le parent
+  /// recharge le profil.
+  final VoidCallback? onChanged;
+
+  const _ProfilSection({required this.profile, this.onChanged});
 
   @override
   State<_ProfilSection> createState() => _ProfilSectionState();
@@ -1527,9 +1585,10 @@ class _ProfilSectionState extends State<_ProfilSection> {
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
-    final picked = await showAppDatePicker(
+    // Date de naissance : sans raccourcis « Demain / Dans 7 j » (sans sens).
+    final picked = await showAppBirthDatePicker(
       context,
-      initial: _editDob ?? DateTime(now.year - 25),
+      initial: _editDob,
       firstDate: DateTime(1920),
       lastDate: DateTime(now.year - 16, now.month, now.day),
     );
@@ -1602,6 +1661,7 @@ class _ProfilSectionState extends State<_ProfilSection> {
         _isSaving = false;
         _phoneFormKey = GlobalKey<FormBuilderState>();
       });
+      widget.onChanged?.call();
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Profil mis à jour')));
@@ -1629,33 +1689,7 @@ class _ProfilSectionState extends State<_ProfilSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // ── Barre de titre ──────────────────────────────────────────────
-        _LocataireSectionBar(
-          title: 'Mon Profil',
-          actions: [
-            IconButton(
-              icon: Icon(_isEditing ? Icons.close : Icons.edit_outlined),
-              tooltip: _isEditing ? 'Annuler' : 'Modifier',
-              color: _isEditing ? AppColors.error : null,
-              onPressed: _toggleEdit,
-            ),
-            IconButton(
-              icon: _isSaving
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      Icons.save_outlined,
-                      color: _isEditing
-                          ? AppColors.primary
-                          : AppColors.onSurfaceVariant.withValues(alpha: 0.35),
-                    ),
-              tooltip: 'Sauvegarder',
-              onPressed: _isEditing && !_isSaving ? _save : null,
-            ),
-          ],
-        ),
+        const _LocataireSectionBar(title: 'Mon Profil'),
 
         // ── Corps ────────────────────────────────────────────────────────
         Expanded(
@@ -1672,9 +1706,46 @@ class _ProfilSectionState extends State<_ProfilSection> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'Mes informations',
-                            style: AppTypography.titleLg,
+                          // « Modifier » dans l'en-tête de LA SECTION qu'il
+                          // édite (comme « Mon adresse »), avec un libellé :
+                          // le crayon seul de la barre ne se lisait pas.
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: AppSpacing.md,
+                            runSpacing: AppSpacing.sm,
+                            children: [
+                              Text(
+                                'Mes informations',
+                                style: AppTypography.titleLg,
+                              ),
+                              if (!_isEditing)
+                                AppButton.edit(
+                                  key: const ValueKey('profil-modifier'),
+                                  label: 'Modifier',
+                                  size: AppButtonSize.compact,
+                                  onPressed: _toggleEdit,
+                                )
+                              else
+                                Wrap(
+                                  spacing: AppSpacing.sm,
+                                  children: [
+                                    AppButton.cancel(
+                                      key: const ValueKey('profil-annuler'),
+                                      label: 'Annuler',
+                                      size: AppButtonSize.compact,
+                                      onPressed: _isSaving ? null : _toggleEdit,
+                                    ),
+                                    AppButton.save(
+                                      key: const ValueKey('profil-enregistrer'),
+                                      label: 'Enregistrer',
+                                      size: AppButtonSize.compact,
+                                      isBusy: _isSaving,
+                                      onPressed: _isSaving ? null : _save,
+                                    ),
+                                  ],
+                                ),
+                            ],
                           ),
                           const SizedBox(height: AppSpacing.lg),
                           // Avatar
@@ -1866,6 +1937,7 @@ class _ProfilSectionState extends State<_ProfilSection> {
                       child: ProfileAddressSection(
                         profile: widget.profile,
                         isLocataire: true,
+                        onSaved: widget.onChanged,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
@@ -1875,6 +1947,7 @@ class _ProfilSectionState extends State<_ProfilSection> {
                       child: ProfileVisibilitySection(
                         profile: widget.profile,
                         audience: 'aux propriétaires que vous contactez',
+                        onChanged: widget.onChanged,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
@@ -2372,27 +2445,7 @@ class _EdlVisionGeneraleTab extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           if (all.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.xl),
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.description_outlined,
-                      size: 56,
-                      color: AppColors.outline,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      'Aucun état des lieux enregistré.',
-                      style: AppTypography.bodyMd.copyWith(
-                        color: AppColors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
+            const EdlLocataireEmptyState()
           else
             _EdlLocataireTable(
               edls: all,
@@ -2402,7 +2455,7 @@ class _EdlVisionGeneraleTab extends StatelessWidget {
               onSignerBail: onSignerBail,
             ),
           const SizedBox(height: AppSpacing.xl),
-          const ESignatureNoticeCard(),
+          const SignatureNoticeAccordion(),
         ],
       ),
     );

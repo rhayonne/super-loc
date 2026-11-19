@@ -291,4 +291,46 @@ void main() {
     expect(tester.getSize(_continuer).height, greaterThanOrEqualTo(44));
     expect(tester.getSize(_enregistrer).height, greaterThanOrEqualTo(44));
   });
+
+  group('pré-sélection après création de chambre (initial*)', () {
+    Future<void> pumpInitial(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1000, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InventaireArticleForm(
+              initialImmeubleId: 4,
+              initialChambreId: 2,
+              onClose: (_) {},
+              bundleLoader: () async => _bundle,
+              createArticle: (a) async {},
+              existingLister: (_) async => const [],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('immeuble ET chambre sont déjà choisis', (tester) async {
+      await pumpInitial(tester);
+      expect(find.text('Résidence Test'), findsWidgets);
+      expect(find.text('Chambre Rue'), findsWidgets);
+    });
+
+    testWidgets('la pré-sélection ne verrouille pas les sélecteurs',
+        (tester) async {
+      await pumpInitial(tester);
+      final immDd = tester.widget<DropdownButtonFormField<ImmeublesModel>>(
+        find.byType(DropdownButtonFormField<ImmeublesModel>),
+      );
+      expect(immDd.onChanged, isNotNull);
+      final chDd = tester.widget<DropdownButtonFormField<ChambreModel>>(
+        find.byType(DropdownButtonFormField<ChambreModel>),
+      );
+      expect(chDd.onChanged, isNotNull);
+    });
+  });
 }

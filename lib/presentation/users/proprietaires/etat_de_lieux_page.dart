@@ -16,6 +16,7 @@ import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/edl_details.dart';
 import 'package:habitafrance/data/datasources/edl_historique.dart';
 import 'package:habitafrance/data/edl_historique_logic.dart';
+import 'package:habitafrance/presentation/widgets/edl_top_cards_layout.dart';
 import 'package:habitafrance/presentation/widgets/edl_historique_badge.dart';
 import 'package:habitafrance/data/datasources/etat_de_lieux.dart';
 import 'package:habitafrance/data/datasources/garants.dart';
@@ -642,8 +643,10 @@ Widget _lockedHeaderActions({
   required bool isSaving,
   required List<Widget> extraActions,
 }) {
-  return Row(
-    mainAxisSize: MainAxisSize.min,
+  return Wrap(
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: AppSpacing.sm,
+    runSpacing: AppSpacing.sm,
     children: [
       Tooltip(
         message: kEdlLockedTooltip,
@@ -654,7 +657,6 @@ Widget _lockedHeaderActions({
           label: const Text('Enregistrer'),
         ),
       ),
-      const SizedBox(width: AppSpacing.sm),
       FormHeaderActions(
         onClose: onClose,
         isSaving: isSaving,
@@ -8351,7 +8353,12 @@ class _EdlCollectifNonMeubleePageState
     // EDL déjà finalisé ET signé : rien à enregistrer/fermer — juste la
     // flèche retour (comme la vue résumée) + les actions restantes.
     if (_edlFullySigned) {
-      return Row(mainAxisSize: MainAxisSize.min, children: actions);
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: actions,
+      );
     }
 
     // Locataire : lecture seule (obs. sauvegardées inline) → pas d'Enregistrer.
@@ -8389,6 +8396,7 @@ class _EdlCollectifNonMeubleePageState
       children: [
         FormPageHeader(
           title: "EDL — ${widget.immeuble.name}",
+          wrapTrailing: true, // barre chargée : les actions passent à la ligne
           leading: _headerLeading(),
           // Plus de bouton X : la fermeture se fait via le bouton « Fermer »
           // dans les actions (à côté de « Finaliser »).
@@ -8778,36 +8786,10 @@ class _EdlCollectifNonMeubleePageState
     );
   }
 
-  Widget _buildTopRow() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 640;
-        if (wide) {
-          // Pas d'IntrinsicHeight : la carte DATES contient une Row de blocs
-          // avec Expanded, incompatible avec le calcul de dimensions
-          // intrinsèques. Alignement en haut à la place.
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 3, child: _buildBienCard()),
-              const SizedBox(width: AppSpacing.md),
-              // DATES élargi : dates de l'EDL sur une ligne + date du bail sur
-              // une autre.
-              Expanded(flex: 2, child: _buildDatesCard()),
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildBienCard(),
-            const SizedBox(height: AppSpacing.md),
-            _buildDatesCard(),
-          ],
-        );
-      },
-    );
-  }
+  Widget _buildTopRow() => EdlTopCardsLayout(
+    bien: _buildBienCard(),
+    dates: _buildDatesCard(),
+  );
 
   Widget _buildBienCard() {
     final imm = widget.immeuble;
@@ -11142,7 +11124,12 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     // EDL déjà finalisé ET signé : rien à enregistrer/fermer — juste la
     // flèche retour (comme la vue résumée) + les actions restantes.
     if (_edlFullySigned) {
-      return Row(mainAxisSize: MainAxisSize.min, children: actions);
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: actions,
+      );
     }
 
     // Locataire : lecture seule (obs. sauvegardées inline) → pas d'Enregistrer.
@@ -11182,6 +11169,7 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
       children: [
         FormPageHeader(
           title: 'EDL — ${widget.immeuble.name} · ${widget.chambre.roomName}',
+          wrapTrailing: true, // barre chargée : les actions passent à la ligne
           leading: _headerLeading(),
           // Plus de bouton X : la fermeture se fait via le bouton « Fermer »
           // dans les actions (à côté de « Finaliser »).
@@ -11269,43 +11257,11 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     ),
   );
 
-  Widget _buildTopRow() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 760;
-        final bien = _buildBienCard();
-        final loc = _buildLocataireCard();
-        final dates = _buildDatesCard();
-        if (wide) {
-          // Pas d'IntrinsicHeight : les cartes contiennent un Wrap (chips) et la
-          // recherche (ListTiles), qui ne supportent pas les dimensions
-          // intrinsèques → crash de layout.
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 3, child: bien),
-              const SizedBox(width: AppSpacing.md),
-              // LOCATAIRE réduit, DATES élargi pour tenir les dates de l'EDL sur
-              // une ligne + la date du bail sur une autre.
-              Expanded(flex: 2, child: loc),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(flex: 4, child: dates),
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            bien,
-            const SizedBox(height: AppSpacing.md),
-            loc,
-            const SizedBox(height: AppSpacing.md),
-            dates,
-          ],
-        );
-      },
-    );
-  }
+  Widget _buildTopRow() => EdlTopCardsLayout(
+    bien: _buildBienCard(),
+    locataire: _buildLocataireCard(),
+    dates: _buildDatesCard(),
+  );
 
   Widget _buildBienCard() {
     final imm = widget.immeuble;
