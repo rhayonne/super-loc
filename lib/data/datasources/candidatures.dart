@@ -59,4 +59,18 @@ class CandidaturesDatasource {
         .eq('demande_id', demandeId)
         .isFilter('revoked_at', null);
   }
+
+  /// Ce document est-il **actuellement partagé** (au moins un consentement non
+  /// révoqué) avec un propriétaire ? Sert à avertir avant sa suppression : la
+  /// suppression l'emporte (cascade) et retire l'accès sur-le-champ. Le
+  /// locataire lit ses propres lignes (RLS) ; pas de cache (donnée personnelle).
+  static Future<bool> isDocumentShared(int documentId) async {
+    final rows = await _db
+        .from(_table)
+        .select('id')
+        .eq('document_id', documentId)
+        .isFilter('revoked_at', null)
+        .limit(1);
+    return (rows as List).isNotEmpty;
+  }
 }

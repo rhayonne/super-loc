@@ -131,6 +131,23 @@ void main() {
           'bordure forte / page',
           nom,
         );
+        // Bouton « Enregistrer » (AppTheme.saveButtonStyle) : son fond pastel
+        // (`tertiaryFixed`) est proche de la page — sans contour il ressemble
+        // à un bouton DÉSACTIVÉ (2e test d'usabilité). Son contour
+        // (`tertiary`) doit donc se détacher de la page ET de la carte (3:1,
+        // WCAG 1.4.11 — délimitation d'un composant d'interface).
+        expectAtLeast(
+          contrast(p.tertiary, p.surface),
+          3.0,
+          'contour du bouton Enregistrer / page',
+          nom,
+        );
+        expectAtLeast(
+          contrast(p.tertiary, p.surfaceContainerLowest),
+          3.0,
+          'contour du bouton Enregistrer / carte',
+          nom,
+        );
         // `*Container` est la variante VIVE, documentée comme réservée aux
         // grands éléments (pastilles, icônes, texte ≥ 18px) — jamais au corps
         // de texte. Le seuil qui s'y applique est donc celui du grand texte

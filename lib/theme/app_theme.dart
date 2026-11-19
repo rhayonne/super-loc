@@ -295,6 +295,13 @@ class AppTheme {
   );
 
   /// Style vert clair pour tous les boutons "Sauvegarder" de l'app.
+  ///
+  /// Le fond pastel (`tertiaryFixed`) est proche de la page : sans contour le
+  /// bouton ressemblait à un bouton **désactivé**. Un contour `tertiary` (3:1
+  /// contre la page et la carte, vérifié dans `builtin_palettes_test`) le
+  /// délimite ; il disparaît à l'état désactivé, qui garde son aspect grisé
+  /// natif. Le contraste du libellé (`onTertiaryFixed` / `tertiaryFixed`) est
+  /// vérifié à 4.5:1 pour chaque palette.
   static ButtonStyle get saveButtonStyle => FilledButton.styleFrom(
     backgroundColor: AppColors.tertiaryFixed,
     foregroundColor: AppColors.onTertiaryFixed,
@@ -303,6 +310,12 @@ class AppTheme {
     padding: AppButtonSizes.standard.padding,
     shape: RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
     minimumSize: AppButtonSizes.standard.minimumSize,
+  ).copyWith(
+    side: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.disabled)
+          ? null
+          : BorderSide(color: AppColors.tertiary),
+    ),
   );
 
   /// Style rouge pour tous les boutons "Supprimer" de l'app.

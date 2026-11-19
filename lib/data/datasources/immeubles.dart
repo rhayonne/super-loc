@@ -120,6 +120,14 @@ class ImmeublesDatasource {
     return ImmeublesModel.fromMap(updated);
   }
 
+  /// Active/désactive un immeuble (désactivé = retiré des annonces, mais
+  /// l'historique — EDL, baux, recettes — est conservé). Utilisé par le
+  /// parcours « Supprimer l'immeuble » quand la suppression est refusée.
+  static Future<void> setActive(int id, bool active) async {
+    await _client.from(_table).update({'is_active': active}).eq('id', id);
+    _invalidate();
+  }
+
   /// Compteurs servant à la règle de suppression
   /// ([evaluateImmeubleDelete]) et au texte de confirmation.
   static Future<ImmeubleDeleteCounts> deleteCounts(int id) async {

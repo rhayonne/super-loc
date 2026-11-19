@@ -201,7 +201,7 @@ const List<HelpEntry> kHelpEntries = [
     title: 'Inviter un locataire',
     path: 'État des lieux › Nouveau › Enregistrer un nouveau locataire '
         '(ou Vue générale › Inviter un locataire)',
-    hint: "Le locataire reçoit un e-mail d'activation avec un mot de passe temporaire.",
+    hint: "Le locataire reçoit un e-mail avec un lien d'activation valable 24 h et choisit lui-même son mot de passe. « Renvoyer » envoie un nouveau lien.",
     keywords: [
       'inviter', 'nouveau locataire', 'ajouter un locataire', 'créer un locataire',
       'compte locataire', 'colocataire', 'invitation', 'renvoyer',

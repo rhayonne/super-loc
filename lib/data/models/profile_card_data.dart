@@ -120,3 +120,45 @@ class ProfileCardData {
     return (parts.first[0] + parts.last[0]).toUpperCase();
   }
 }
+
+/// Ce que le pop-up « Entrer en contact » annonce comme **transmis** au
+/// propriétaire : le nom (toujours) + **uniquement** les champs que la personne
+/// accepte de montrer (`Ma fiche de profil`) **et** qui sont renseignés.
+///
+/// Un champ masqué n'est ni listé ni compté dans la phrase de consentement :
+/// annoncer « téléphone » à quelqu'un qui l'a désactivé serait faux (et le
+/// serveur, lui, ne le transmet pas — RPC `demande_counterpart_profiles`).
+class ContactDisclosure {
+  final String? fullName;
+
+  /// Champs transmis, dans l'ordre de [ProfileVisibilityField] (déjà filtrés).
+  final Map<ProfileVisibilityField, String> fields;
+
+  const ContactDisclosure({required this.fullName, required this.fields});
+
+  /// Libellés en minuscules, du plus au moins général : « nom complet », « âge »…
+  List<String> get labels => [
+        'nom complet',
+        for (final f in fields.keys) f.contactLabel,
+      ];
+
+  /// « nom complet », « nom complet et âge », « nom complet, âge et e-mail »…
+  String get labelsSentence {
+    final l = labels;
+    if (l.length == 1) return l.first;
+    return '${l.sublist(0, l.length - 1).join(', ')} et ${l.last}';
+  }
+
+  /// Phrase de consentement affichée au-dessus de la liste.
+  String get consentSentence =>
+      'En envoyant ce message, vous acceptez de transmettre les informations '
+      'suivantes — $labelsSentence — au propriétaire du bien afin qu\'il '
+      'puisse vous répondre.';
+}
+
+/// Calcule le [ContactDisclosure] de [user] à partir de **ses** préférences
+/// (`profileVisibility`) : même filtre que la fiche vue par l'autre partie.
+ContactDisclosure contactDisclosure(UsersClient user) => ContactDisclosure(
+      fullName: user.fullName,
+      fields: ProfileCardData.fromUsersClient(user).visibleFields,
+    );

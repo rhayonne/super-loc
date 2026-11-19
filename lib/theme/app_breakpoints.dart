@@ -39,6 +39,17 @@ class AppBreakpoints {
   /// / Propriétaire n'avaient plus que ~50 px. Les cartes prennent le relais.
   static const double edlLocataireTableToCards = 1000;
 
+  /// Fiches d'**état des lieux** : largeur (de la zone de contenu, pas de la
+  /// fenêtre) à partir de laquelle les cartes BIEN · LOCATAIRE · DATES tiennent
+  /// sur **trois** colonnes. En dessous, la colonne LOCATAIRE était écrasée
+  /// (« Adresse non communiquée » une lettre par ligne vers 1050 px de fenêtre).
+  static const double edlFicheTroisColonnes = 1050;
+
+  /// Fiches d'état des lieux : en dessous de cette largeur de contenu, les
+  /// cartes sont **empilées** ; entre ce seuil et [edlFicheTroisColonnes] :
+  /// deux colonnes (BIEN | LOCATAIRE) puis DATES pleine largeur dessous.
+  static const double edlFicheDeuxColonnes = 720;
+
   /// Hauteur/largeur minimale d'une cible tactile confortable (Material/Android
   /// recommandent 48 dp ; on accepte 44 dp minimum sur les actions secondaires).
   static const double minTouchTarget = 48;

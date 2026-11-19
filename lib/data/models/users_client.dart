@@ -84,6 +84,11 @@ class UsersClient {
   /// (`Users_Client.profile_visibility`). Défaut = tout visible.
   final ProfileVisibility profileVisibility;
 
+  /// Renseigné uniquement par la RPC `search_locataires` : vrai si l'appelant
+  /// a invité ce locataire et que son compte n'est pas encore activé.
+  /// Toujours `false` ailleurs (et pour le locataire d'un autre bailleur).
+  final bool invitationEnAttente;
+
   UsersClient({
     required this.id,
     required this.createdAt,
@@ -101,6 +106,7 @@ class UsersClient {
     this.codePostal,
     this.ville,
     this.profileVisibility = ProfileVisibility.defaults,
+    this.invitationEnAttente = false,
   });
 
   /// Une adresse est « renseignée » dès que le libellé principal est non vide
@@ -175,6 +181,7 @@ class UsersClient {
         json['profile_visibility'],
         fallback: ProfileVisibility.defaultsFor(isLocataire: estLocataire),
       ),
+      invitationEnAttente: json['invitation_en_attente'] == true,
     );
   }
 

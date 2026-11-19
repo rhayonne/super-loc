@@ -22,6 +22,13 @@ enum ProfileVisibilityField {
         ProfileVisibilityField.email => 'Adresse e-mail',
       };
 
+  /// Libellé court en minuscules, pour une phrase (« âge », « téléphone »…).
+  String get contactLabel => switch (this) {
+        ProfileVisibilityField.age => 'âge',
+        ProfileVisibilityField.phone => 'numéro de téléphone',
+        ProfileVisibilityField.email => 'adresse e-mail',
+      };
+
   /// Ce que l'autre partie voit (ou non) quand l'interrupteur est actif.
   String get hint => switch (this) {
         ProfileVisibilityField.age =>
