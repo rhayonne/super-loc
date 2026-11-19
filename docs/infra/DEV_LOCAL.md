@@ -172,7 +172,7 @@ Après avoir modifié une variable : redémarrer le service (bouton Restart, ou 
 > noms de fichier** (`ls supabase/migrations | awk '$0>="20261116"'`) : plusieurs dépendent des précédentes.
 > Coolify : `python3 scripts/apply_migrations_remote.py` (applique les manquantes, une fois chacune, arrêt au
 > premier échec). Cloud : voir le § précédent (`supabase migration repair` d'abord ; **pas de `db reset`**).
-> Les 14 premières sont figées ; `20261117000800` a été ajoutée en parallèle le 17/11 (W4-3, e-mail de
+> Les 14 premières sont figées ; `20261118000100` (recherche de locataires invités, 18/11) est la 16e ; `20261117000800` a été ajoutée en parallèle le 17/11 (W4-3, e-mail de
 > quittance) — **relister le dossier au moment du déploiement** (d'autres fichiers peuvent s'ajouter, par
 > ex. un `…000700`).
 
@@ -193,6 +193,7 @@ Après avoir modifié une variable : redémarrer le service (bouton Restart, ou 
 | 13 | `20261117000500_edl_historique_piece` | `etat_de_lieux_historique`, RPC `edl_candidats_historique` | **12** (`edl_est_archive` dans les policies) | — |
 | 14 | `20261117000600_candidature_dossier` | `Candidature_Documents`, `can_read_candidature_*`, policies (table + storage), **redéfinit** `notify_nouvelle_demande` | **11** et 3 | — |
 | 15 | `20261117000800_recettes_email_quittance` | `Recettes_Email_Quittance` (RLS sans policy), `claim_quittance_email`/`release_quittance_email` (service_role) | — | — |
+| 16 | `20261118000100_search_locataires_invites` | `search_normalize(text)` (interne, sans EXECUTE API) ; **`DROP` + recrée `search_locataires`** : recherche sans accents/par mots, nouvelle colonne `invitation_en_attente` (invité par l'appelant, non activé) ; droits recréés (`revoke` anon/PUBLIC, `grant` authenticated) | — (repart de `20261110060000`) | Aucune. ⚠️ Le type de retour change (colonne ajoutée) : les clients qui lisent la RPC ignorent la colonne en trop ; appliquer la migration **avant** de déployer le front qui affiche le selo |
 
 **Pré-requis à vérifier AVANT d'appliquer**
 - **pg_cron** (migration 8) : `select 1 from pg_extension where extname='pg_cron';`. Absente → l'activer (Dashboard →

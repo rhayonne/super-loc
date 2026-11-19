@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manuel — État des lieux d'entrée · HabitaFrance</title>
+  <style>
+    :root {
+      --primary: #006685;
+      --primary-light: #e0f2f7;
+      --primary-dark: #004d63;
+      --surface: #ffffff;
+      --surface-low: #f5f5f5;
+      --surface-var: #ecf4f7;
+      --border: #cfe0e7;
+      --text: #1a1a2e;
+      --text-muted: #5f6368;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+      --shadow: 0 2px 8px rgba(0, 0, 0, .10);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--text);
+      background: var(--surface-low);
+      line-height: 1.55;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: #fff;
+      padding: 40px 24px;
+      text-align: center;
+    }
+
+    .hero h1 {
+      font-size: 1.8rem;
+      margin-bottom: 8px;
+    }
+
+    .hero p {
+      opacity: .9;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .back-link {
+      display: inline-block;
+      margin-bottom: 20px;
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .back-link:hover {
+      text-decoration: underline;
+    }
+
+    h2 {
+      color: var(--primary-dark);
+      font-size: 1.3rem;
+      margin: 28px 0 12px;
+    }
+
+    p.lead {
+      margin-bottom: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+
+    .mono {
+      font-family: 'SF Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+    }
+
+    /* Anatomie du code */
+    .code-anatomy {
+      text-align: center;
+      padding: 8px 0 4px;
+    }
+
+    .code-big {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: var(--primary-dark);
+      display: inline-flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .seg {
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: var(--surface-var);
+      border: 1px solid var(--border);
+    }
+
+    .seg.c1 { background: #e3f2fd; }
+    .seg.c2 { background: #e8f5e9; }
+    .seg.c3 { background: #fff3e0; }
+    .seg.c4 { background: #f3e5f5; }
+    .seg.c5 { background: #fce4ec; }
+    .seg.c6 { background: #eceff1; }
+
+    .legend {
+      list-style: none;
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      text-align: left;
+    }
+
+    .legend li {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: .92rem;
+    }
+
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      flex: 0 0 auto;
+      border: 1px solid var(--border);
+    }
+
+    .dot.c1 { background: #e3f2fd; }
+    .dot.c2 { background: #e8f5e9; }
+    .dot.c3 { background: #fff3e0; }
+    .dot.c4 { background: #f3e5f5; }
+    .dot.c5 { background: #fce4ec; }
+    .dot.c6 { background: #eceff1; }
+
+    .figure {
+      margin: 12px 0;
+    }
+
+    .figure .cap {
+      font-size: .82rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      text-align: center;
+    }
+
+    /* Mockup ligne de tableau */
+    .mock-table {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    .mock-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .mock-row:last-child { border-bottom: 0; }
+
+    .mock-row .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--primary-light);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      flex: 0 0 auto;
+    }
+
+    .mock-row .title {
+      font-weight: 600;
+    }
+
+    .mock-row .sub {
+      font-size: .82rem;
+      color: var(--text-muted);
+    }
+
+    .mock-row .code-badge {
+      font-size: .8rem;
+      color: var(--text-muted);
+      letter-spacing: .5px;
+    }
+
+    .mock-search {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 14px;
+      color: var(--text-muted);
+      background: var(--surface);
+      max-width: 360px;
+      margin-bottom: 10px;
+    }
+
+    /* Mockup en-tête PDF */
+    .mock-pdf {
+      background: var(--primary);
+      color: #fff;
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    .mock-pdf .big { font-size: 1.1rem; font-weight: 700; }
+    .mock-pdf .light { color: var(--primary-light); font-size: .85rem; }
+    .mock-pdf .ref { font-weight: 700; letter-spacing: .5px; margin-top: 6px; }
+
+    .note {
+      background: var(--primary-light);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      margin: 16px 0;
+      color: var(--primary-dark);
+    }
+  
+    ol.steps { margin: 8px 0 8px 22px; }
+    ol.steps li { margin-bottom: 10px; }
+    ul.list { margin: 8px 0 8px 22px; }
+    ul.list li { margin-bottom: 6px; }
+    .warn {
+      background: #fff4e5; border: 1px solid #f0d3a8; border-radius: var(--radius-md);
+      padding: 14px 16px; margin: 16px 0; color: #7a4a00;
+    }
+    .menu { font-weight: 600; color: var(--primary-dark); }
+</style>
+</head>
+
+<body>
+  <div class="hero">
+    <h1>📋 État des lieux d'entrée</h1>
+    <p>Créer, remplir et finaliser l'EDL d'entrée, puis demander la signature du locataire.</p>
+  </div>
+
+  <div class="container">
+    <a href="index.html" class="back-link">← Retour au menu principal</a>
+
+    <h2>Créer</h2>
+    <ol class="steps">
+      <li>Ouvrez <span class="menu">État des lieux</span> (onglet <em>Vision générale</em> ou <em>Entrée</em>) et cliquez sur <strong>Nouveau</strong>.</li>
+      <li>Choisissez l'<strong>immeuble</strong> (recherche par nom, adresse ou ville). En bail individuel (colocation), choisissez ensuite la <strong>chambre</strong> : l'écran indique « X/Y chambres disponibles ». La flèche <strong>Retour</strong> revient au choix précédent.</li>
+      <li>Dans la fiche, renseignez le <strong>Locataire</strong> (recherche, ou « Enregistrer un nouveau locataire » — voir <a href="inviter-locataire.html">Inviter un locataire</a>) et les <strong>Dates</strong>.</li>
+      <li>Cliquez sur <strong>Enregistrer</strong> : les onglets se débloquent et l'inventaire de l'immeuble/de la chambre est repris automatiquement.</li>
+    </ol>
+
+    <h2>Remplir</h2>
+    <ul class="list">
+      <li><strong>La chambre</strong> / <strong>Parties communes</strong> : l'état de chaque pièce et de chaque meuble (N neuf, B bon état, U état d'usage, M mauvais), avec observations et photos mur par mur.</li>
+      <li><strong>Relevés</strong> (compteurs) · <strong>Clés</strong> · <strong>Divers</strong> · <strong>Réserves</strong>.</li>
+      <li>Pour ne pas ressaisir les parties communes d'un précédent contrat, chaque pièce commune reprend automatiquement son <strong>dernier état connu</strong> (pastille « Dernier état connu — EDL du … ») ; le bouton « Réinitialiser (vierge) » repart d'une pièce vide.</li>
+    </ul>
+
+    <h2>Configurer le bail, puis finaliser</h2>
+    <ol class="steps">
+      <li>Onglet <strong>Bail</strong> (« Configuration du bail ») : trois choix sont <strong>obligatoires</strong> avant de finaliser — la <strong>Fenêtre d'avenant</strong> (0, 7, 15, 30, 60 ou 90 jours), le <strong>Mode de règlement de la caution</strong> et <strong>Bail avec garant ?</strong>. Un badge rouge sur l'onglet signale ce qui manque.</li>
+      <li>Cliquez sur <strong>Finaliser</strong> (en haut, après Enregistrer · Fermer). Le locataire est prévenu qu'il doit signer.</li>
+      <li>Si le locataire tarde : <strong>Demander signature</strong> sur la ligne de l'EDL (une relance possible tous les 5 jours).</li>
+    </ol>
+
+    <h2>Après la finalisation</h2>
+    <ul class="list">
+      <li>L'EDL passe en <strong>lecture seule</strong>. Pendant la fenêtre d'avenant, vous et le locataire pouvez encore ajouter des observations (onglet <em>Réserves</em>) et créer un « Avenant » pour un colocataire qui arrive plus tard.</li>
+      <li>Quand le locataire a signé l'EDL, le bail se prépare à partir de celui-ci et se signe <strong>séparément</strong> (bouton <strong>Signer le bail</strong>, ou <strong>Consulter le bail</strong> une fois signé de votre côté), par les deux parties. Les échéances de loyer sont créées quand les deux signatures du bail existent.</li>
+    </ul>
+    <div class="warn">⚠️ Un EDL finalisé ne peut plus être supprimé, et un EDL individuel doit avoir un locataire sélectionné avant de pouvoir être fermé.</div>
+
+  </div>
+</body>
+
+</html>

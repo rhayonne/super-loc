@@ -1335,6 +1335,12 @@ paths:
         (só `authenticated`) e guarda interna: `auth.uid()` não-nulo **+**
         `current_user_role() ∈ {proprietaire, admin_groupe, super_admin}`. Devolve PII
         (nome/email/telefone), por isso não pode ser anónima.
+
+        Busca **sem acento/caixa e por palavras** (≥ 3 caracteres) só entre os locataires
+        **ligados** ao chamador (convidados por ele, contrato, demanda, entreprise); qualquer
+        outro só por e-mail **exato**. Devolve também `invitation_en_attente` (boolean):
+        verdadeiro só se o chamador convidou o locataire e a conta ainda não foi ativada
+        (sempre `false` para o convidado de outro bailleur). Migration `20261118000100`.
       requestBody:
         content: { application/json: { schema: { type: object, properties: { search_query: { type: string } } } } }
       responses:

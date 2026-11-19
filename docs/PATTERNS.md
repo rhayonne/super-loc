@@ -103,6 +103,7 @@ a única saída é `archive_maintenance_delete(p_id, p_reason)`, executável só
 **Exemplos.** `demande_counterpart_profiles` (nome + só os campos que a pessoa aceita mostrar) · `bail_parties_adresses(p_edl_id)` (morada só depois de
 estar ligado ao EDL) · `bailleur_payment_methods(p_edl_id)` (a tabela `User_Payment_Methods` continua **owner-only**) ·
 `edl_candidats_historique` (só metadados: nenhum nome, nenhuma foto) · `email_exists`/`phone_exists` (só booleano).
+**Busca de locataire:** `search_locataires` acha por nome/e-mail **parcial** (≥ 3 caracteres, sem acento/caixa, por palavras) só os locataires **ligados** ao chamador — convidados por ele (`invited_by_proprietaire_id`), contrato, demanda, entreprise; qualquer outro, só por e-mail **exato**. `invitation_en_attente` (selo « Invité(e) — compte non activé ») nunca é verdadeiro para o convidado de outro bailleur ([`20261118000100`](../supabase/migrations/20261118000100_search_locataires_invites.sql) + [teste](../supabase/tests/search_locataires_invites.sql)).
 
 ### 2.5 Privacidade por desenho
 
@@ -352,6 +353,7 @@ Já usado em ~15 telas (chambres, immeubles, Vue générale, Fournisseurs, Factu
 13. **Notificações**: a leitura é escopada ao destinatário (`recipient_id = auth.uid()`; as políticas legadas foram removidas em `…000100`). `NotificationsDatasource.listByOwner` é só um **alias** de `listForRecipient` — em código novo use `listForRecipient()`.
 14. **Realtime**: publicar tabela cara congela o web (seção 3). **pg_cron**: confirmar a extensão **antes** de aplicar `…070000_relances_automatiques`; em local o job corre toda manhã sobre a base QA.
 15. **Estado global estático de cores**: `AppColors` é getter global; sem o `markNeedsBuild` total de `MyApp._onThemeChanged`, as páginas do `Navigator` mantêm cores velhas. Não remova.
+16. **Manual duplicado**: `docs/manual/` (fonte) e `web/manual/` (servido pela app) divergiram até 18/11/2026 (a app mostrava a versão de junho). `scripts/sync_manual.sh` espelha um no outro; os PNG de `screenshots/` são gitignorados (precisam existir no disco antes do build web).
 
 ---
 
@@ -371,6 +373,7 @@ Já usado em ~15 telas (chambres, immeubles, Vue générale, Fournisseurs, Factu
 12. [ ] Nenhum terceiro novo em runtime; sensível por `PrivateImage`; `timestamptz` em UTC.
 13. [ ] Fiche no quadro com « Retour »; sem rota/`AppBar` nova em página interna.
 14. [ ] Documentação atualizada (diagramas, `openapi.yaml`, `infra/DEV_LOCAL.md`, changelog + `version:` do `pubspec.yaml` se for deploy) e `plan.json`/LOG/Leantime/Artifact em dia.
+    **Manual do utilizador:** a fonte única é `docs/manual/`; a app serve `web/manual/` (botão « Manuel » da sidebar). Mudou texto/tela de um guia? Edite `docs/manual/` e rode **`bash scripts/sync_manual.sh`** (espelha para `web/manual/`, sem os `_dbg*`) antes do build web. Nunca edite `web/manual/` à mão. Confira os rótulos do guia contra as strings reais (`grep -rn "<rótulo>" lib`).
 15. [ ] Dados de teste limpos (base = referência), `dart format` só no que escrevi, nada de segredo no diff.
 
 ---
