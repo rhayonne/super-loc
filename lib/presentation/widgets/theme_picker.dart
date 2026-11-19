@@ -9,6 +9,7 @@ import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/theme/theme_controller.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Section « Apparence » — choix du thème, à poser dans n'importe quelle page
 /// de profil (propriétaire, locataire, admin).
@@ -64,7 +65,7 @@ class _ThemePickerSectionState extends State<ThemePickerSection> {
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Le thème n\'a pas pu être enregistré : $e')),
+          SnackBar(content: Text('Le thème n\'a pas pu être enregistré. ${userMessage(e)}')),
         );
       }
     } finally {

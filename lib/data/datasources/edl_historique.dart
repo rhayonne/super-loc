@@ -206,7 +206,10 @@ class EdlHistoriqueDatasource {
             folder: 'etat_de_lieux/$targetEdlId/historique',
           ),
         );
-      } catch (_) {}
+      } catch (_) {
+        // best-effort : une photo non recopiable est ignorée, la reprise du
+        // reste de la pièce (lignes, observations) continue.
+      }
     }
     return out;
   }
@@ -251,7 +254,10 @@ class EdlHistoriqueDatasource {
       for (final p in o.photos) {
         try {
           await StorageService.delete(p);
-        } catch (_) {}
+        } catch (_) {
+          // best-effort : un fichier orphelin dans le stockage est sans effet
+          // visible ; la réinitialisation de la pièce doit aboutir.
+        }
       }
       await ObservationsEdlDatasource.deleteById(o.id!);
     }

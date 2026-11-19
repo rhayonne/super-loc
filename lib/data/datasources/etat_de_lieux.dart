@@ -996,7 +996,9 @@ class EtatDesLieuxDatasource {
     try {
       await recordSignatureAudit(
           edlId: id, documentType: 'edl', role: 'locataire');
-    } catch (_) {}
+    } catch (_) {
+      // best-effort : voir le commentaire ci-dessus (audit complémentaire).
+    }
     // NB : les échéances (loyer + caution) ne sont PAS générées ici. L'EDL et
     // le bail sont deux documents distincts → la génération se fait à la
     // signature **du bail** (`setBailSignature`), une fois les deux parties
@@ -1375,7 +1377,10 @@ class EtatDesLieuxDatasource {
           edlId,
           types: const ['bail_garant_requis'],
         );
-      } catch (_) {}
+      } catch (_) {
+        // best-effort : marquer la relance lue est un confort, le garant est
+        // déjà rattaché.
+      }
     }
   }
 
@@ -1562,7 +1567,10 @@ class EtatDesLieuxDatasource {
           loyers++;
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // best-effort : ces comptes ne servent qu'à rédiger le texte de la
+      // notification ; sans eux le message reste correct, en plus générique.
+    }
     final other = role == 'locataire'
         ? edl?.proprietaireNom
         : (edl?.locataireNom ??

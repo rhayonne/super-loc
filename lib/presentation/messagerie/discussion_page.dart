@@ -8,6 +8,7 @@ import 'package:habitafrance/presentation/widgets/conversation_view.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Fil de discussion **en page autonome** — simple coquille (`Scaffold`) autour
 /// de [DiscussionView], pour les seuls contextes qui n'ont **aucun cadre** où
@@ -116,7 +117,7 @@ class _DiscussionViewState extends State<DiscussionView> {
                       children: [
                         Text(
                           snap.hasError
-                              ? 'Erreur : ${snap.error}'
+                              ? userMessage(snap.error!)
                               : 'Cette discussion est introuvable.',
                           textAlign: TextAlign.center,
                           style: AppTypography.bodyMd.copyWith(

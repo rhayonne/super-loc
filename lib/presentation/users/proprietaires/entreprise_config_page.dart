@@ -11,6 +11,8 @@ import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/phone_field.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:habitafrance/utils/user_message.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 /// Configuração da empresa (lado **admin de groupe**): lista os usuários da
 /// empresa e cria novos **propriétaires** com e-mail `local@domínio` — o
@@ -142,7 +144,7 @@ class _ComptesTabState extends State<_ComptesTab> {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (snap.hasError) {
-                  return Center(child: Text('Erreur : ${snap.error}'));
+                  return AppErrorState(error: snap.error!, onRetry: _reload);
                 }
                 final members = snap.data ?? [];
                 if (members.isEmpty) {
@@ -179,7 +181,7 @@ class _ComptesTabState extends State<_ComptesTab> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+            .showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -251,7 +253,7 @@ class _CreateCompteDialogState extends State<_CreateCompteDialog> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+            .showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     } finally {
       if (mounted) setState(() => _loading = false);

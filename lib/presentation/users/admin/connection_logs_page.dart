@@ -12,6 +12,7 @@ import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 final _dateFmt = DateFormat('dd/MM/yyyy', 'fr');
 
@@ -233,12 +234,7 @@ class _ConnectionLogsPageState extends State<ConnectionLogsPage> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
-          return Center(
-            child: Text(
-              'Erreur : ${snap.error}',
-              style: AppTypography.bodyMd.copyWith(color: AppColors.error),
-            ),
-          );
+          return AppErrorState(error: snap.error!, onRetry: _load);
         }
         final logs = snap.data ?? [];
         if (logs.isEmpty) {

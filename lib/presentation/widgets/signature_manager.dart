@@ -14,6 +14,7 @@ import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/signature_pad.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Section **« Ma signature »** (inline, réutilisable) : gère les deux
 /// signatures possibles de l'utilisateur — **manuscrite** (dessinée, gestuelle)
@@ -57,7 +58,7 @@ class _SignatureManagerSectionState extends State<SignatureManagerSection> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+            .showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -233,7 +234,7 @@ class _SignatureSlotState extends State<_SignatureSlot> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+            .showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

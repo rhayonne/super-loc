@@ -17,6 +17,8 @@ import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/theme/app_tab_bar.dart';
 import 'package:habitafrance/utils/media_embed.dart';
 import 'package:habitafrance/theme/app_theme_legacy.dart';
+import 'package:habitafrance/utils/user_message.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 /// Cible de diffusion d'un message du super admin.
 enum _Audience { tous, type, groupe, specifiques }
@@ -120,14 +122,29 @@ class _CommunicationPageState extends State<CommunicationPage>
   Future<void> _load() async {
     final users = await UserManagementDatasource.listAll();
     List<UserGroup> groups = [];
+    var groupesIllisibles = false;
     try {
       groups = await UserManagementDatasource.listGroups();
-    } catch (_) {}
+    } catch (e) {
+      // Sans ce message, l'audience « Groupe » semblerait simplement vide.
+      debugPrint('[communication] groupes illisibles : $e');
+      groupesIllisibles = true;
+    }
     if (!mounted) return;
     setState(() {
       _users = users;
       _groups = groups;
     });
+    if (groupesIllisibles) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Les groupes n'ont pas pu être chargés : l'audience « Groupe » "
+            'est indisponible. Rechargez la page pour réessayer.',
+          ),
+        ),
+      );
+    }
   }
 
   // ── Audience ────────────────────────────────────────────────────────────────
@@ -250,7 +267,7 @@ class _CommunicationPageState extends State<CommunicationPage>
       setState(() => _sending = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Erreur : $e'),
+          content: Text(userMessage(e)),
           backgroundColor: AppColors.error,
         ),
       );
@@ -695,7 +712,10 @@ class _CommunicationPageState extends State<CommunicationPage>
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
-          return Center(child: Text('Erreur : ${snap.error}'));
+          return AppErrorState(
+            error: snap.error!,
+            onRetry: () => setState(() {}),
+          );
         }
         final msgs = snap.data ?? [];
         if (msgs.isEmpty) {

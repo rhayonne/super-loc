@@ -195,7 +195,11 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
     try {
       final p = await AuthService.loadCurrentProfile();
       if (mounted) setState(() => _profile = p);
-    } catch (_) {}
+    } catch (e) {
+      // Non bloquant : l'en-tête perd juste le libellé du type de compte ;
+      // les pages qui ont besoin du profil le rechargent elles-mêmes.
+      debugPrint('[proprietaire_profil] profil illisible : $e');
+    }
   }
 
   // ── Navegação ──────────────────────────────────────────────────────────────
@@ -479,7 +483,11 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
     List<ChambreModel> chambres = _detailChambres;
     try {
       chambres = await ChambresDatasource.listByImmeubles([imm.id]);
-    } catch (_) {}
+    } catch (e) {
+      // best-effort : on garde la liste déjà affichée (éventuellement un peu
+      // ancienne) plutôt que de bloquer le retour à la fiche.
+      debugPrint('[proprietaire_profil] rechargement chambres : $e');
+    }
     if (!mounted) return;
     setState(() {
       _detailChambres = chambres;

@@ -64,10 +64,34 @@ void main() {
     expect(opened, ArchiveDocument.edlSortie);
   });
 
-  testWidgets('erreur de chargement affichée', (t) async {
+  testWidgets('erreur de chargement : message lisible, jamais le détail brut',
+      (t) async {
     await t.pumpWidget(host(ContratArchivesView(
         loader: () async => throw Exception('boom'), currentUserId: 'l1')));
     await t.pumpAndSettle();
-    expect(find.textContaining('boom'), findsOneWidget);
+    expect(find.textContaining('boom'), findsNothing);
+    expect(find.textContaining('Exception'), findsNothing);
+    expect(find.text('Impossible de charger cette page.'), findsOneWidget);
+    expect(find.text('Réessayer'), findsOneWidget);
+  });
+
+  testWidgets('« Réessayer » relance réellement le chargement', (t) async {
+    var appels = 0;
+    await t.pumpWidget(host(ContratArchivesView(
+        loader: () async {
+          appels++;
+          if (appels == 1) throw Exception('boom');
+          return [archive()];
+        },
+        currentUserId: 'l1')));
+    await t.pumpAndSettle();
+    expect(find.text('Réessayer'), findsOneWidget);
+
+    await t.tap(find.text('Réessayer'));
+    await t.pumpAndSettle();
+
+    expect(appels, 2);
+    expect(find.text('Réessayer'), findsNothing);
+    expect(find.text('Résidence · Ch 1'), findsOneWidget);
   });
 }

@@ -19,6 +19,8 @@ import 'package:habitafrance/presentation/widgets/app_list_search_field.dart';
 import 'package:habitafrance/presentation/widgets/filter_button.dart';
 import 'package:habitafrance/utils/email_field.dart';
 import 'package:habitafrance/utils/phone_field.dart';
+import 'package:habitafrance/utils/user_message.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 // Nomes legíveis por categoria de permissão
 const _categoryLabels = {
@@ -176,7 +178,7 @@ class _UtilisateursAdminPageState extends State<UtilisateursAdminPage>
                         return const Center(child: CircularProgressIndicator());
                       }
                       if (snap.hasError) {
-                        return Center(child: Text('Erreur : ${snap.error}'));
+                        return AppErrorState(error: snap.error!, onRetry: _reload);
                       }
                       final data = snap.data!;
                       if (submenuMode) {
@@ -333,7 +335,7 @@ class _UsersTabState extends State<_UsersTab> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -601,7 +603,7 @@ class _UserCardState extends State<_UserCard> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _envoiActivation = false);
     }
@@ -655,7 +657,7 @@ class _UserCardState extends State<_UserCard> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -726,7 +728,7 @@ class _UserCardState extends State<_UserCard> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -1110,7 +1112,7 @@ class _GroupCardState extends State<_GroupCard> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -1329,7 +1331,7 @@ class _CreateUserDialogState extends State<_CreateUserDialog> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -1437,7 +1439,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       if (mounted) {
         setState(() {
           _sendingLink = false;
-          _errorLink = '$e';
+          _errorLink = userMessage(e);
         });
       }
     }
@@ -1472,7 +1474,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       if (mounted) {
         setState(() {
           _settingPw = false;
-          _errorPw = '$e';
+          _errorPw = userMessage(e);
         });
       }
     }

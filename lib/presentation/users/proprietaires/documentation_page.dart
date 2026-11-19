@@ -15,6 +15,7 @@ import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/theme/app_tab_bar.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 class DocumentationPage extends StatefulWidget {
   /// Onglet initial (piloté par le sous-menu de la sidebar).
@@ -423,7 +424,7 @@ class _BauxPageState extends State<_BauxPage> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snap.hasError) {
-                return Center(child: Text('Erreur : ${snap.error}'));
+                return AppErrorState(error: snap.error!, onRetry: _reload);
               }
               final all = snap.data ?? [];
               final items = _search.isEmpty

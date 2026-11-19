@@ -23,6 +23,7 @@ import 'package:habitafrance/presentation/users/proprietaires/bail_pdf_data.dart
     show BailPdfData, PartyAddress, joinAddress;
 import 'package:habitafrance/presentation/widgets/bail_adresse_banner.dart';
 import 'package:habitafrance/theme/app_theme_legacy.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // QUITTANCE DE LOYER / REÇU DE DÉPÔT / REÇU DE PAIEMENT PARTIEL (ticket W4-3)
@@ -78,7 +79,10 @@ Future<QuittanceData?> loadQuittanceData(
         locNoms.add(p.nom);
         locAdrFallback.add(p.adresse);
       }
-    } catch (_) {}
+    } catch (_) {
+      // best-effort : sans preneurs lisibles, le document garde le nom du
+      // locataire de la ligne (aucune donnée inventée).
+    }
   }
 
   // ── Adresses (RPC du bail, sinon lecture directe) ───────────────────────
@@ -95,7 +99,10 @@ Future<QuittanceData?> loadQuittanceData(
       adresses = {
         for (final row in rows) row['id'] as String: PartyAddress.fromRow(row),
       };
-    } catch (_) {}
+    } catch (_) {
+      // best-effort : une adresse illisible reste vide sur le document
+      // (jamais une adresse devinée) plutôt que de bloquer la quittance.
+    }
   }
   String? adresseDe(String? id, {String? fallback}) {
     final a = id == null ? null : adresses[id];
@@ -412,7 +419,7 @@ class _QuittancePdfPreviewPageState extends State<QuittancePdfPreviewPage> {
                 padding: const EdgeInsets.all(24),
                 child: Text(
                   snap.hasError
-                      ? 'Impossible de préparer le document : ${snap.error}'
+                      ? 'Impossible de préparer le document. ${userMessage(snap.error!)}'
                       : 'Aucun document à établir pour cette ligne.',
                   textAlign: TextAlign.center,
                 ),

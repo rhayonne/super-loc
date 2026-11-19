@@ -8,6 +8,7 @@ import 'package:habitafrance/presentation/immeubles/immeuble_card.dart';
 import 'package:habitafrance/presentation/widgets/filter_panel.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 /// Page publique listant les immeubles actifs qui ont au moins une chambre active.
 /// Filtre géré ici (via [FilterPanel]) ; la grille elle-même est [ImmeublesGrid].
@@ -93,6 +94,13 @@ class _ImmeublesGridState extends State<ImmeublesGrid> {
     _future = _load();
   }
 
+  void _reload() {
+    final f = _load();
+    setState(() {
+      _future = f;
+    });
+  }
+
   Future<List<ImmeublesModel>> _load() async {
     final results = await Future.wait([
       ImmeublesDatasource.listAll(),
@@ -174,12 +182,10 @@ class _ImmeublesGridState extends State<ImmeublesGrid> {
         if (snapshot.hasError) {
           return SizedBox(
             height: 240,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Text('Erreur : ${snapshot.error}',
-                    style: AppTypography.bodyMd),
-              ),
+            child: AppErrorState(
+              error: snapshot.error!,
+              title: 'Impossible de charger les immeubles.',
+              onRetry: _reload,
             ),
           );
         }

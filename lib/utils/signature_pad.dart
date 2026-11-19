@@ -13,6 +13,7 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Widget de dessin de signature
@@ -390,7 +391,7 @@ class _SignatureDialogState extends State<_SignatureDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = 'Erreur : $e';
+          _error = userMessage(e);
         });
       }
     }

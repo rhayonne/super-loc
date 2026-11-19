@@ -9,6 +9,7 @@ import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/theme/palette_builder.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Crée ou modifie un thème à partir de **3 couleurs**.
 /// Renvoie `true` si quelque chose a été enregistré.
@@ -120,7 +121,7 @@ class _ThemeFormState extends State<_ThemeForm> {
       final msg =
           e.toString().contains('duplicate') || e.toString().contains('unique')
           ? 'Un thème porte déjà ce nom. Choisissez-en un autre.'
-          : 'Erreur : $e';
+          : userMessage(e);
       _snack(msg);
     } finally {
       if (mounted) setState(() => _saving = false);

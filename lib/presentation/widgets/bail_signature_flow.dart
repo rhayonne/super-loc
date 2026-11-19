@@ -9,6 +9,7 @@ import 'package:habitafrance/data/models/bail_notifications.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_theme.dart';
 import 'package:habitafrance/utils/signature_pad.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Résultat du flux « garant » sur un bail.
 typedef BailGarantResult = ({EtatDesLieuxModel edl, bool blocked});
@@ -241,7 +242,7 @@ Future<EtatDesLieuxModel?> ensureBailSignature(
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Impossible d\'enregistrer la signature : $e',
+            'Impossible d\'enregistrer la signature. ${userMessage(e)}',
             // Le thème peint le texte des snackbars pour un fond neutre ;
             // ici le fond est la couleur d'erreur, donc son propre « on ».
             style: TextStyle(color: AppColors.onError),

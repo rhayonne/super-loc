@@ -4262,7 +4262,7 @@ class _FinancesSectionState extends State<_FinancesSection> {
     String? monNom;
     try {
       monNom = (await AuthService.loadCurrentProfile())?.fullName;
-    } catch (_) {}
+    } catch (_) {} // best-effort : le nom n'est qu'un libellé de repli
     final out = <BailPaiementInfo>[];
     for (final e in edls) {
       final methods = await PaymentMethodsDatasource.forBail(

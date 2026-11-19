@@ -9,6 +9,8 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_theme.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/user_message.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 class MeubleCategoriesPage extends StatefulWidget {
   final ValueChanged<bool>? onFormOpenChanged;
@@ -85,7 +87,7 @@ class _MeubleCategoriesPageState extends State<MeubleCategoriesPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+          .showSnackBar(SnackBar(content: Text(userMessage(e))));
     }
   }
 
@@ -162,7 +164,7 @@ class _MeubleCategoriesPageState extends State<MeubleCategoriesPage> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snap.hasError) {
-                return Center(child: Text('Erreur : ${snap.error}'));
+                return AppErrorState(error: snap.error!, onRetry: _reload);
               }
               final all = snap.data ?? [];
               final items = _search.isEmpty
@@ -369,7 +371,7 @@ class _CategoryFormState extends State<_CategoryForm> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+          .showSnackBar(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

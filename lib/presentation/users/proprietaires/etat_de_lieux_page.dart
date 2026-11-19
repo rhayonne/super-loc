@@ -579,6 +579,23 @@ Widget _edlGarantRequisBanner(String message) => Container(
   ),
 );
 
+/// Échec d'une lecture secondaire de la fiche : trace + message discret.
+/// Une section qui disparaît sans un mot fait croire à une donnée perdue
+/// (puis on la ressaisit) — jamais de `catch` muet ici.
+void _warnEdl(State<StatefulWidget> s, String message, Object e) {
+  debugPrint('[edl] $message : $e');
+  if (!s.mounted) return;
+  ScaffoldMessenger.maybeOf(s.context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+void _warnLoad(State<StatefulWidget> s, String quoi, Object e) => _warnEdl(
+      s,
+      'Impossible de charger $quoi. Rechargez la fiche pour réessayer.',
+      e,
+    );
+
 /// Texte du bandeau « garant requis » selon le rôle (le locataire est invité à
 /// agir ; le propriétaire est informé que le locataire a été relancé).
 String _edlGarantRequisMessage({required bool isLocataire}) => isLocataire
@@ -3525,7 +3542,7 @@ class _EdlFormOverlayState extends State<_EdlFormOverlay> {
     try {
       final profile = await AuthService.loadCurrentProfile();
       bailleurNom = profile?.fullName;
-    } catch (_) {}
+    } catch (_) {} // best-effort : le nom du bailleur n'est qu'un libellé pré-rempli
     return _FormBundle(
       immeubles: immeubles,
       allChambres: chambres,
@@ -7261,7 +7278,9 @@ class _EdlCollectifNonMeubleePageState
     try {
       final e = await EtatDesLieuxDatasource.findById(id);
       if (e != null && mounted) setState(() => _applyFresh(e));
-    } catch (_) {}
+    } catch (_) {
+      // best-effort : rafraîchissement d'un état déjà affiché (l'écran garde ses données).
+    }
   }
 
   // Signature du BAIL (document distinct de l'EDL). État réactif local.
@@ -7407,7 +7426,9 @@ class _EdlCollectifNonMeubleePageState
     try {
       final s = await EdlDetailsDatasource.listSections(_edlId!);
       if (mounted) setState(() => _sections = s);
-    } catch (_) {}
+    } catch (e) {
+      _warnLoad(this, "les pièces et l'inventaire", e);
+    }
   }
 
   /// Section d'inventaire correspondant à une pièce/chambre (par nom, en MAJ).
@@ -7565,7 +7586,9 @@ class _EdlCollectifNonMeubleePageState
       );
       if (!mounted) return;
       setState(() => _privatifs = privatifs);
-    } catch (_) {}
+    } catch (e) {
+      _warnLoad(this, 'les états des lieux individuels', e);
+    }
   }
 
   Future<void> _loadRooms() async {
@@ -7579,7 +7602,9 @@ class _EdlCollectifNonMeubleePageState
         _pieces = pieces;
         _chambres = chambres;
       });
-    } catch (_) {}
+    } catch (e) {
+      _warnLoad(this, 'les pièces et chambres', e);
+    }
   }
 
   Future<void> _loadPreneurs() async {
@@ -7605,7 +7630,9 @@ class _EdlCollectifNonMeubleePageState
       if (mounted) setState(() => _preneurs = merged);
       // Les garants dépendent des preneurs (regroupement par locataire).
       await _loadGarantsLoc();
-    } catch (_) {}
+    } catch (e) {
+      _warnLoad(this, 'les locataires', e);
+    }
   }
 
   /// Charge les garants du bail location : ids rattachés à l'EDL
@@ -7633,7 +7660,9 @@ class _EdlCollectifNonMeubleePageState
               results[1] as Map<String, List<GarantModel>>;
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      _warnLoad(this, 'les garants', e);
+    }
   }
 
   Future<void> _loadObservations() async {
@@ -7641,7 +7670,9 @@ class _EdlCollectifNonMeubleePageState
     try {
       final obs = await ObservationsEdlDatasource.listByEdl(_edlId!);
       if (mounted) setState(() => _observations = obs);
-    } catch (_) {}
+    } catch (e) {
+      _warnLoad(this, 'les observations', e);
+    }
   }
 
   /// EDL de sortie : charge les observations de l'ENTRÉE couplée (contrepoint).
@@ -7651,7 +7682,9 @@ class _EdlCollectifNonMeubleePageState
     try {
       final obs = await ObservationsEdlDatasource.listByEdl(entreeId);
       if (mounted) setState(() => _entreeObservations = obs);
-    } catch (_) {}
+    } catch (e) {
+      _warnLoad(this, "l'état d'entrée (contrepoint)", e);
+    }
   }
 
   void _snack(String m) {
@@ -8498,7 +8531,9 @@ class _EdlCollectifNonMeubleePageState
     // Un seul upsert groupé (au lieu d'un aller-retour par garant).
     try {
       await EtatDesLieuxDatasource.linkGarants(_edlId!, aLier);
-    } catch (_) {}
+    } catch (e) {
+      _warnEdl(this, "Les garants n'ont pas pu être rattachés au bail.", e);
+    }
     await _loadGarantsLoc();
     if (!manquant) {
       // Tous les preneurs ont désormais un garant actif rattaché : la
@@ -8519,7 +8554,9 @@ class _EdlCollectifNonMeubleePageState
               'Votre bail nécessite un garant. Ajoutez un garant ou '
               'activez-en un existant dans « Documents › Garants ».',
         );
-      } catch (_) {}
+      } catch (_) {
+        // best-effort : notification complémentaire, le garant manquant reste signalé à l'écran.
+      }
       if (mounted) {
         _snack(
           'Certains locataires n\'ont pas de garant actif : '
@@ -9724,7 +9761,9 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     try {
       final e = await EtatDesLieuxDatasource.findById(id);
       if (e != null && mounted) setState(() => _applyFresh(e));
-    } catch (_) {}
+    } catch (_) {
+      // best-effort : rafraîchissement d'un état déjà affiché (l'écran garde ses données).
+    }
   }
 
   // Création automatique en cours (nouvel EDL) : on enregistre dès l'ouverture
@@ -9961,7 +10000,9 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
     try {
       final pieces = await PiecesDatasource.listByImmeuble(widget.immeuble.id);
       if (mounted) setState(() => _pieces = pieces);
-    } catch (_) {}
+    } catch (e) {
+      _warnLoad(this, 'les pièces et chambres', e);
+    }
   }
 
   Future<void> _loadAll() async {
@@ -9998,7 +10039,9 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
           if (mounted) _maybePromptInsertGarant();
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      _warnLoad(this, 'les garants', e);
+    }
   }
 
   /// Conditions obligatoires manquantes (avenant, garant, caution).
@@ -10029,7 +10072,9 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         final s = await EdlDetailsDatasource.listSections(_collectifId!);
         if (mounted) setState(() => _collectifSections = s);
       }
-    } catch (_) {}
+    } catch (e) {
+      _warnLoad(this, "les pièces et l'inventaire", e);
+    }
   }
 
   EdlSection? _sectionFor(List<EdlSection> sections, String name) {
@@ -10142,7 +10187,9 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
           if (mounted) setState(() => _entreeCollectifObs = o);
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      _warnLoad(this, "l'état d'entrée (contrepoint)", e);
+    }
   }
 
   Future<void> _loadPreneurs() async {
@@ -10171,7 +10218,9 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         return p;
       }).toList();
       if (mounted) setState(() => _preneurs = merged);
-    } catch (_) {}
+    } catch (e) {
+      _warnLoad(this, 'les locataires', e);
+    }
   }
 
   void _snack(String m) {
@@ -10512,7 +10561,9 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         _privatifId != null) {
       try {
         await EtatDesLieuxDatasource.delete(_privatifId!);
-      } catch (_) {}
+      } catch (_) {
+        // best-effort : nettoyage d'une création annulée ; un EDL vide restant est sans danger.
+      }
     }
   }
 
@@ -12109,7 +12160,9 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
               'Votre bail nécessite un garant. Ajoutez un garant ou '
               'activez-en un existant dans « Documents › Garants ».',
         );
-      } catch (_) {}
+      } catch (_) {
+        // best-effort : notification complémentaire, le garant manquant reste signalé à l'écran.
+      }
       if (mounted) {
         _snack('Aucun garant actif : le locataire a été invité à en ajouter.');
       }
@@ -12124,7 +12177,9 @@ class _EdlIndividuelMeubleePageState extends State<EdlIndividuelMeubleePage>
         _privatifId!,
         toLink.map((g) => g.id),
       );
-    } catch (_) {}
+    } catch (e) {
+      _warnEdl(this, "Les garants n'ont pas pu être rattachés au bail.", e);
+    }
     if (mounted && toLink.isNotEmpty) {
       setState(() => _garantIds = [..._garantIds, ...toLink.map((g) => g.id)]);
     }

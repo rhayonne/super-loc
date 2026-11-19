@@ -466,7 +466,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         'log-connection',
         body: {'timezone': DateTime.now().timeZoneName},
       );
-    } catch (_) {}
+    } catch (_) {
+      // best-effort : le journal de connexion ne doit jamais bloquer l'accès.
+    }
   }
 
   @override

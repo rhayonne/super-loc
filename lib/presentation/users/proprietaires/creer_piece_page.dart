@@ -15,6 +15,7 @@ import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/responsive_form_wrapper.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 const _nomsSuggeres = [
   'Cuisine',
@@ -97,7 +98,7 @@ class _CreerPiecePageState extends State<CreerPiecePage> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -330,7 +331,7 @@ class _PiecePhotoPickerFieldState extends State<_PiecePhotoPickerField> {
         widget.onChanged(List.from(_photos));
       }
     } catch (e) {
-      if (mounted) setState(() => _errorMsg = 'Erreur de téléversement : $e');
+      if (mounted) setState(() => _errorMsg = 'Téléversement impossible. ${userMessage(e)}');
     } finally {
       if (mounted) setState(() => _uploading = false);
     }

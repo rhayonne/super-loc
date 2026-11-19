@@ -17,6 +17,7 @@ import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/theme/app_theme.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 // ── Constantes d'affichage ───────────────────────────────────────────────────
 const int _startHour = 7;
@@ -104,7 +105,7 @@ class _AgendaPageState extends State<AgendaPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e);
         _loading = false;
       });
     }
@@ -182,7 +183,7 @@ class _AgendaPageState extends State<AgendaPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('Erreur : $_error',
+                      Text(_error!,
                           style: AppTypography.bodyMd
                               .copyWith(color: AppColors.error)),
                       const SizedBox(height: AppSpacing.md),
@@ -1569,7 +1570,7 @@ class _RdvFormState extends State<_RdvForm> {
       if (mounted) {
         setState(() => _saving = false);
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+            .showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -1958,7 +1959,7 @@ class _PlagesDialogState extends State<_PlagesDialog> {
       if (mounted) {
         setState(() => _saving = false);
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+            .showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }

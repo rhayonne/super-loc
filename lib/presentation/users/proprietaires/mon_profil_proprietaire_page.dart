@@ -17,6 +17,7 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 class MonProfilProprietairePage extends StatefulWidget {
   const MonProfilProprietairePage({super.key});
@@ -44,11 +45,15 @@ class _MonProfilProprietairePageState extends State<MonProfilProprietairePage> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
-          return Center(
-            child: Text(
-              'Erreur : ${snapshot.error}',
-              style: AppTypography.bodyMd.copyWith(color: AppColors.error),
-            ),
+          return AppErrorState(
+            error: snapshot.error!,
+            title: 'Impossible de charger votre profil.',
+            onRetry: () {
+              final f = AuthService.loadCurrentProfile();
+              setState(() {
+                _profileFuture = f;
+              });
+            },
           );
         }
         return _ProfilForm(profile: snapshot.data);

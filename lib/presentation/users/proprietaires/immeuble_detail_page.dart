@@ -27,6 +27,8 @@ import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_theme.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/currency.dart';
+import 'package:habitafrance/utils/user_message.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 class ImmeubleDetailPage extends StatefulWidget {
   final ImmeublesModel immeuble;
@@ -163,7 +165,7 @@ class _ImmeubleDetailPageState extends State<ImmeubleDetailPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+            .showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -413,9 +415,10 @@ class _ImmeubleDetailPageState extends State<ImmeubleDetailPage> {
                 );
               }
               if (snapshot.hasError) {
-                return Text(
-                  'Erreur : ${snapshot.error}',
-                  style: AppTypography.bodyMd.copyWith(color: AppColors.error),
+                return AppErrorState(
+                  error: snapshot.error!,
+                  title: 'Impossible de charger les pièces.',
+                  onRetry: _reloadPieces,
                 );
               }
               final pieces = snapshot.data ?? [];
@@ -472,9 +475,14 @@ class _ImmeubleDetailPageState extends State<ImmeubleDetailPage> {
                 );
               }
               if (snapshot.hasError) {
-                return Text('Erreur : ${snapshot.error}',
-                    style: AppTypography.bodyMd
-                        .copyWith(color: AppColors.error));
+                return AppErrorState(
+                  error: snapshot.error!,
+                  title: 'Impossible de charger les factures.',
+                  onRetry: () => setState(() {
+                    _facturesFuture =
+                        FacturesDatasource.listByImmeuble(widget.immeuble.id);
+                  }),
+                );
               }
               final factures = snapshot.data ?? [];
               if (factures.isEmpty) {
@@ -523,9 +531,10 @@ class _ImmeubleDetailPageState extends State<ImmeubleDetailPage> {
                 );
               }
               if (snapshot.hasError) {
-                return Text(
-                  'Erreur : ${snapshot.error}',
-                  style: AppTypography.bodyMd.copyWith(color: AppColors.error),
+                return AppErrorState(
+                  error: snapshot.error!,
+                  title: "Impossible de charger l'inventaire.",
+                  onRetry: _reloadInventaire,
                 );
               }
               final items = snapshot.data ?? [];

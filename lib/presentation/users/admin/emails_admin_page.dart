@@ -8,6 +8,8 @@ import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/email_field.dart';
+import 'package:habitafrance/utils/user_message.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 /// **Configuration → Emails administration** (super admin).
 ///
@@ -39,6 +41,13 @@ class _EmailsAdminPageState extends State<EmailsAdminPage> {
     _future = PlatformSettingsDatasource.get();
   }
 
+  void _reload() {
+    final f = PlatformSettingsDatasource.get();
+    setState(() {
+      _future = f;
+    });
+  }
+
   Future<void> _save() async {
     final form = _formKey.currentState;
     if (form == null || !form.saveAndValidate()) return;
@@ -58,7 +67,7 @@ class _EmailsAdminPageState extends State<EmailsAdminPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -86,7 +95,7 @@ class _EmailsAdminPageState extends State<EmailsAdminPage> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snap.hasError) {
-                return Center(child: Text('Erreur : ${snap.error}'));
+                return AppErrorState(error: snap.error!, onRetry: _reload);
               }
               final s = snap.data ?? PlatformSettings.vide;
 

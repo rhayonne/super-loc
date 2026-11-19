@@ -8,6 +8,7 @@ import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/phone_field.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Section **« Mes moyens de paiement »** de l'écran Mon Profil, commune au
 /// propriétaire (comment il **reçoit** le loyer) et au locataire (comment il
@@ -79,7 +80,7 @@ class _PaymentMethodsSectionState extends State<PaymentMethodsSection> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _chargement = false);
-      _snack('Impossible de charger vos moyens de paiement : $e');
+      _snack('Impossible de charger vos moyens de paiement. ${userMessage(e)}');
     }
   }
 
@@ -122,7 +123,7 @@ class _PaymentMethodsSectionState extends State<PaymentMethodsSection> {
           : PaymentMethods.formaterIban(saved.iban!);
       _snack('Moyens de paiement enregistrés');
     } catch (e) {
-      _snack('Erreur lors de l\'enregistrement : $e');
+      _snack('Enregistrement impossible. ${userMessage(e)}');
     } finally {
       if (mounted) setState(() => _enregistrement = false);
     }

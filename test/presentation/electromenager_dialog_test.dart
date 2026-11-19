@@ -101,7 +101,7 @@ void main() {
     tester,
   ) async {
     final h = await _open(tester);
-    h.error = Exception('réseau');
+    h.error = Exception('boom');
     await tester.enterText(_nom, 'Réfrigérateur');
     await tester.pump();
     await tester.tap(find.text('Ajouter et continuer'));
@@ -109,7 +109,9 @@ void main() {
 
     expect(tester.widget<TextField>(_nom).controller!.text, 'Réfrigérateur');
     expect(find.textContaining('Article ajouté'), findsNothing);
-    expect(find.textContaining('Erreur'), findsOneWidget);
+    // Message lisible (userMessage), jamais le détail technique brut.
+    expect(find.textContaining('Une erreur est survenue'), findsOneWidget);
+    expect(find.textContaining('boom'), findsNothing);
   });
 
   testWidgets('sans nom : rien n\'est remis', (tester) async {

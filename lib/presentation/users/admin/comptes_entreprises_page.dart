@@ -12,6 +12,8 @@ import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/email_field.dart';
 import 'package:habitafrance/utils/phone_field.dart';
+import 'package:habitafrance/utils/user_message.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 /// Gestão de contas empresa (Super Admin). Criar empresas, definir o **domínio**
 /// (só o super admin pode), e criar o **admin de groupe** de cada empresa.
@@ -69,7 +71,7 @@ class _ComptesEntreprisesPageState extends State<ComptesEntreprisesPage> {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (snap.hasError) {
-                  return Center(child: Text('Erreur : ${snap.error}'));
+                  return AppErrorState(error: snap.error!, onRetry: _reload);
                 }
                 final list = snap.data ?? [];
                 if (list.isEmpty) {
@@ -135,7 +137,7 @@ class _EntrepriseCardState extends State<_EntrepriseCard> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -167,7 +169,7 @@ class _EntrepriseCardState extends State<_EntrepriseCard> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $err')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(err))));
       }
     }
   }
@@ -180,7 +182,7 @@ class _EntrepriseCardState extends State<_EntrepriseCard> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -203,7 +205,7 @@ class _EntrepriseCardState extends State<_EntrepriseCard> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     }
   }
@@ -421,7 +423,7 @@ class _EntrepriseDialogState extends State<_EntrepriseDialog> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -510,7 +512,7 @@ class _AdminGroupeDialogState extends State<_AdminGroupeDialog> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     } finally {
       if (mounted) setState(() => _loading = false);

@@ -13,6 +13,7 @@ import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_table_theme.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/theme/card_delete_button.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 /// Catalogue des lots de copropriété du propriétaire (indépendant des
 /// immeubles — un lot peut exister avant d'être rattaché). Même layout
@@ -97,7 +98,7 @@ class _LotsPageState extends State<LotsPage> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
-          return Center(child: Text('Erreur : ${snap.error}'));
+          return AppErrorState(error: snap.error!, onRetry: _reload);
         }
         final all = snap.data ?? const <ImmeubleLotModel>[];
         final filtered = all.where((l) {

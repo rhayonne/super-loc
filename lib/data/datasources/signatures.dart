@@ -117,7 +117,10 @@ class SignaturesDatasource {
     if (existing != null && existing.ref != ref) {
       try {
         await StorageService.delete(existing.ref);
-      } catch (_) {}
+      } catch (_) {
+        // best-effort : un ancien fichier orphelin ne doit pas empêcher
+        // d'enregistrer la nouvelle signature.
+      }
     }
 
     await _db.from(_table).upsert(
@@ -160,7 +163,9 @@ class SignaturesDatasource {
     if (e == null) return;
     try {
       await StorageService.delete(e.ref);
-    } catch (_) {}
+    } catch (_) {
+      // best-effort : la ligne est supprimée juste après quoi qu'il arrive.
+    }
     await _db
         .from(_table)
         .delete()
@@ -186,7 +191,9 @@ class SignaturesDatasource {
     for (final e in all) {
       try {
         await StorageService.delete(e.ref);
-      } catch (_) {}
+      } catch (_) {
+        // best-effort : voir deleteByKind (fichier orphelin sans effet visible).
+      }
     }
     await _db.from(_table).delete().eq('user_id', uid);
   }

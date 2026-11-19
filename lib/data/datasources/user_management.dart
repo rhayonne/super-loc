@@ -56,7 +56,10 @@ class UserManagementDatasource {
         'targetUserId': userId,
         'action': active ? 'unban' : 'ban',
       });
-    } catch (_) {}
+    } catch (_) {
+      // best-effort : l'état en base est déjà à jour ; le ban Auth n'est qu'une
+      // couche de sécurité supplémentaire (cf. doc ci-dessus).
+    }
   }
 
   static Future<List<UserPermission>> getUserPermissions(

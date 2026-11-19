@@ -6,6 +6,7 @@ import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Selo « Dernier état connu — EDL du JJ/MM/AAAA » d'une pièce/chambre, avec
 /// « Inchangée » (1 clic) et « Réinitialiser (vierge) ». N'affiche rien si la
@@ -106,7 +107,7 @@ class _EdlHistoriqueBadgeState extends State<EdlHistoriqueBadge> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $err')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(err))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

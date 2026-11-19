@@ -12,6 +12,8 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/user_message.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 /// Liste **en lecture seule** des contrats archivés (F11), pour les deux
 /// profils : le locataire voit ses contrats passés, le propriétaire ceux de
@@ -44,6 +46,13 @@ class _ContratArchivesViewState extends State<ContratArchivesView> {
     _future = (widget.loader ?? ContratArchivesDatasource.listMine)();
   }
 
+  void _reload() {
+    final f = (widget.loader ?? ContratArchivesDatasource.listMine)();
+    setState(() {
+      _future = f;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<List<ContratArchive>>(
@@ -53,7 +62,7 @@ class _ContratArchivesViewState extends State<ContratArchivesView> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
-          return Center(child: Text('Erreur : ${snap.error}'));
+          return AppErrorState(error: snap.error!, onRetry: _reload);
         }
         final list = snap.data ?? const <ContratArchive>[];
         if (list.isEmpty) return const _EmptyArchives();
@@ -126,7 +135,7 @@ class ArchiveCard extends StatelessWidget {
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Impossible d\'ouvrir le document : $e')),
+        SnackBar(content: Text('Impossible d\'ouvrir le document. ${userMessage(e)}')),
       );
     }
   }

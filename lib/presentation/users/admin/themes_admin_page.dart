@@ -11,6 +11,8 @@ import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/theme/theme_controller.dart';
+import 'package:habitafrance/utils/user_message.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 /// Super admin → Configuration → **Thèmes**.
 ///
@@ -61,7 +63,7 @@ class _ThemesAdminPageState extends State<ThemesAdminPage> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+        ).showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -135,7 +137,7 @@ class _ThemesAdminPageState extends State<ThemesAdminPage> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snap.hasError) {
-                return Center(child: Text('Erreur : ${snap.error}'));
+                return AppErrorState(error: snap.error!, onRetry: _reload);
               }
               final themes = snap.data ?? const <ThemeRef>[];
               return ListView(

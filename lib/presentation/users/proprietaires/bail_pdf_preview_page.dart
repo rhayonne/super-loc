@@ -19,6 +19,7 @@ import 'acte_caution_pdf_builder.dart';
 import 'bail_pdf_builder.dart';
 import 'bail_pdf_data.dart';
 import 'package:habitafrance/theme/app_theme_legacy.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Page de prévisualisation et d'impression du contrat de bail.
 ///
@@ -115,7 +116,7 @@ class _BailPdfPreviewPageState extends State<BailPdfPreviewPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Impossible d\'enregistrer la signature : $e'),
+            content: Text('Impossible d\'enregistrer la signature. ${userMessage(e)}'),
             backgroundColor: AppColors.error,
           ),
         );
@@ -196,7 +197,7 @@ class _BailPdfPreviewPageState extends State<BailPdfPreviewPage> {
                       style: AppTypography.titleLg,
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    Text('${snapshot.error}', style: AppTypography.bodyMd),
+                    Text(userMessage(snapshot.error!), style: AppTypography.bodyMd),
                   ],
                 ),
               ),

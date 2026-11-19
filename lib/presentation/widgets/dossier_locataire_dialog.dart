@@ -66,7 +66,10 @@ class _DossierLocataireViewState extends State<DossierLocataireView> {
         for (final g in await GarantsDatasource.byIds(garantIds.toList())) {
           garants[g.id] = g.displayName;
         }
-      } catch (_) {}
+      } catch (_) {
+        // best-effort : sans libellé de garant, les documents s'affichent
+        // sous un intitulé générique ; la liste elle-même reste complète.
+      }
     }
     for (final id in garantIds) {
       garants.putIfAbsent(id, () => 'Garant');

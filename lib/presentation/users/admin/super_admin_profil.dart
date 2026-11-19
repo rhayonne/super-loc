@@ -16,6 +16,7 @@ import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
 import 'package:habitafrance/data/datasources/notifications.dart';
 import 'package:habitafrance/data/models/notification_model.dart';
 import 'package:habitafrance/presentation/widgets/notifications_panel.dart';
+import 'package:habitafrance/presentation/widgets/partial_load_banner.dart';
 import 'package:habitafrance/presentation/users/admin/communication_page.dart';
 import 'package:habitafrance/presentation/users/admin/admin_edl_page.dart';
 import 'package:habitafrance/presentation/users/admin/comptes_entreprises_page.dart';
@@ -435,17 +436,28 @@ class _SuperAdminDashboardState extends State<_SuperAdminDashboard> {
     // Sans adresse configurée, aucun e-mail ne part : ni l'avis de demande,
     // ni l'activation. Le savoir en permanence vaut mieux que le découvrir
     // au moment où un candidat attend.
-    var reglages = PlatformSettings.vide;
+    // Échec ≠ « rien à signaler » : un réglage illisible ne doit pas déclencher
+    // le bandeau « adresse manquante » (faux), ni des notifications absentes
+    // passer pour « aucune » — on le dit via PartialLoadBanner.
+    PlatformSettings? reglages = PlatformSettings.vide;
+    var partialFailure = false;
     try {
       reglages = await PlatformSettingsDatasource.get();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[super_admin] réglages plateforme illisibles : $e');
+      reglages = null;
+      partialFailure = true;
+    }
 
     var notifs = const <NotificationModel>[];
     try {
       // Lues ET non lues : les lues restent consultables dans l'historique
       // du bloc « Notifications » (NotificationsPanel).
       notifs = await NotificationsDatasource.listForRecipient(refresh: true);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[super_admin] notifications illisibles : $e');
+      partialFailure = true;
+    }
 
     return _DashStats(
       users: results[0],
@@ -454,6 +466,7 @@ class _SuperAdminDashboardState extends State<_SuperAdminDashboard> {
       paymentTypes: results[3],
       notifications: notifs,
       reglages: reglages,
+      partialFailure: partialFailure,
     );
   }
 
@@ -530,6 +543,19 @@ class _SuperAdminDashboardState extends State<_SuperAdminDashboard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // ── Chargement partiel (réglages / notifications) ──
+                    FutureBuilder<_DashStats>(
+                      future: _future,
+                      builder: (_, snap) {
+                        if (snap.data?.partialFailure != true) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+                          child: PartialLoadBanner(onRetry: _reload),
+                        );
+                      },
+                    ),
                     // ── Adresses manquantes ────────────────────────────
                     FutureBuilder<_DashStats>(
                       future: _future,
@@ -682,7 +708,10 @@ class _DashStats {
   final int chargeTypes;
   final int paymentTypes;
   final List<NotificationModel> notifications;
-  final PlatformSettings reglages;
+  final PlatformSettings? reglages;
+
+  /// Une lecture secondaire (réglages, notifications) a échoué.
+  final bool partialFailure;
 
   const _DashStats({
     required this.users,
@@ -691,6 +720,7 @@ class _DashStats {
     required this.paymentTypes,
     this.notifications = const [],
     this.reglages = PlatformSettings.vide,
+    this.partialFailure = false,
   });
 }
 

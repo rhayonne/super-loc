@@ -156,6 +156,8 @@ class _EmailTestServiceState extends State<_EmailTestService> {
     } catch (e) {
       if (mounted) {
         setState(() {
+          // Outil de diagnostic réservé au super admin : le détail brut est
+          // voulu ici (retour complet, comme un client d'API).
           _result = {'ok': false, 'error': '$e'};
         });
       }

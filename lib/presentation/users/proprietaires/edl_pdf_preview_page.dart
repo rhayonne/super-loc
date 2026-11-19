@@ -8,6 +8,7 @@ import 'package:habitafrance/theme/app_spacing.dart';
 import 'edl_pdf_data.dart';
 import 'edl_pdf_builder.dart';
 import 'package:habitafrance/theme/app_theme_legacy.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Point d'entrée public — ouvre la page de prévisualisation PDF.
@@ -143,7 +144,7 @@ class _EdlPdfPreviewPageState extends State<EdlPdfPreviewPage> {
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.xl),
                 child: Text(
-                  'Erreur : ${snap.error}',
+                  'Impossible de préparer le document. ${userMessage(snap.error!)}',
                   style: TextStyle(color: AppColors.error),
                 ),
               ),

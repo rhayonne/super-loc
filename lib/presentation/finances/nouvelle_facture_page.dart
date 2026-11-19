@@ -80,7 +80,9 @@ class _NouvelleFacturePageState extends State<NouvelleFacturePage> {
       try {
         initImmeuble =
             immeubles.firstWhere((i) => i.id == initImmeubleId);
-      } catch (_) {}
+      } catch (_) {
+        // pas une panne : l'immeuble n'est plus dans la liste → champ vide.
+      }
       initChambres =
           await ChambresDatasource.listByImmeuble(initImmeubleId);
       if (!mounted) return;
@@ -90,7 +92,9 @@ class _NouvelleFacturePageState extends State<NouvelleFacturePage> {
         try {
           initChambre =
               initChambres.firstWhere((c) => c.id == initChambreId);
-        } catch (_) {}
+        } catch (_) {
+          // pas une panne : la chambre n'est plus dans la liste → champ vide.
+        }
       }
     }
 

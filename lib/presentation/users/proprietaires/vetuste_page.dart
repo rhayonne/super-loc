@@ -21,6 +21,7 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/currency.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Après la finalisation d'un EDL de **sortie**, compare entrée→sortie ; s'il y
 /// a des dégradations, propose de créer le décompte de vétusté (groupé par EDL).
@@ -186,7 +187,7 @@ class _VetustePageState extends State<VetustePage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Erreur de chargement : ${snap.error}'),
+                Text('Erreur de chargement. ${userMessage(snap.error!)}'),
                 const SizedBox(height: AppSpacing.md),
                 AppButton.primary(
                   icon: Icons.refresh,
@@ -540,7 +541,7 @@ class _DecompteEditorState extends State<_DecompteEditor> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+            .showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -623,7 +624,7 @@ class _DecompteEditorState extends State<_DecompteEditor> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+            .showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     } finally {
       if (mounted) setState(() => _saving = false);

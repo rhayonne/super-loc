@@ -11,6 +11,8 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/user_message.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 /// Menu super admin — **États des lieux (global)**.
 /// Liste TOUS les EDL du système (actifs + inactifs), avec recherche (code,
@@ -95,7 +97,7 @@ class _AdminEdlPageState extends State<AdminEdlPage> {
       }
       if (mounted) setState(() => _detail = page);
     } catch (err) {
-      _snack('Erreur : $err');
+      _snack(userMessage(err));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -144,7 +146,7 @@ class _AdminEdlPageState extends State<AdminEdlPage> {
       await action();
       _reload();
     } catch (err) {
-      _snack('Erreur : $err');
+      _snack(userMessage(err));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -229,7 +231,7 @@ class _AdminEdlPageState extends State<AdminEdlPage> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snap.hasError) {
-                return Center(child: Text('Erreur : ${snap.error}'));
+                return AppErrorState(error: snap.error!, onRetry: _reload);
               }
               final edls = (snap.data ?? const <EtatDesLieuxModel>[])
                   .where(

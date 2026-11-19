@@ -41,6 +41,7 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/responsive_form_wrapper.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 // ── Règles du formulaire (pures, testées sans widget) ─────────────────────────
 
@@ -413,7 +414,7 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
         await ImmeublesDatasource.delete(immeubleId);
         _snack('Immeuble d\'essai supprimé.');
       } catch (e) {
-        _snack('Suppression impossible : $e');
+        _snack('Suppression impossible. ${userMessage(e)}');
       }
     }
   }
@@ -786,7 +787,7 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -835,7 +836,7 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
         _snack('Électroménager ajouté à l\'inventaire.');
       }
     } catch (e) {
-      if (mounted) _snack('Erreur : $e');
+      if (mounted) _snack(userMessage(e));
     }
   }
 
@@ -887,7 +888,7 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
         setState(() => _existingLots = [..._existingLots, lot]);
         _snack('Lot rattaché.');
       } catch (e) {
-        if (mounted) _snack('Erreur : $e');
+        if (mounted) _snack(userMessage(e));
       }
     } else {
       setState(() => _draft.lots.add(lot));
@@ -906,7 +907,7 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
               .toList(),
         );
       } catch (e) {
-        if (mounted) _snack('Erreur : $e');
+        if (mounted) _snack(userMessage(e));
       }
     } else {
       setState(() => _draft.lots.removeWhere((l) => l.id == lot.id));

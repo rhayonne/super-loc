@@ -8,6 +8,7 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Pop-up des **documents requis pour générer le bail** d'un EDL.
 /// - Côté **propriétaire** : affiche les coordonnées du locataire + le code de
@@ -72,7 +73,10 @@ class _BailRequirementsBodyState extends State<_BailRequirementsBody> {
       try {
         garants =
             (await GarantsDatasource.activeByLocataire(edl.locataireId!)).length;
-      } catch (_) {}
+      } catch (_) {
+        // best-effort : 0 garant → l'exigence reste affichée « à remplir »
+        // (faux négatif prudent) plutôt que de bloquer tout le diagnostic.
+      }
     }
     return _Data(edl: edl, garantsCount: garants);
   }
@@ -126,7 +130,7 @@ class _BailRequirementsBodyState extends State<_BailRequirementsBody> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e))));
     }
   }
 
@@ -144,7 +148,7 @@ class _BailRequirementsBodyState extends State<_BailRequirementsBody> {
       if (!mounted) return;
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('$e'.replaceFirst('Exception: ', '')),
+        content: Text(userMessage(e)),
         backgroundColor: AppColors.error,
       ));
     }
@@ -181,7 +185,7 @@ class _BailRequirementsBodyState extends State<_BailRequirementsBody> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                Text('${snap.error}'.replaceFirst('Exception: ', ''),
+                Text(userMessage(snap.error!),
                     style: AppTypography.bodyMd
                         .copyWith(color: AppColors.onSurfaceVariant)),
                 const SizedBox(height: AppSpacing.md),

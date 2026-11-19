@@ -13,6 +13,7 @@ import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 import 'package:habitafrance/utils/currency.dart';
 import 'package:habitafrance/utils/meuble_search.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Pop-up « Ajouter un électroménager » : reprend les champs du formulaire
 /// d'article (nom via autocomplete Meubles_Reference, quantité, valeur,
@@ -159,7 +160,7 @@ class _ElectromenagerFormState extends State<ElectromenagerForm> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      ).showSnackBar(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

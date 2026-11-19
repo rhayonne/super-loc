@@ -7,6 +7,7 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Message affiché quand la recherche ne trouve personne : explique POURQUOI
 /// (la recherche par nom ne couvre que les locataires déjà liés au bailleur).
@@ -107,7 +108,7 @@ class _LocataireSearchFieldState extends State<LocataireSearchField> {
         if (!mounted) return;
         setState(() => _results = []);
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Recherche indisponible : $e')));
+            .showSnackBar(SnackBar(content: Text('Recherche indisponible. ${userMessage(e)}')));
       } finally {
         if (mounted) setState(() => _searching = false);
       }

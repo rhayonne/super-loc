@@ -718,7 +718,10 @@ class _GarantFormWithBackState extends State<_GarantFormWithBack> {
         try {
           await EtatDesLieuxDatasource.autoLinkGarantsForLocataire(
               widget.locataireId);
-        } catch (_) {}
+        } catch (_) {
+          // best-effort : le garant est déjà enregistré ; le rattachement aux
+          // baux sera retenté à la prochaine ouverture du bail.
+        }
       }
 
       if (!mounted) return;

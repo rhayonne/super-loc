@@ -20,6 +20,7 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 /// Adresse d'affichage d'un immeuble : « adresse, ville, région », sans
 /// répéter ce que l'adresse contient déjà. L'adresse issue de la BAN porte
@@ -229,12 +230,15 @@ class _ImmeublePublicDetailViewState extends State<ImmeublePublicDetailView> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child:
-                  Text('Erreur : ${snap.error}', style: AppTypography.bodyMd),
-            ),
+          return AppErrorState(
+            error: snap.error!,
+            title: 'Impossible de charger cet immeuble.',
+            onRetry: () {
+              final f = _load();
+              setState(() {
+                _future = f;
+              });
+            },
           );
         }
         return _content(snap.data!);

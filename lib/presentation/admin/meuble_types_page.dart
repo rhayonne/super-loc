@@ -11,6 +11,8 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_theme.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/user_message.dart';
+import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 
 class MeubleTypesPage extends StatefulWidget {
   /// Appelé quand l'état du formulaire (ouvert/fermé) change.
@@ -90,7 +92,7 @@ class _MeubleTypesPageState extends State<MeubleTypesPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+          .showSnackBar(SnackBar(content: Text(userMessage(e))));
     }
   }
 
@@ -207,7 +209,7 @@ class _MeubleTypesPageState extends State<MeubleTypesPage> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snap.hasError) {
-                return Center(child: Text('Erreur : ${snap.error}'));
+                return AppErrorState(error: snap.error!, onRetry: _reload);
               }
               final all = snap.data ?? [];
               final items = all.where((m) {
@@ -444,7 +446,7 @@ class _MeubleTypeFormState extends State<_MeubleTypeForm> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+          .showSnackBar(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

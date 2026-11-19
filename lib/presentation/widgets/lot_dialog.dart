@@ -6,6 +6,7 @@ import 'package:habitafrance/data/models/immeuble_lot.dart';
 import 'package:habitafrance/presentation/widgets/field_help_icon.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/user_message.dart';
 
 /// Pop-up « Ajouter/modifier un lot de copropriété » : formulaire complet
 /// (désignation légale, tantièmes, copropriété + syndic). Persiste **directement**
@@ -133,7 +134,7 @@ class _LotFormState extends State<_LotForm> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur : $e')));
+            .showSnackBar(SnackBar(content: Text(userMessage(e))));
       }
     } finally {
       if (mounted) setState(() => _saving = false);

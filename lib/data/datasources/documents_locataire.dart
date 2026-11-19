@@ -108,7 +108,10 @@ class DocumentsLocataireDatasource {
       for (final r in rows as List) {
         await delete(DocumentLocataire.fromMap(r as Map<String, dynamic>));
       }
-    } catch (_) {}
+    } catch (_) {
+      // best-effort : nettoyage avant la suppression du garant, qui ne doit
+      // jamais être bloquée (les lignes tombent de toute façon en cascade).
+    }
   }
 
   /// Nettoie les fichiers remplacés (lignes `actif = false`). Best-effort.
