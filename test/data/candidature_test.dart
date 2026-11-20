@@ -60,9 +60,26 @@ void main() {
     expect(r.document, isNull);
   });
 
-  test('message par défaut mentionne le bien', () {
-    final m = candidatureDefaultMessage(chambreName: 'Chambre Rue', immeubleName: 'Les Tilleuls');
-    expect(m, contains('Chambre Rue (Les Tilleuls)'));
-    expect(candidatureDefaultMessage(immeubleName: 'Les Tilleuls'), contains('Les Tilleuls'));
+  group('candidatureMessage', () {
+    test('avec documents : mentionne le bien et les pièces jointes', () {
+      final m = candidatureMessage(
+          chambreName: 'Chambre Rue', immeubleName: 'Les Tilleuls', selectedCount: 2);
+      expect(m, contains('Chambre Rue (Les Tilleuls)'));
+      expect(m, contains('pièces de mon dossier jointes'));
+    });
+
+    test('sans document : aucune mention de pièces jointes', () {
+      final m = candidatureMessage(
+          chambreName: 'Chambre Rue', immeubleName: 'Les Tilleuls', selectedCount: 0);
+      expect(m, 'Bonjour, je souhaite candidater pour Chambre Rue (Les Tilleuls). '
+          "N'hésitez pas à me contacter pour la suite.");
+      expect(m, isNot(contains('jointes')));
+      expect(m, isNot(contains('dossier')));
+    });
+
+    test('annonce d\'immeuble (sans chambre) : nom de l\'immeuble seul', () {
+      final m = candidatureMessage(immeubleName: 'Les Tilleuls', selectedCount: 1);
+      expect(m, contains('pour Les Tilleuls.'));
+    });
   });
 }

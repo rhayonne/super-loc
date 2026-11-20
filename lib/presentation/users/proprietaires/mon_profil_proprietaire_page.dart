@@ -250,14 +250,21 @@ class _ProfilFormState extends State<_ProfilForm> {
                           ),
                           const SizedBox(height: AppSpacing.xl),
                           _fieldLabel('NOM COMPLET'),
-                          TextField(
-                            controller: _nameCtrl,
-                            enabled: _isEditing,
-                            textCapitalization: TextCapitalization.words,
-                            decoration: const InputDecoration(
-                              hintText: 'Jean Dupont',
+                          // Lecture : même champ statique que e-mail/téléphone.
+                          if (_isEditing)
+                            TextField(
+                              controller: _nameCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              decoration: const InputDecoration(
+                                hintText: 'Jean Dupont',
+                              ),
+                            )
+                          else
+                            _staticField(
+                              _nameCtrl.text.trim().isEmpty
+                                  ? '—'
+                                  : _nameCtrl.text,
                             ),
-                          ),
                           const SizedBox(height: AppSpacing.lg),
                           _fieldLabel('E-MAIL'),
                           _staticField(email),

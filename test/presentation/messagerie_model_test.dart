@@ -152,4 +152,60 @@ void main() {
       expect(counts['Répondu'], 2);
     });
   });
+
+  group('MessagerieNav — retour à la liste', () {
+    test('fil ouvert depuis une annonce : la flèche ramène à la LISTE', () {
+      var nav = const MessagerieNav();
+      expect(nav.shouldOpenInitial(7), isTrue);
+      nav = nav.openChat(7, direct: true);
+      expect(nav.chatOpen, isTrue);
+      expect(nav.selectedId, 7);
+      nav = nav.closeChat();
+      expect(nav.chatOpen, isFalse);
+      // Étroit : pas de fiche de profil à la place de la liste.
+      expect(nav.selectedId, isNull);
+    });
+
+    test('la demande externe n\'est consommée qu\'une fois (pas de réouverture)', () {
+      var nav = const MessagerieNav().openChat(7, direct: true).closeChat();
+      // Un rechargement avec le même initialDemandeId ne rouvre pas le fil.
+      expect(nav.shouldOpenInitial(7), isFalse);
+      // Une autre demande, oui.
+      expect(nav.shouldOpenInitial(8), isTrue);
+      expect(nav.shouldOpenInitial(null), isFalse);
+    });
+
+    test('pas d\'ouverture externe quand un fil est déjà ouvert', () {
+      final nav = const MessagerieNav().openChat(3);
+      expect(nav.shouldOpenInitial(9), isFalse);
+    });
+
+    test('fil ouvert depuis la liste : retour à la fiche (comportement inchangé)', () {
+      var nav = const MessagerieNav().select(5).openChat(5);
+      nav = nav.closeChat();
+      expect(nav.chatOpen, isFalse);
+      expect(nav.selectedId, 5);
+    });
+
+    test('clic sur « Mes discussions » dans un fil : reset → liste', () {
+      final nav = const MessagerieNav().openChat(7, direct: true).reset();
+      expect(nav.chatOpen, isFalse);
+      expect(nav.selectedId, isNull);
+      expect(nav.openedDirect, isFalse);
+      // Et ne rouvre pas le fil consommé.
+      expect(nav.shouldOpenInitial(7), isFalse);
+    });
+
+    test('« Voir le profil » depuis le fil : fiche seule, sélection gardée', () {
+      final nav = const MessagerieNav().openChat(4).showProfileOnly();
+      expect(nav.chatOpen, isFalse);
+      expect(nav.selectedId, 4);
+    });
+
+    test('fermer la fiche garde le fil ouvert s\'il l\'est', () {
+      final nav = const MessagerieNav().openChat(4).clearSelection();
+      expect(nav.chatOpen, isTrue);
+      expect(nav.selectedId, isNull);
+    });
+  });
 }

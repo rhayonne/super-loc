@@ -8,6 +8,7 @@ import 'package:habitafrance/presentation/widgets/candidature_dialog.dart';
 import 'package:habitafrance/data/models/document_locataire.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/utils/user_message.dart';
+import 'package:habitafrance/presentation/widgets/action_snack.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/theme/app_colors.dart';
@@ -112,12 +113,12 @@ Future<void> showContactDialog(
 }
 
 /// Snackbar de succès d'un envoi de contact/candidature. Avec [onOpen], porte
-/// l'action « Ouvrir la discussion ». Durée explicite : un snackbar **avec
-/// action** peut sinon rester affiché indéfiniment.
+/// l'action « Ouvrir la discussion ». Durée explicite (≥ 10 s avec action,
+/// pour avoir le temps de cliquer ; voir [snackDuration]).
 @visibleForTesting
 SnackBar contactSentSnackBar(String texte, {VoidCallback? onOpen}) => SnackBar(
       content: Text(texte),
-      duration: const Duration(seconds: 6),
+      duration: snackDuration(hasAction: onOpen != null, base: const Duration(seconds: 6)),
       persist: false,
       action: onOpen == null
           ? null
@@ -185,18 +186,27 @@ class _ContactDialogState extends State<ContactDialog> {
   String? _proprioNom;
   CandidatureSelection _candidature = const CandidatureSelection();
 
-  /// Dernier texte pré-rempli par la candidature : on ne l'écrase/retire que
-  /// s'il n'a pas été modifié par le locataire.
+  /// Dernier texte pré-rempli par la candidature (le texte automatique).
   String? _prefill;
 
+  /// Le locataire a tapé dans le champ : son texte n'est **jamais** écrasé ni
+  /// retiré par la candidature (voir [_onCandidature]).
+  bool _userEdited = false;
+
   void _onCandidature(CandidatureSelection sel) {
-    final msg = candidatureDefaultMessage(
-        chambreName: widget.chambreName, immeubleName: widget.immeubleName);
+    final msg = candidatureMessage(
+        chambreName: widget.chambreName,
+        immeubleName: widget.immeubleName,
+        selectedCount: sel.documentIds.length);
     setState(() {
-      if (sel.enabled && _msgCtrl.text.trim().isEmpty) {
+      final vide = _msgCtrl.text.trim().isEmpty;
+      if (sel.enabled && (vide || !_userEdited)) {
+        // Texte absent ou encore automatique : on le (re)génère, le nombre de
+        // documents choisis change la phrase.
         _msgCtrl.text = msg;
         _prefill = msg;
-      } else if (!sel.enabled && _prefill != null && _msgCtrl.text == _prefill) {
+        _userEdited = false;
+      } else if (!sel.enabled && _prefill != null && !_userEdited) {
         _msgCtrl.clear();
         _prefill = null;
       }
@@ -373,7 +383,12 @@ class _ContactDialogState extends State<ContactDialog> {
                   // Un message vide créerait une demande fantôme (sans aucun
                   // message) : on garde le bouton actif seulement s'il y a du
                   // texte → rebuild à chaque frappe.
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (v) => setState(() {
+                    // Seule une frappe fait passer le texte « à lui » (le
+                    // texte automatique est posé par le contrôleur, sans passer
+                    // ici).
+                    _userEdited = v != _prefill;
+                  }),
                   decoration: InputDecoration(
                     labelText: 'Votre message',
                     floatingLabelBehavior: FloatingLabelBehavior.always,

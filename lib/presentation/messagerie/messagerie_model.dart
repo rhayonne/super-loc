@@ -120,3 +120,76 @@ Map<String, int> countByFilter(
     for (final f in filters) f.label: demandes.where(f.matches).length,
   };
 }
+
+/// **Navigation interne** de la messagerie (quelle demande est sélectionnée,
+/// le fil est-il ouvert ?) — Dart pur, donc testable sans Supabase.
+///
+/// Cas qui a motivé l'extraction : un fil ouvert **directement** depuis une
+/// annonce (« Discuter avec le propriétaire », « Ouvrir la discussion ») n'a pas
+/// de liste « derrière lui » dans l'esprit de l'utilisateur ; sa flèche de
+/// retour doit le ramener à la **liste des discussions** (pas à une fiche de
+/// profil, ni rouvrir le fil en boucle).
+class MessagerieNav {
+  /// Demande sélectionnée (fiche de profil).
+  final int? selectedId;
+
+  /// Le fil prend la place de la liste.
+  final bool chatOpen;
+
+  /// Le fil courant a été ouvert depuis l'extérieur (annonce).
+  final bool openedDirect;
+
+  /// Dernière demande externe déjà ouverte : un même `initialDemandeId` n'est
+  /// consommé **qu'une fois**, sinon chaque rechargement le rouvrirait.
+  final int? consumedInitialId;
+
+  const MessagerieNav({
+    this.selectedId,
+    this.chatOpen = false,
+    this.openedDirect = false,
+    this.consumedInitialId,
+  });
+
+  /// La demande externe [wanted] doit-elle être ouverte maintenant ?
+  bool shouldOpenInitial(int? wanted) =>
+      wanted != null && wanted != consumedInitialId && !chatOpen;
+
+  /// Clic sur une ligne : fiche de profil.
+  MessagerieNav select(int id) => MessagerieNav(
+        selectedId: id,
+        consumedInitialId: consumedInitialId,
+      );
+
+  /// Ouvre le fil de [id]. [direct] = demandé depuis l'extérieur (annonce).
+  MessagerieNav openChat(int id, {bool direct = false}) => MessagerieNav(
+        selectedId: id,
+        chatOpen: true,
+        openedDirect: direct,
+        consumedInitialId: direct ? id : consumedInitialId,
+      );
+
+  /// Flèche de retour du fil : la liste. Un fil ouvert directement n'a pas de
+  /// fiche « avant lui » : on désélectionne aussi, pour que le volet étroit
+  /// montre la liste et non la fiche de profil.
+  MessagerieNav closeChat() => MessagerieNav(
+        selectedId: openedDirect ? null : selectedId,
+        consumedInitialId: consumedInitialId,
+      );
+
+  /// Fiche de profil seule (« Voir le profil » depuis le fil).
+  MessagerieNav showProfileOnly() => MessagerieNav(
+        selectedId: selectedId,
+        consumedInitialId: consumedInitialId,
+      );
+
+  /// Referme la fiche (volet) sans toucher au reste.
+  MessagerieNav clearSelection() => MessagerieNav(
+        chatOpen: chatOpen,
+        openedDirect: openedDirect,
+        consumedInitialId: consumedInitialId,
+      );
+
+  /// Retour explicite à la liste (clic sur « Mes discussions » dans le menu
+  /// alors qu'on est déjà dans la messagerie).
+  MessagerieNav reset() => MessagerieNav(consumedInitialId: consumedInitialId);
+}

@@ -97,9 +97,13 @@ class _ProfileAddressSectionState extends State<ProfileAddressSection> {
 
   /// Remet les champs sur les valeurs enregistrées.
   void _loadFields() {
-    _initialAdresse = _savedAdresse;
-    _current = _savedAdresse;
-    _previous = _savedAdresse;
+    // Une adresse déjà enregistrée avec CP + ville collés (« … 14000 Caen »)
+    // les montrerait deux fois : on n'ouvre en édition que la voie, quand la
+    // queue est exactement le code postal + la ville enregistrés.
+    final rue = streetOnly(_savedAdresse, postcode: _savedCp, city: _savedVille);
+    _initialAdresse = rue;
+    _current = rue;
+    _previous = rue;
     _cpCtrl.text = _savedCp;
     _villeCtrl.text = _savedVille;
     _fieldKey = UniqueKey();

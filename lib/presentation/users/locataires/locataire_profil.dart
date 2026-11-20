@@ -134,6 +134,10 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
   /// annonce déjà contactée). Remis à null une fois consommé.
   int? _openDemandeId;
 
+  /// Incrémenté quand « Mes discussions » est recliqué dans le menu alors
+  /// qu'on y est déjà (ex. dans un fil) : la messagerie revient à sa liste.
+  int _messagesResetToken = 0;
+
   /// Dernier index de menu sélectionné (pour ne rafraîchir que sur un vrai
   /// changement de section, pas au collapse/expand de la sidebar).
   // Source de vérité de la section courante (le sidebar personnalisé pilote via
@@ -254,6 +258,7 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
   void _go(int idx) {
     final changed = idx != _navIndex;
     setState(() {
+      if (!changed && idx == _idxMessages) _messagesResetToken++;
       _navIndex = idx;
       _selectedChambreId = null;
     });
@@ -593,6 +598,7 @@ class _LocataireProfilPageState extends State<LocataireProfilPage>
         initialDemandeId: _openDemandeId,
         onInitialDemandeConsumed: () => _openDemandeId = null,
         onVoirAnnonce: _openChambre,
+        resetToListToken: _messagesResetToken,
       ),
       _idxDocuments => _DocumentsSection(
         key: ValueKey('doc$_docSub'),
@@ -1159,11 +1165,13 @@ class _MesDiscussionsTab extends StatelessWidget {
   final int? initialDemandeId;
   final VoidCallback? onInitialDemandeConsumed;
   final void Function(int chambreId)? onVoirAnnonce;
+  final int resetToListToken;
 
   const _MesDiscussionsTab({
     this.initialDemandeId,
     this.onInitialDemandeConsumed,
     this.onVoirAnnonce,
+    this.resetToListToken = 0,
   });
 
   @override
@@ -1173,6 +1181,7 @@ class _MesDiscussionsTab extends StatelessWidget {
     initialDemandeId: initialDemandeId,
     onInitialDemandeConsumed: onInitialDemandeConsumed,
     onVoirAnnonce: onVoirAnnonce,
+    resetToListToken: resetToListToken,
   );
 }
 
@@ -1788,14 +1797,22 @@ class _ProfilSectionState extends State<_ProfilSection> {
 
                           // ── Nom complet ──────────────────────────────────────
                           _fieldLabel('NOM COMPLET'),
-                          TextField(
-                            controller: _nameCtrl,
-                            enabled: _isEditing,
-                            textCapitalization: TextCapitalization.words,
-                            decoration: const InputDecoration(
-                              hintText: 'Jean Dupont',
+                          // Lecture : même champ statique que e-mail/téléphone (un
+                          // TextField désactivé paraissait un placeholder grisé).
+                          if (_isEditing)
+                            TextField(
+                              controller: _nameCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              decoration: const InputDecoration(
+                                hintText: 'Jean Dupont',
+                              ),
+                            )
+                          else
+                            _staticField(
+                              _nameCtrl.text.trim().isEmpty
+                                  ? '—'
+                                  : _nameCtrl.text,
                             ),
-                          ),
                           const SizedBox(height: AppSpacing.lg),
 
                           // ── E-mail ───────────────────────────────────────────

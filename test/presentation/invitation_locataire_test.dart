@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/presentation/reset_password_page.dart';
@@ -120,6 +122,21 @@ void main() {
         expect(t, contains('demandez un nouveau lien'));
       },
     );
+    test('réinitialisation et inconnu : conseillent d\'ouvrir vite, sans chiffre', () {
+      for (final t in [expiredLinkText(invitation: false), expiredLinkText()]) {
+        expect(t, contains('rapidement'));
+        expect(t, contains('même navigateur'));
+        // Aucune durée promise : la fenêtre PKCE dépend de l'environnement.
+        expect(RegExp(r'\d').hasMatch(t), isFalse);
+        expect(t, isNot(contains('un certain temps')));
+      }
+    });
+    test('modèle d\'e-mail recovery : même consigne, sans durée chiffrée', () {
+      final html = File('supabase/templates/recovery.html').readAsStringSync();
+      expect(html, contains('rapidement'));
+      expect(html, contains('même navigateur'));
+      expect(html, isNot(contains("un certain temps")));
+    });
     test('réinitialisation et inconnu : conseillent même navigateur + adresse', () {
       const conseil =
           'Redemandez un lien depuis le même navigateur et la même adresse.';

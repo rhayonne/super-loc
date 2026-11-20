@@ -20,6 +20,14 @@ import 'package:material_ui/material_ui.dart';
 const String _kRedemanderLien =
     'Redemandez un lien depuis le même navigateur et la même adresse.';
 
+/// Conseil de rapidité du lien de réinitialisation. Volontairement **sans
+/// durée chiffrée** : la fenêtre PKCE de GoTrue (`flow_state`) est réglable
+/// selon l'environnement (5 min par défaut) et on ne doit pas promettre un
+/// nombre faux.
+const String _kOuvrirVite =
+    'Ouvrez le lien rapidement (dans les minutes qui suivent), dans le même '
+    'navigateur que celui où vous avez fait la demande.';
+
 /// Texte de l'écran « lien expiré ». [invitation] : `true` = lien d'une
 /// invitation (compte à activer), `false` = réinitialisation de mot de passe,
 /// `null` = on ne sait pas (cas actuel de la route `/reset-password`, GoTrue ne
@@ -34,14 +42,12 @@ String expiredLinkText({bool? invitation}) {
     case false:
       return 'Ce lien de réinitialisation a expiré ou a déjà été utilisé, ou il '
           'n\'a pas été ouvert dans le bon navigateur.\n\n'
-          'Ouvrez le lien dans le même navigateur que celui où vous avez fait '
-          'la demande, ou demandez un nouveau lien.\n\n'
+          '$_kOuvrirVite Sinon, demandez un nouveau lien.\n\n'
           '$_kRedemanderLien';
     case null:
       return 'Ce lien a expiré ou a déjà été utilisé, ou il n\'a pas été '
           'ouvert dans le bon navigateur.\n\n'
-          'Ouvrez le lien dans le même navigateur que celui où vous avez fait '
-          'la demande, ou demandez un nouveau lien.\n\n'
+          '$_kOuvrirVite Sinon, demandez un nouveau lien.\n\n'
           '$_kRedemanderLien\n\n'
           'Si c\'était une invitation, demandez à la personne qui vous a '
           'invité de la renvoyer.';

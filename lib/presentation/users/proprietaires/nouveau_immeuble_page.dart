@@ -2,6 +2,7 @@ import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthL
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
+import 'package:habitafrance/presentation/widgets/action_snack.dart';
 import 'package:habitafrance/data/datasources/address_search.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/charges_reference.dart';
@@ -765,9 +766,12 @@ class _NouveauImmeublePageState extends State<NouveauImmeublePage> {
               hasNextStep: widget.onAjouterChambre != null,
             ),
           ),
-          duration: _isEditing
-              ? const Duration(seconds: 4)
-              : const Duration(seconds: 8),
+          duration: snackDuration(
+            hasAction: !_isEditing && widget.onAjouterChambre != null,
+            base: _isEditing
+                ? const Duration(seconds: 4)
+                : const Duration(seconds: 8),
+          ),
           action: (!_isEditing && widget.onAjouterChambre != null)
               ? SnackBarAction(
                   label: 'Ajouter une chambre',

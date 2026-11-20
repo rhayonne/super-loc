@@ -49,6 +49,8 @@ void main() {
     // Fourni (type « un seul fichier ») → « Remplacer », pas « Ajouter »
     expect(find.text('Remplacer'), findsOneWidget);
     expect(find.text('Ajouter'), findsOneWidget);
+    // Le titre « Mon dossier » appartient à la barre du dessus, pas au corps.
+    expect(find.text('Mon dossier'), findsNothing);
   });
 
   testWidgets('un garant ajoute ses propres cases', (t) async {

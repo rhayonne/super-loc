@@ -94,14 +94,25 @@ List<DossierChoice> buildDossierChoices({
   ];
 }
 
-/// Message pré-rempli de la candidature (modifiable).
-String candidatureDefaultMessage({String? chambreName, required String immeubleName}) {
+/// Message pré-rempli de la candidature (modifiable). **Dynamique** : la phrase
+/// « Vous trouverez les pièces de mon dossier jointes… » n'apparaît que si au
+/// moins un document est sélectionné ([selectedCount] > 0) — sinon elle
+/// promettrait des pièces que le propriétaire ne recevra jamais.
+String candidatureMessage({
+  String? chambreName,
+  required String immeubleName,
+  required int selectedCount,
+}) {
   final bien = chambreName == null || chambreName.isEmpty
       ? immeubleName
       : '$chambreName ($immeubleName)';
+  if (selectedCount > 0) {
+    return 'Bonjour, je souhaite candidater pour $bien. '
+        'Vous trouverez les pièces de mon dossier jointes à cette candidature. '
+        'Je reste à votre disposition pour tout complément.';
+  }
   return 'Bonjour, je souhaite candidater pour $bien. '
-      'Vous trouverez les pièces de mon dossier jointes à cette candidature. '
-      'Je reste à votre disposition pour tout complément.';
+      "N'hésitez pas à me contacter pour la suite.";
 }
 
 /// Le message a été envoyé mais le partage du dossier a échoué (rien n'est

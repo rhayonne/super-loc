@@ -57,6 +57,10 @@ class MessagerieView extends StatefulWidget {
   /// Les écrans qui affichent leurs fiches dans le cadre passent la leur.
   final void Function(int chambreId)? onVoirAnnonce;
 
+  /// Incrémenté par l'hôte quand l'utilisateur clique « Mes discussions » dans
+  /// le menu alors que la messagerie est déjà affichée : ramène à la liste.
+  final int resetToListToken;
+
   const MessagerieView({
     super.key,
     required this.role,
@@ -64,6 +68,7 @@ class MessagerieView extends StatefulWidget {
     this.initialDemandeId,
     this.onInitialDemandeConsumed,
     this.onVoirAnnonce,
+    this.resetToListToken = 0,
   });
 
   @override
@@ -89,11 +94,10 @@ class _MessagerieViewState extends State<MessagerieView>
   String _query = '';
   MessagerieStatutFilter? _statutFilter;
 
-  /// Demande sélectionnée (fiche de profil).
-  int? _selectedId;
-
-  /// Le fil prend la place de la liste.
-  bool _chatOpen = false;
+  /// Navigation interne (sélection, fil ouvert) — voir [MessagerieNav].
+  MessagerieNav _nav = const MessagerieNav();
+  int? get _selectedId => _nav.selectedId;
+  bool get _chatOpen => _nav.chatOpen;
 
   @override
   Set<String> get watchedEntities => {'demandes', 'messages'};
@@ -114,6 +118,11 @@ class _MessagerieViewState extends State<MessagerieView>
     final wanted = widget.initialDemandeId;
     if (wanted != null && wanted != old.initialDemandeId) {
       _openDemandeById(wanted);
+    }
+    // Clic sur « Mes discussions » dans le menu alors qu'on y est déjà :
+    // retour à la liste.
+    if (widget.resetToListToken != old.resetToListToken) {
+      setState(() => _nav = _nav.reset());
     }
   }
 
@@ -144,12 +153,11 @@ class _MessagerieViewState extends State<MessagerieView>
         _loading = false;
         _error = null;
         if (_selectedId != null && !data.any((d) => d.id == _selectedId)) {
-          _selectedId = null;
-          _chatOpen = false;
+          _nav = _nav.reset();
         }
       });
       final wanted = widget.initialDemandeId;
-      if (wanted != null && !_chatOpen) _openDemandeById(wanted);
+      if (_nav.shouldOpenInitial(wanted)) _openDemandeById(wanted!);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -172,18 +180,12 @@ class _MessagerieViewState extends State<MessagerieView>
       );
 
   void _select(DemandeContactModel d) {
-    setState(() {
-      _selectedId = d.id;
-      _chatOpen = false;
-    });
+    setState(() => _nav = _nav.select(d.id));
   }
 
   /// Ouvre le fil. Côté propriétaire, `nouveau` → `non_repondu` (vu).
-  Future<void> _openChat(DemandeContactModel d) async {
-    setState(() {
-      _selectedId = d.id;
-      _chatOpen = true;
-    });
+  Future<void> _openChat(DemandeContactModel d, {bool direct = false}) async {
+    setState(() => _nav = _nav.openChat(d.id, direct: direct));
     if (_config.canManageStatut && d.statut == StatutDemande.nouveau) {
       try {
         await DemandesContactDatasource.markVu(d.id);
@@ -196,12 +198,12 @@ class _MessagerieViewState extends State<MessagerieView>
   void _openDemandeById(int id) {
     final d = _demandes.where((x) => x.id == id).firstOrNull;
     if (d == null) return; // pas encore chargé : `_load` réessaiera.
-    _openChat(d);
+    _openChat(d, direct: true);
     widget.onInitialDemandeConsumed?.call();
   }
 
   void _closeChat() {
-    setState(() => _chatOpen = false);
+    setState(() => _nav = _nav.closeChat());
     _load();
   }
 
@@ -216,7 +218,7 @@ class _MessagerieViewState extends State<MessagerieView>
   Future<void> _ignorer(DemandeContactModel d) async {
     try {
       await DemandesContactDatasource.ignorer(d.id);
-      if (mounted) setState(() => _chatOpen = false);
+      if (mounted) setState(() => _nav = _nav.closeChat());
       await _load();
     } catch (e) {
       if (mounted) {
@@ -462,10 +464,10 @@ class _MessagerieViewState extends State<MessagerieView>
         label: _config.statutLabel(d),
         color: statutColor(_config, d),
       ),
-      onBack: showBack ? () => setState(() => _selectedId = null) : null,
+      onBack: showBack ? () => setState(() => _nav = _nav.clearSelection()) : null,
       // Fermer la fiche : elle est un volet, pas une page — on doit pouvoir
       // la refermer et revenir à la seule liste.
-      onClose: () => setState(() => _selectedId = null),
+      onClose: () => setState(() => _nav = _nav.clearSelection()),
       // Dossier partagé à la candidature (F2) : lecture seule pour le
       // propriétaire, « Retirer l'accès » pour le locataire. Clé par demande.
       extra: SharedDossierBlock(
@@ -515,7 +517,7 @@ class _MessagerieViewState extends State<MessagerieView>
           IconButton(
             icon: const Icon(Icons.badge_outlined),
             tooltip: 'Voir le profil',
-            onPressed: () => setState(() => _chatOpen = false),
+            onPressed: () => setState(() => _nav = _nav.showProfileOnly()),
           ),
         // Ignorer une demande est réservé au propriétaire (droit
         // `demandes.manage` : les sous-comptes d'entreprise sans ce droit ne

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:habitafrance/data/models/profile_visibility.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/presentation/widgets/profile_visibility_section.dart';
+import 'package:habitafrance/presentation/widgets/user_profile_card.dart';
 import 'package:material_ui/material_ui.dart';
 
 UsersClient _profile({DateTime? dob, String? phone, ProfileVisibility? vis}) =>
@@ -59,5 +60,26 @@ void main() {
         ));
     expect(find.text('+33612345678'), findsNothing);
     expect(find.text('30 ans'), findsOneWidget);
+  });
+
+  test('previewHeightFor : croît avec le nombre de champs, au moins une ligne', () {
+    expect(previewHeightFor(0), previewHeightFor(1));
+    expect(previewHeightFor(3), greaterThan(previewHeightFor(2)));
+  });
+
+  testWidgets('aperçu : l\'e-mail (dernier champ) n\'est pas coupé par le cadre',
+      (t) async {
+    await _pump(
+        t,
+        _profile(
+          dob: DateTime(1998, 3, 4),
+          phone: '+33612345678',
+          vis: ProfileVisibility.consentiDefaults,
+        ));
+    final mail = find.text('theo@exemple.fr');
+    expect(mail, findsOneWidget);
+    final frame = find.ancestor(
+        of: find.byType(UserProfileCard), matching: find.byType(Container)).first;
+    expect(t.getRect(mail).bottom, lessThanOrEqualTo(t.getRect(frame).bottom));
   });
 }

@@ -62,4 +62,27 @@ void main() {
     expect(find.text('Enregistrer'), findsOneWidget);
     expect(find.text('Annuler'), findsNothing);
   });
+
+  testWidgets('édition d\'une adresse legacy « … 14000 Caen » : le champ n\'affiche que la rue',
+      (t) async {
+    await _pump(t,
+        _p(adresse: '24 Rue Saint-Pierre 14000 Caen', cp: '14000', ville: 'Caen'));
+    await t.tap(find.text('Modifier'));
+    await t.pump();
+    expect(find.widgetWithText(TextField, '24 Rue Saint-Pierre'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '24 Rue Saint-Pierre 14000 Caen'),
+        findsNothing);
+    expect(find.widgetWithText(TextField, '14000'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Caen'), findsOneWidget);
+  });
+
+  testWidgets('édition : la queue qui ne correspond pas au CP/ville enregistrés est gardée',
+      (t) async {
+    await _pump(t,
+        _p(adresse: '24 Rue Saint-Pierre 75001 Paris', cp: '14000', ville: 'Caen'));
+    await t.tap(find.text('Modifier'));
+    await t.pump();
+    expect(find.widgetWithText(TextField, '24 Rue Saint-Pierre 75001 Paris'),
+        findsOneWidget);
+  });
 }

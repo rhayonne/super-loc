@@ -260,6 +260,57 @@ void main() {
     });
   });
 
+  group('message de candidature dynamique', () {
+    Future<void> openWithDoc(WidgetTester t) => _open(t,
+        outcomes: [],
+        send: (_, _) async {},
+        loadTypes: () async => const [
+              DocumentTypeRef(
+                  code: 'rib', label: 'RIB', categorie: 'locataire', ordre: 1),
+            ],
+        loadDocs: (_) async => [
+              DocumentLocataire(
+                  id: 1,
+                  ownerId: 'u1',
+                  typeCode: 'rib',
+                  nomFichier: 'rib.png',
+                  storagePath: 'coffre/u1/1.png',
+                  mime: 'image/png',
+                  taille: 1),
+            ]);
+    String texte(WidgetTester t) =>
+        t.widget<TextField>(_champ).controller!.text;
+
+    testWidgets('sans document : pas de « pièces jointes » ; avec : oui ; décoché : retire',
+        (t) async {
+      await openWithDoc(t);
+      await t.tap(find.byKey(const ValueKey('candidature-switch')));
+      await t.pumpAndSettle();
+      expect(texte(t), contains('candidater pour Chambre 1 (Résidence Test)'));
+      expect(texte(t), isNot(contains('jointes')));
+      await t.tap(find.byKey(const ValueKey('candidature-doc-1')));
+      await t.pump();
+      expect(texte(t), contains('pièces de mon dossier jointes'));
+      await t.tap(find.byKey(const ValueKey('candidature-doc-1')));
+      await t.pump();
+      expect(texte(t), isNot(contains('jointes')));
+    });
+
+    testWidgets('texte modifié par le locataire : jamais écrasé', (t) async {
+      await openWithDoc(t);
+      await t.tap(find.byKey(const ValueKey('candidature-switch')));
+      await t.pumpAndSettle();
+      await t.enterText(_champ, 'Mon texte à moi');
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('candidature-doc-1')));
+      await t.pump();
+      expect(texte(t), 'Mon texte à moi');
+      await t.tap(find.byKey(const ValueKey('candidature-switch')));
+      await t.pumpAndSettle();
+      expect(texte(t), 'Mon texte à moi');
+    });
+  });
+
   group('P5 — snackbar après envoi', () {
     test('avec fil : action « Ouvrir la discussion », durée explicite', () {
       var ouvert = 0;
@@ -267,7 +318,7 @@ void main() {
       expect(sb.action?.label, 'Ouvrir la discussion');
       sb.action!.onPressed();
       expect(ouvert, 1);
-      expect(sb.duration, const Duration(seconds: 6));
+      expect(sb.duration, const Duration(seconds: 10));
     });
 
     test('sans quadro / sans fil : pas d\'action', () {

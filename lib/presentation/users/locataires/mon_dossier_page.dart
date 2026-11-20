@@ -199,8 +199,8 @@ class _MonDossierPageState extends State<MonDossierPage> {
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.lg),
       children: [
-        Text('Mon dossier', style: AppTypography.titleLg),
-        const SizedBox(height: AppSpacing.xs),
+        // Pas de titre « Mon dossier » ici : la barre du dessus (AppTopBar de
+        // Documents, ou l'en-tête du pop-up de candidature) le porte déjà.
         Text(
           'Déposez chaque document une seule fois : vous le réutilisez ensuite '
           'pour vos locations. $fournis / ${slots.length} fournis.',

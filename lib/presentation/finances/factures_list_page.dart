@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:habitafrance/presentation/widgets/action_snack.dart';
 import 'package:habitafrance/presentation/widgets/app_error_state.dart';
 import 'package:habitafrance/utils/user_message.dart';
 import 'package:intl/intl.dart';
@@ -557,7 +558,7 @@ class _RecettesTabState extends State<RecettesTab> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text(message),
-        duration: const Duration(seconds: 4),
+        duration: snackDuration(hasAction: true),
         action: SnackBarAction(
           label: 'Annuler',
           onPressed: () async {
