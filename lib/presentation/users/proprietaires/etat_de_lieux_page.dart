@@ -88,8 +88,9 @@ final _dateFmt = DateFormat('dd/MM/yyyy');
 // Larguras fixes des colonnes du tableau EDL (partagées entre header et lignes)
 
 // Largeurs de colonnes compactées pour que la table tienne sans débordement
-// dès que le menu latéral est déployé (≈ 940 px utiles). En dessous de 950 px
-// la table bascule en cartes (voir `isNarrow`).
+// (colonnes fixes ≈ 690 px + Immeuble/Locataire flexibles). En dessous de
+// `AppBreakpoints.edlProprietaireTableToCards` (1300 px) la table bascule en
+// cartes (voir `isNarrow`).
 const double _colType = 100.0; // Type immeuble + meublé + Collectif/Individuel
 const double _colSens = 74.0; // Entrée / Sortie
 const double _colEtat = 82.0;
@@ -2410,7 +2411,9 @@ class _EdlTableCardState extends State<_EdlTableCard> {
     return LayoutBuilder(
       builder: (context, constraints) => _buildCard(
         context,
-        isNarrow: constraints.maxWidth < AppBreakpoints.tableToCards,
+        isNarrow: AppBreakpoints.edlProprietaireUsesCards(
+          constraints.maxWidth,
+        ),
       ),
     );
   }
@@ -5464,12 +5467,14 @@ class _EdlDetailProprietairePageState
               ? "État des lieux d'entrée"
               : 'État des lieux de sortie',
           leading: BackButton(onPressed: widget.onClose),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
+          wrapTrailing: true, // barre chargée : les actions passent à la ligne
+          trailing: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
             children: [
               if (widget.vueSelector != null) ...[
                 widget.vueSelector!,
-                const SizedBox(width: AppSpacing.md),
               ],
               // Dossier du locataire (lecture seule) : aussi depuis la vue
               // résumée d'un EDL individuel — pas seulement la détaillée.
@@ -5485,7 +5490,6 @@ class _EdlDetailProprietairePageState
                     locataireNom: edl.locataireNom,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
               ],
               DocumentPdfButton(
                 onPressed: () {
@@ -5502,7 +5506,6 @@ class _EdlDetailProprietairePageState
                   }
                 },
               ),
-              const SizedBox(width: AppSpacing.sm),
               if (widget.onAvenant != null)
                 FilledButton.icon(
                   onPressed: widget.onAvenant,

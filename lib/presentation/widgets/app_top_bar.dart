@@ -102,20 +102,27 @@ class AppTopBar extends StatelessWidget {
     final scope = TopBarMenuScope.of(context);
     final effectiveLeading = leading ?? scope?.menuButton;
 
+    // `header` : les lecteurs d'écran peuvent sauter de titre en titre.
+    // Barre chargée (`wrapTrailing`) : le titre est borné à [wrapTitleMaxWidth]
+    // — on lui laisse 2 lignes plutôt que de couper « EDL — Résidence Les
+    // Tilleuls · Chambr… », avec une infobulle pour le texte complet. Barre
+    // normale : 1 ligne (la hauteur ne change jamais d'un écran à l'autre).
+    Widget titleText = Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: AppTypography.titleLg,
+        maxLines: wrapTrailing ? 2 : 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+    if (wrapTrailing) titleText = Tooltip(message: title, child: titleText);
+
     final titleBlock = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // `header` : les lecteurs d'écran peuvent sauter de titre en titre.
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: AppTypography.titleLg,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
+        titleText,
         if (subtitle != null && subtitle!.isNotEmpty)
           Text(
             subtitle!,

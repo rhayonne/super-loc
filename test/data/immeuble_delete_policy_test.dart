@@ -67,4 +67,45 @@ void main() {
       expect(m, isNot(contains('Seront aussi')));
     });
   });
+
+  group('countEdlRows (collectif interne invisible)', () {
+    test('ne compte comme « visibles » que ce que la liste affiche', () {
+      // Bail individuel : 3 privatifs + 1 collectif interne = 3 visibles.
+      final r = countEdlRows([
+        for (var i = 0; i < 3; i++)
+          {'partie': 'privative', 'type_bail': 'individuel'},
+        {'partie': 'commune', 'type_bail': 'individuel'},
+      ]);
+      expect(r.visibles, 3);
+      expect(r.internes, 1);
+    });
+
+    test('le commune d\'un bail location reste visible', () {
+      final r = countEdlRows([
+        {'partie': 'commune', 'type_bail': 'location'},
+      ]);
+      expect(r.visibles, 1);
+      expect(r.internes, 0);
+    });
+
+    test('le message annonce 3 et non 4', () {
+      final r = countEdlRows([
+        for (var i = 0; i < 3; i++)
+          {'partie': 'privative', 'type_bail': 'individuel'},
+        {'partie': 'commune', 'type_bail': 'individuel'},
+      ]);
+      final v = evaluateImmeubleDelete(
+        ImmeubleDeleteCounts(edl: r.visibles, edlInternes: r.internes),
+      );
+      expect(v.allowed, isFalse);
+      expect(v.reasons.single, startsWith('3 états des lieux'));
+    });
+
+    test('seul le collectif interne : bloque encore, sans compter', () {
+      final v = evaluateImmeubleDelete(const ImmeubleDeleteCounts(edlInternes: 1));
+      expect(v.allowed, isFalse);
+      expect(v.reasons.single, isNot(contains('1 ')));
+      expect(v.reasons.single, contains('contrat'));
+    });
+  });
 }

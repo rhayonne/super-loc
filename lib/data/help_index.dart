@@ -246,8 +246,8 @@ const List<HelpEntry> kHelpEntries = [
   HelpEntry(
     id: 'quittance',
     title: 'Quittance de loyer / reçu',
-    path: 'Finances › Recettes › bouton Document sur la ligne payée',
-    hint: "Disponible une fois la ligne marquée « Reçu » ; « Prévenir » avertit le locataire.",
+    path: 'Finances › Recettes › « Voir la quittance » / « Voir le reçu » sur la ligne payée',
+    hint: "Disponible une fois le paiement soldé (statut « Reçu »). « Voir la quittance » pour un loyer, « Voir le reçu » pour un dépôt ou un acompte ; ⋮ › « Prévenir » avertit le locataire.",
     keywords: [
       'quittance', 'reçu', 'justificatif', 'attestation de paiement',
       'reçu de dépôt', 'pdf loyer',

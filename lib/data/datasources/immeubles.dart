@@ -141,8 +141,18 @@ class ImmeublesDatasource {
         .select('id, est_loue')
         .eq('immeuble_id', id);
     final chambresList = (chambres as List).cast<Map<String, dynamic>>();
+    // Collectif interne d'un bail individuel = invisible pour l'utilisateur :
+    // on ne compte que les EDL qu'il voit dans ses listes.
+    final edlRows = await _client
+        .from('etat_de_lieux')
+        .select('partie, type_bail')
+        .eq('immeuble_id', id);
+    final edlCount = countEdlRows(
+      (edlRows as List).cast<Map<String, dynamic>>(),
+    );
     return ImmeubleDeleteCounts(
-      edl: await n('etat_de_lieux'),
+      edl: edlCount.visibles,
+      edlInternes: edlCount.internes,
       recettes: await n('Recettes'),
       factures: await n('Factures'),
       demandes: await n('Demandes_Contact'),

@@ -39,6 +39,18 @@ class AppBreakpoints {
   /// / Propriétaire n'avaient plus que ~50 px. Les cartes prennent le relais.
   static const double edlLocataireTableToCards = 1000;
 
+  /// Seuil **tableau → cartes** du tableau d'états des lieux du **propriétaire**
+  /// (Vision générale / Entrée / Sortie) : 8 colonnes de largeur fixe + actions
+  /// (~690 px) ne laissent, avec la sidebar déployée (contenu ≈ 1008 px pour une
+  /// fenêtre de 1248 px), que ~50 px à la colonne IMMEUBLE (« Luc… »). Les
+  /// cartes prennent le relais en dessous de 1300 px, comme pour les recettes.
+  static const double edlProprietaireTableToCards = 1300;
+
+  /// Vrai si le tableau d'EDL du propriétaire doit s'afficher en **cartes**
+  /// pour une [width] de composant donnée (largeur réelle, pas de la fenêtre).
+  static bool edlProprietaireUsesCards(double width) =>
+      width < edlProprietaireTableToCards;
+
   /// Fiches d'**état des lieux** : largeur (de la zone de contenu, pas de la
   /// fenêtre) à partir de laquelle les cartes BIEN · LOCATAIRE · DATES tiennent
   /// sur **trois** colonnes. En dessous, la colonne LOCATAIRE était écrasée

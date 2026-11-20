@@ -103,4 +103,29 @@ void main() {
         (w.child as Text).data == 'Mes Chambres'));
     expect(sem.properties.header, isTrue);
   });
+
+  testWidgets('barre chargée (wrapTrailing) : titre sur 2 lignes + infobulle',
+      (tester) async {
+    const titre = 'EDL — Résidence Les Tilleuls · Chambre 12 (colocation)';
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AppTopBar(
+          title: titre,
+          wrapTrailing: true,
+          trailing: Wrap(children: const [Text('Enregistrer')]),
+        ),
+      ),
+    ));
+    final t = tester.widget<Text>(find.text(titre));
+    expect(t.maxLines, 2);
+    expect(find.byTooltip(titre), findsOneWidget);
+  });
+
+  testWidgets('barre normale : titre sur 1 ligne, sans infobulle', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: AppTopBar(title: 'Mes Chambres')),
+    ));
+    expect(tester.widget<Text>(find.text('Mes Chambres')).maxLines, 1);
+    expect(find.byTooltip('Mes Chambres'), findsNothing);
+  });
 }

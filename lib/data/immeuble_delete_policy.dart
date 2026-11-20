@@ -1,3 +1,5 @@
+import 'package:habitafrance/data/models/etat_de_lieux.dart';
+
 /// Règle de **suppression d'un immeuble** — Dart pur, testable sans base.
 ///
 /// Un immeuble peut être supprimé tant qu'il n'a **aucun historique** : pas
@@ -11,8 +13,17 @@
 /// base garde la trace (contrats, comptabilité) et « Désactiver » reste la
 /// voie pour retirer l'immeuble de l'annonce.
 class ImmeubleDeleteCounts {
-  /// États des lieux (tous : entrée, sortie, actifs ou non) — un EDL = un bail.
+  /// États des lieux **visibles** (entrée, sortie, actifs ou non) — un EDL = un
+  /// bail. N'inclut **pas** le collectif interne d'un bail individuel (voir
+  /// [edlInternes] et [countEdlRows]) : l'utilisateur ne le voit nulle part.
   final int edl;
+
+  /// Collectifs internes de bail individuel (`partie=commune` +
+  /// `type_bail=individuel`, cf. `EtatDesLieuxModel.isCollectifInterne`).
+  /// Ils bloquent aussi la suppression (la base les garde) mais ne sont jamais
+  /// comptés dans le message : « 4 états des lieux » alors que la liste n'en
+  /// montre que 3 était incompréhensible.
+  final int edlInternes;
   final int recettes;
   final int factures;
   final int demandes;
@@ -32,6 +43,7 @@ class ImmeubleDeleteCounts {
 
   const ImmeubleDeleteCounts({
     this.edl = 0,
+    this.edlInternes = 0,
     this.recettes = 0,
     this.factures = 0,
     this.demandes = 0,
@@ -71,7 +83,10 @@ ImmeubleDeleteVerdict evaluateImmeubleDelete(ImmeubleDeleteCounts c) {
   final reasons = <String>[
     if (c.edl > 0)
       _plural(c.edl, 'un état des lieux ou bail y est lié',
-          'états des lieux / baux y sont liés'),
+          'états des lieux / baux y sont liés')
+    else if (c.edlInternes > 0)
+      // Reste uniquement le collectif interne (invisible) d'un contrat.
+      'un contrat (parties communes) y est encore lié',
     if (c.chambresLouees > 0)
       _plural(c.chambresLouees, 'une chambre est louée',
           'chambres sont louées'),
@@ -111,4 +126,22 @@ String immeubleDeleteConfirmMessage(String nom, ImmeubleDeleteCounts c) {
               '(ils seront simplement détachés).';
   return "L'immeuble « $nom » sera supprimé définitivement.$contenu$lots "
       'Cette action est irréversible.';
+}
+
+/// Sépare les lignes `etat_de_lieux` (`partie`, `type_bail`) de l'immeuble en
+/// **EDL visibles** et **collectifs internes**. Même prédicat que
+/// `EtatDesLieuxModel.isCollectifInterne` (partie commune d'un bail
+/// individuel), appliqué aux valeurs brutes de la base — [PartieEdl.raw] évite
+/// de réécrire la chaîne `commune` à la main.
+({int visibles, int internes}) countEdlRows(
+  Iterable<Map<String, dynamic>> rows,
+) {
+  var internes = 0;
+  var visibles = 0;
+  for (final r in rows) {
+    final interne = r['partie'] == PartieEdl.commune.raw &&
+        r['type_bail'] == 'individuel';
+    interne ? internes++ : visibles++;
+  }
+  return (visibles: visibles, internes: internes);
 }

@@ -86,4 +86,14 @@ void main() {
       expect(d.name.startsWith('locataire'), isFalse, reason: d.name);
     }
   });
+
+  test('quittance : cite les vrais boutons, plus « Document »', () {
+    final e = kHelpEntries.firstWhere((e) => e.id == 'quittance');
+    expect(e.path, contains('Voir la quittance'));
+    expect(e.path, contains('Voir le reçu'));
+    expect(e.path, isNot(contains('bouton Document')));
+    // « Reçu » = statut de la ligne ; le document s'appelle « Voir le reçu ».
+    expect(e.hint, contains('« Voir la quittance »'));
+    expect(e.hint, contains('« Voir le reçu »'));
+  });
 }
