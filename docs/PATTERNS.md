@@ -217,6 +217,8 @@ Texto em linha/coluna: `maxLines` + `ellipsis`.
   o texto diz **o que será perdido**. Já adotado em « Retirer l'accès » (dossier partagé), suppression de document do coffre e suppression d'EDL; as ~50 confirmações antigas (`showDialog<bool>` ad hoc) migram aos poucos.
   Confirmações com regras próprias ficam em arquivos dedicados. Exemplos: [`edl_confirmations.dart`](../lib/presentation/widgets/edl_confirmations.dart) (`showConfirmUnlinkGarant`, `showConfirmSignerAvecEtatsManquants`).
   Ações **irreversíveis em dados** (assinar) mostram o documento antes (« Confirmer ma signature », W2-7).
+- **Snackbar com ação** (« Ouvrir la discussion », « Ajouter une chambre »…) dura **≥ 10 s** (`snackDuration(hasAction: true)`, [`action_snack.dart`](../lib/presentation/widgets/action_snack.dart)); sem ação, curto (4 s). Usabilidade: 6 s não dava tempo de clicar.
+- **Texto pré-preenchido e editável** (ex.: mensagem de candidatura): é **dinâmico** conforme a seleção (`candidatureMessage(selectedCount:)`) e só é regenerado enquanto o utilizador **não o editou** (`_userEdited`); nunca sobrescrever o que ele digitou.
 - Validadores em francês: o locale da app é só `fr` (`appSupportedLocales`); com `en` na lista os validadores saíam em inglês.
 - Erros de auth passam por `authErrorMessage` ([`auth_error.dart`](../lib/utils/auth_error.dart)). **Qualquer outro erro técnico** (Postgrest, Storage, rede, timeout)
   passa por **`userMessage(e, contexte: …)`** ([`user_message.dart`](../lib/utils/user_message.dart)): traduz para uma frase em francês e manda o detalhe para `debugPrint`.
@@ -302,6 +304,7 @@ Leituras secundárias cujo fracasso faria uma seção sumir deixam de ser mudas:
 (ex.: `HomePage._detailImmeubleId`/`_detailChambreId`). Cada fiche tem **seta de voltar** (« Retour »). Sem sessão, trocar de seção fecha a fiche aberta.
 **Exceção que existe de facto:** previews de PDF e a galeria de fotos em tela cheia são `MaterialPageRoute` (com `AppBar` própria); rotas públicas fora do shell (`/chambre`, `/reset-password`, `creer_compte_*`).
 **Sessão expirada**: saída **involuntária** → limpa a pilha, abre o login com `kSessionExpiredMessage`; saída voluntária → sem mensagem; rotas autogeridas (`_kSelfManagedRoutes`) não são fechadas por um `signedOut`.
+**Messagerie**: um fil aberto **diretamente** de uma anúncio (`initialDemandeId`) volta à **lista** de discussões (seta do fil e re-clique em « Mes discussions » no menu via `resetToListToken`); estado em `MessagerieNav` ([`messagerie_model.dart`](../lib/presentation/messagerie/messagerie_model.dart), puro e testado). Uma `initialDemandeId` é consumida **uma só vez**.
 **Deep-link:** não invente rotas; a seção do perfil vive no state (ver nota do e-mail « Bail signé »).
 **Checklist:** [ ] fiche no quadro · [ ] voltar · [ ] sem `AppBar` do Material em página interna · [ ] estado preservado ao voltar (recarregar a lista no `onClose`).
 
