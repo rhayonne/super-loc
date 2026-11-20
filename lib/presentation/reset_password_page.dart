@@ -74,6 +74,9 @@ class ResetPasswordPage extends StatefulWidget {
   /// le pop-up de connexion sur la vue « Mot de passe oublié »).
   final VoidCallback? onRequestNewLink;
 
+  /// Appelé par « Retour à l'accueil » depuis l'état expiré (défaut : route `/`).
+  final VoidCallback? onGoHome;
+
   const ResetPasswordPage({
     super.key,
     this.expired = false,
@@ -82,6 +85,7 @@ class ResetPasswordPage extends StatefulWidget {
     this.updater,
     this.onDone,
     this.onRequestNewLink,
+    this.onGoHome,
   });
 
   @override
@@ -152,6 +156,14 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
     showConnexionDialog(context, startWithForgotPassword: true);
   }
 
+  void _goHome() {
+    if (widget.onGoHome != null) {
+      widget.onGoHome!();
+      return;
+    }
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (r) => false);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -210,6 +222,14 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
           icon: Icons.lock_reset,
           fullWidth: true,
           onPressed: _requestNewLink,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        // Sans ce lien, l'écran était une impasse (aucun retour vers le site).
+        AppButton.cancel(
+          label: 'Retour à l\'accueil',
+          icon: Icons.home_outlined,
+          fullWidth: true,
+          onPressed: _goHome,
         ),
       ],
     );

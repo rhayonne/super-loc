@@ -7,7 +7,9 @@ import 'package:habitafrance/presentation/widgets/change_password_section.dart';
 import 'package:habitafrance/presentation/widgets/app_top_bar.dart';
 import 'package:habitafrance/presentation/widgets/payment_methods_section.dart';
 import 'package:habitafrance/presentation/widgets/profile_address_section.dart';
+import 'package:habitafrance/presentation/widgets/profile_edit_guard.dart';
 import 'package:habitafrance/presentation/widgets/profile_section_card.dart';
+import 'package:habitafrance/presentation/widgets/unsaved_changes_dialog.dart';
 import 'package:habitafrance/presentation/widgets/profile_visibility_section.dart';
 import 'package:habitafrance/presentation/widgets/relances_auto_section.dart';
 import 'package:habitafrance/presentation/widgets/theme_picker.dart';
@@ -99,8 +101,24 @@ class _ProfilFormState extends State<_ProfilForm> {
     super.dispose();
   }
 
-  void _toggleEdit() {
+  Future<void> _toggleEdit() async {
     if (_isEditing) {
+      // Annuler avec des saisies non enregistrées : on demande avant de jeter.
+      final choice = await askBeforeLeavingProfileEdit(
+        context,
+        dirty: profileEditIsDirty(
+          name: _nameCtrl.text,
+          savedName: _displayName,
+          phone: PhoneField.fullNumberFromState(
+              _phoneFormKey.currentState, 'phone'),
+          savedPhone: _displayPhone,
+        ),
+      );
+      if (!mounted || choice == UnsavedChoice.cancel) return;
+      if (choice == UnsavedChoice.save) {
+        await _save(); // en cas d'échec, on reste en édition (saisies gardées)
+        return;
+      }
       _nameCtrl.text = _displayName;
       // Recreating the key destroys and rebuilds the FormBuilder, resetting
       // the PhoneField to _displayPhone.

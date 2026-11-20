@@ -84,4 +84,19 @@ void main() {
       expect(find.textContaining('Aucun résultat'), findsNothing);
     });
   });
+
+  group('shouldCloseDrawerForHelp (tiroir de la sidebar, écran étroit)', () {
+    test('tiroir ouvert + réponse « Aide » : on le ferme', () {
+      expect(shouldCloseDrawerForHelp(drawerOpen: true, query: 'résilier'),
+          isTrue);
+    });
+    test('tiroir fermé, requête vide ou sans réponse : on ne touche à rien',
+        () {
+      expect(shouldCloseDrawerForHelp(drawerOpen: false, query: 'résilier'),
+          isFalse);
+      expect(shouldCloseDrawerForHelp(drawerOpen: true, query: ''), isFalse);
+      expect(shouldCloseDrawerForHelp(drawerOpen: true, query: 'zzzxqj'),
+          isFalse);
+    });
+  });
 }

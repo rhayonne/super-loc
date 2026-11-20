@@ -178,14 +178,14 @@ class _ProfileVisibilitySectionState extends State<ProfileVisibilitySection> {
           return ClipRRect(
             borderRadius: AppRadius.borderMd,
             child: Container(
-              // Hauteur proportionnelle au nombre de champs montrés : avec une
-              // hauteur fixe, le dernier champ (l'e-mail) était coupé en bas.
-              height: previewHeightFor(data.visibleFields.length),
+              // Hauteur = celle du contenu (`shrinkWrap`) : ni vide sous la
+              // dernière ligne, ni champ coupé (l'e-mail) — quel que soit le
+              // nombre de champs montrés.
               decoration: BoxDecoration(
                 borderRadius: AppRadius.borderMd,
                 border: Border.all(color: AppColors.outlineVariant),
               ),
-              child: UserProfileCard(data: data),
+              child: UserProfileCard(data: data, shrinkWrap: true),
             ),
           );
         }),
@@ -253,10 +253,3 @@ class _ProfileVisibilitySectionState extends State<ProfileVisibilitySection> {
     );
   }
 }
-
-/// Hauteur de l'aperçu de fiche pour [fieldCount] champs visibles : l'en-tête
-/// (avatar, nom, badge) + ~64 px par champ + les marges du corps. Au moins une
-/// ligne (le message « Aucune coordonnée partagée »).
-@visibleForTesting
-double previewHeightFor(int fieldCount) =>
-    300 + 64.0 * (fieldCount < 1 ? 1 : fieldCount);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/utils/user_message.dart';
 import 'package:habitafrance/data/cache/realtime_refresh_mixin.dart';
@@ -114,6 +115,7 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
 
   // Pesquisa
   final _searchCtrl = TextEditingController();
+  Timer? _drawerCloseTimer;
   String _searchQuery = '';
 
   // Sous-onglet courant des sections à sous-menus (piloté par la sidebar).
@@ -170,9 +172,23 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
       selectedIndex: 0,
       extended: true,
     );
-    _searchCtrl.addListener(
-      () => setState(() => _searchQuery = _searchCtrl.text.trim()),
-    );
+    _searchCtrl.addListener(() {
+      setState(() => _searchQuery = _searchCtrl.text.trim());
+      // Écran étroit : la recherche vit dans le tiroir ; quand une réponse
+      // « Aide » apparaît on le ferme pour qu'elle ne reste pas cachée dessous.
+      // Avec un délai : fermer dès la 1re lettre ferait disparaître le champ
+      // (et le clavier) en pleine saisie.
+      _drawerCloseTimer?.cancel();
+      _drawerCloseTimer = Timer(kHelpDrawerCloseDelay, () {
+        if (!mounted) return;
+        if (shouldCloseDrawerForHelp(
+          drawerOpen: _scaffoldKey.currentState?.isDrawerOpen ?? false,
+          query: _searchQuery,
+        )) {
+          _scaffoldKey.currentState?.closeDrawer();
+        }
+      });
+    });
     // Deep-link depuis le manuel (« Tour guidé ») : `?tour=immeuble` ouvre le
     // formulaire de création d'immeuble avec le tour guidé automatiquement. Le
     // paramètre a été mémorisé dans PendingTour (l'URL l'a perdu au redirect).
@@ -187,6 +203,7 @@ class _ProprietaireProfilPageState extends State<ProprietaireProfilPage>
   void dispose() {
     _gestionTabCtrl.dispose();
     _navCtrl.dispose();
+    _drawerCloseTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }

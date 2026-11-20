@@ -74,6 +74,8 @@ import 'package:habitafrance/presentation/widgets/parcours_sections.dart';
 import 'package:habitafrance/presentation/widgets/map_mode_toggle.dart';
 import 'package:habitafrance/presentation/widgets/map_poi_filter_button.dart';
 import 'package:habitafrance/utils/phone_field.dart';
+import 'package:habitafrance/presentation/widgets/profile_edit_guard.dart';
+import 'package:habitafrance/presentation/widgets/unsaved_changes_dialog.dart';
 import 'package:habitafrance/data/datasources/signatures.dart';
 import 'package:habitafrance/utils/signature_pad.dart';
 import 'package:habitafrance/theme/app_breakpoints.dart';
@@ -1576,8 +1578,26 @@ class _ProfilSectionState extends State<_ProfilSection> {
     super.dispose();
   }
 
-  void _toggleEdit() {
+  Future<void> _toggleEdit() async {
     if (_isEditing) {
+      // Annuler avec des saisies non enregistrées : on demande avant de jeter.
+      final choice = await askBeforeLeavingProfileEdit(
+        context,
+        dirty: profileEditIsDirty(
+          name: _nameCtrl.text,
+          savedName: _displayName,
+          phone: PhoneField.fullNumberFromState(
+              _phoneFormKey.currentState, 'phone'),
+          savedPhone: _displayPhone,
+          dob: _editDob,
+          savedDob: _displayDob,
+        ),
+      );
+      if (!mounted || choice == UnsavedChoice.cancel) return;
+      if (choice == UnsavedChoice.save) {
+        await _save(); // en cas d'échec, on reste en édition (saisies gardées)
+        return;
+      }
       _nameCtrl.text = _displayName;
       setState(() {
         _editDob = _displayDob;

@@ -557,6 +557,43 @@ void main() {
     });
   });
 
+  group('page « lien expiré » : sortie vers l\'accueil', () {
+    testWidgets('« Retour à l\'accueil » est affiché à côté de « Mot de passe oublié »',
+        (tester) async {
+      var home = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResetPasswordPage(
+            expired: true,
+            hasSession: () => false,
+            onGoHome: () => home++,
+          ),
+        ),
+      );
+      expect(find.text('Mot de passe oublié'), findsOneWidget);
+      expect(find.text('Retour à l\'accueil'), findsOneWidget);
+      await tester.tap(find.text('Retour à l\'accueil'));
+      expect(home, 1);
+    });
+
+    testWidgets('par défaut : navigue vers la route « / »', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          initialRoute: '/reset-password',
+          routes: {
+            '/': (_) => const Scaffold(body: Text('ACCUEIL')),
+            '/reset-password': (_) =>
+                ResetPasswordPage(expired: true, hasSession: () => false),
+          },
+        ),
+      );
+      expect(find.text('ACCUEIL'), findsNothing);
+      await tester.tap(find.text('Retour à l\'accueil'));
+      await tester.pumpAndSettle();
+      expect(find.text('ACCUEIL'), findsOneWidget);
+    });
+  });
+
   group('/completer-inscription — règle de mot de passe (V-02)', () {
     final profile = UsersClient(
       id: 'u1',

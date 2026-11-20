@@ -31,8 +31,9 @@ Future<void> _open(
   UsersClient? profile,
   Future<List<DocumentLocataire>> Function(String)? loadDocs,
   Future<List<DocumentTypeRef>> Function()? loadTypes,
+  Size size = const Size(1000, 1600),
 }) async {
-  tester.view.physicalSize = const Size(1000, 1600);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -69,6 +70,34 @@ Finder get _champ => find.byType(TextField);
 Finder get _envoyer => find.text('Envoyer');
 
 void main() {
+  testWidgets('hauteur 500 px : « Envoyer » et « Annuler » visibles sans défiler',
+      (t) async {
+    await _open(t,
+        send: (_, _) async {},
+        outcomes: [],
+        size: const Size(1000, 500));
+    final h = t.view.physicalSize.height;
+    for (final label in ['Envoyer', 'Annuler']) {
+      final r = t.getRect(find.text(label));
+      expect(r.top, greaterThanOrEqualTo(0), reason: label);
+      expect(r.bottom, lessThanOrEqualTo(h), reason: label);
+    }
+    // Le contenu, lui, défile au-dessus des actions fixes.
+    expect(find.byType(SingleChildScrollView), findsWidgets);
+    final actions = t.getRect(find.text('Envoyer')).top;
+    final zone = find.descendant(
+        of: find.byType(ContactDialog),
+        matching: find.byType(SingleChildScrollView));
+    expect(t.getRect(zone.first).bottom, lessThanOrEqualTo(actions + 1),
+        reason: 'la zone défilable ne passe pas sous les actions fixes');
+    // Le champ message est atteignable en défilant la zone, pas les actions.
+    await t.scrollUntilVisible(_champ, 100, scrollable: find.descendant(of: zone.first, matching: find.byType(Scrollable)).first);
+    await t.enterText(_champ, 'Bonjour');
+    await t.pump();
+    await t.tap(_envoyer);
+    await t.pumpAndSettle();
+  });
+
   testWidgets('« Envoyer » désactivé et expliqué tant que le message est vide',
       (t) async {
     await _open(t, send: (_, _) async {}, outcomes: []);

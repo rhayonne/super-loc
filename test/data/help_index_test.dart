@@ -96,4 +96,14 @@ void main() {
     expect(e.hint, contains('« Voir la quittance »'));
     expect(e.hint, contains('« Voir le reçu »'));
   });
+
+  test('aucun glyphe « ⋮ » : il sortait « : » (police sans le caractère)', () {
+    for (final e in kHelpEntries) {
+      for (final t in [e.title, e.path, e.hint]) {
+        expect(t.contains('\u22EE'), isFalse, reason: e.id);
+      }
+    }
+    final q = kHelpEntries.firstWhere((e) => e.id == 'quittance');
+    expect(q.hint, contains('« trois points »'));
+  });
 }

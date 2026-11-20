@@ -273,9 +273,15 @@ class _ContactDialogState extends State<ContactDialog> {
         constraints: const BoxConstraints(maxWidth: 480),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
-          // Défilable : sur petit écran le contenu + le clavier dépasseraient
-          // sinon (multiplateforme).
-          child: SingleChildScrollView(
+          // Contenu défilable + actions FIXES en bas : sur petit écran (ou avec
+          // le clavier) « Envoyer » reste visible sans avoir à faire défiler.
+          // (Indentation du bloc défilable volontairement inchangée : diff minimal.)
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -434,7 +440,11 @@ class _ContactDialogState extends State<ContactDialog> {
                     ),
                   ),
                 ],
-                const SizedBox(height: AppSpacing.lg),
+              ],
+            ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
@@ -457,7 +467,6 @@ class _ContactDialogState extends State<ContactDialog> {
                   ],
                 ),
               ],
-            ),
           ),
         ),
       ),

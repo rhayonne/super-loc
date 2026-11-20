@@ -5,6 +5,22 @@ import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 
+/// Faut-il fermer le tiroir de navigation (écran étroit) ? Oui quand il est
+/// ouvert et que la recherche globale a une réponse « Aide » à montrer : sinon
+/// le tiroir reste devant le résultat qu'on vient de demander.
+bool shouldCloseDrawerForHelp({
+  required bool drawerOpen,
+  required String query,
+  HelpAudience audience = HelpAudience.proprietaire,
+}) =>
+    drawerOpen &&
+    query.isNotEmpty &&
+    searchHelp(query, audience: audience).isNotEmpty;
+
+/// Délai avant de fermer le tiroir : laisse finir la frappe (le champ de
+/// recherche est dans le tiroir).
+const Duration kHelpDrawerCloseDelay = Duration(milliseconds: 700);
+
 /// Section **« Aide »** des résultats de la recherche globale : « où est-ce que
 /// je fais … ? ». Les correspondances viennent de `searchHelp` (`help_index.dart`).
 ///

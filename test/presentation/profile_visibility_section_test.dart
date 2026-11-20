@@ -62,9 +62,37 @@ void main() {
     expect(find.text('30 ans'), findsOneWidget);
   });
 
-  test('previewHeightFor : croît avec le nombre de champs, au moins une ligne', () {
-    expect(previewHeightFor(0), previewHeightFor(1));
-    expect(previewHeightFor(3), greaterThan(previewHeightFor(2)));
+  testWidgets('aperçu : la hauteur épouse le contenu (pas de grand vide)',
+      (t) async {
+    await _pump(
+        t,
+        _profile(
+          dob: DateTime(1998, 3, 4),
+          phone: '+33612345678',
+          vis: ProfileVisibility.consentiDefaults,
+        ));
+    final mail = find.text('theo@exemple.fr');
+    final card = find.byType(UserProfileCard);
+    final vide = t.getRect(card).bottom - t.getRect(mail).bottom;
+    // Sous le dernier champ : la marge du corps (AppSpacing.lg) + celle de la
+    // ligne, pas les ~200 px de vide de l'ancienne hauteur fixe.
+    expect(vide, lessThan(80));
+    expect(vide, greaterThanOrEqualTo(0));
+    final troisChamps = t.getRect(card).height;
+
+    // Moins de champs montrés : la fiche rétrécit d'autant (arbre neuf, car
+    // l'état des interrupteurs survit à un simple changement de profil).
+    await t.pumpWidget(const SizedBox());
+    await _pump(
+        t,
+        _profile(
+          dob: DateTime(1998, 3, 4),
+          phone: '+33612345678',
+          vis: const ProfileVisibility(age: false, phone: false, email: false),
+        ));
+    final h = t.getRect(find.byType(UserProfileCard)).height;
+    // Un champ visible en moins = ~ une ligne en moins (> 40 px), sans fixe.
+    expect(h, lessThan(troisChamps - 100));
   });
 
   testWidgets('aperçu : l\'e-mail (dernier champ) n\'est pas coupé par le cadre',

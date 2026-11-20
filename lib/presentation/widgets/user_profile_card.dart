@@ -50,6 +50,11 @@ class UserProfileCard extends StatelessWidget {
   /// Bloc libre sous les liens (ex. « Dossier partagé » de la messagerie).
   final Widget? extra;
 
+  /// Hauteur = celle du contenu (aperçu embarqué dans une page défilante, ex.
+  /// « Ma fiche de profil »). Par défaut `false` : la fiche remplit la hauteur
+  /// que lui donne son parent et son corps défile.
+  final bool shrinkWrap;
+
   const UserProfileCard({
     super.key,
     required this.data,
@@ -59,20 +64,16 @@ class UserProfileCard extends StatelessWidget {
     this.actions = const [],
     this.links = const [],
     this.extra,
+    this.shrinkWrap = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final fields = data.visibleFields;
 
-    return Container(
-      color: AppColors.surfaceContainerLowest,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _header(),
-          Expanded(
-            child: ListView(
+    final body = ListView(
+              shrinkWrap: shrinkWrap,
+              physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
               padding: const EdgeInsets.all(AppSpacing.lg),
               children: [
                 if (fields.isEmpty)
@@ -94,8 +95,16 @@ class UserProfileCard extends StatelessWidget {
                   ),
                 ?extra,
               ],
-            ),
-          ),
+            );
+
+    return Container(
+      color: AppColors.surfaceContainerLowest,
+      child: Column(
+        mainAxisSize: shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _header(),
+          if (shrinkWrap) body else Expanded(child: body),
           if (actions.isNotEmpty) _footer(),
         ],
       ),

@@ -247,7 +247,7 @@ const List<HelpEntry> kHelpEntries = [
     id: 'quittance',
     title: 'Quittance de loyer / reçu',
     path: 'Finances › Recettes › « Voir la quittance » / « Voir le reçu » sur la ligne payée',
-    hint: "Disponible une fois le paiement soldé (statut « Reçu »). « Voir la quittance » pour un loyer, « Voir le reçu » pour un dépôt ou un acompte ; ⋮ › « Prévenir » avertit le locataire.",
+    hint: "Disponible une fois le paiement soldé (statut « Reçu »). « Voir la quittance » pour un loyer, « Voir le reçu » pour un dépôt ou un acompte. Dans le menu « trois points » de la ligne, « Prévenir » avertit le locataire.",
     keywords: [
       'quittance', 'reçu', 'justificatif', 'attestation de paiement',
       'reçu de dépôt', 'pdf loyer',
