@@ -1,0 +1,9 @@
+# SHIM — NÃO é o pg_cron real. Existe só para que `CREATE EXTENSION IF NOT EXISTS pg_cron`
+# (migration 20260507003744, sem guarda) e os `cron.schedule/unschedule` passem num
+# Postgres oficial. Os jobs ficam registrados em cron.job; quem os EXECUTA é o agendador
+# do serviço `api` (etapa E10). Ver docs/infra/MIGRATION_POSTGRES.md § 13.
+comment = 'HabitaFrance shim of pg_cron (job registry only, no execution)'
+default_version = '1.0'
+schema = cron
+relocatable = false
+superuser = true
