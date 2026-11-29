@@ -1,9 +1,9 @@
 # Ciclo de vida do contrato até ao arquivo imutável (F11)
 
 > Campanha E2E 11/2026. Migration `20261117000400_archive_contrat` — **aplicada só em LOCAL**.
-> Code: [contrat_archives.dart](../lib/data/datasources/contrat_archives.dart),
-> [contrat_archives_view.dart](../lib/presentation/archives/contrat_archives_view.dart).
-> Teste: `supabase/tests/archive_contrat.sql` (a criação do arquivo à finalização da sortie só é coberta por SQL).
+> Code: [contrat_archives.dart](../frontend/lib/data/datasources/contrat_archives.dart),
+> [contrat_archives_view.dart](../frontend/lib/presentation/archives/contrat_archives_view.dart).
+> Teste: `backend/supabase/tests/archive_contrat.sql` (a criação do arquivo à finalização da sortie só é coberta por SQL).
 
 ## 1. Do contacto ao arquivo
 

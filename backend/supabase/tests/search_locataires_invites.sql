@@ -2,7 +2,7 @@
 -- Migration : 20261118000100_search_locataires_invites.sql
 -- Tout est annulé (ROLLBACK). Base LOCALE, comptes QA : Camille (proprietaire),
 -- « Propriétaire Test » (autre proprietaire), Lucas (locataire), qa-admin (super_admin).
---   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 < supabase/tests/search_locataires_invites.sql
+--   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 < backend/supabase/tests/search_locataires_invites.sql
 begin;
 
 do $$

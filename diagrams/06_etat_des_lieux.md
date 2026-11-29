@@ -211,7 +211,7 @@ graph TD
   da sortie cujo `etat_usure` piorou em relação à entrée couplée (`edl_entree_id`), cria uma
   ligne candidate. Pré-preenche `valeur_achat`/`date_acquisition`/`categorie` via o artigo de
   `Inventaire` de mesmo nome.
-- **Cálculo** (`VetusteCalc`, `lib/utils/vetuste_calc.dart`): `abattement% = clamp((âge − franchise)
+- **Cálculo** (`VetusteCalc`, `frontend/lib/utils/vetuste_calc.dart`): `abattement% = clamp((âge − franchise)
   × coef_annuel, 0, 100 − résiduel_min)`; `valeur_résiduelle = valeur_achat × (1 − abattement/100)`.
 - **Barème** (`vetuste_bareme`): 1 linha por **catégorie de meuble**, editável pelo proprietaire
   na própria aba (seed automático de valores padrão na 1ª leitura).
@@ -363,7 +363,7 @@ O link é de **uso único e expira** (`otp_expiry` / `ACTIVATION_LINK_TTL_SECOND
 - **Tabela "Tous les états des lieux"**: colunas LOCATAIRE · IMMEUBLE · **TYPE**
   (Collectif/Individuel) · **SITUATION** (4ª) · **SENS** (Entrée/Sortie) · DATE EDL
   · FINALISATION · ações. Filtros via `EdlFilterBar`
-  ([widgets/edl_filter_bar.dart](../lib/presentation/widgets/edl_filter_bar.dart)).
+  ([widgets/edl_filter_bar.dart](../frontend/lib/presentation/widgets/edl_filter_bar.dart)).
 
 ## Atualizações da campanha E2E 11/2026
 

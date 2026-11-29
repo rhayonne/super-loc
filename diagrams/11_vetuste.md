@@ -2,10 +2,10 @@
 
 > Mécanique complète : barème par proprietaire → détection des dégradations à la
 > sortie → décompte calculé → document PDF → somme « à recevoir » (Finances).
-> Code : [vetuste_page.dart](../lib/presentation/users/proprietaires/vetuste_page.dart),
-> [vetuste.dart (datasource)](../lib/data/datasources/vetuste.dart),
-> [vetuste_calc.dart](../lib/utils/vetuste_calc.dart),
-> [vetuste_pdf_builder.dart](../lib/presentation/users/proprietaires/vetuste_pdf_builder.dart).
+> Code : [vetuste_page.dart](../frontend/lib/presentation/users/proprietaires/vetuste_page.dart),
+> [vetuste.dart (datasource)](../frontend/lib/data/datasources/vetuste.dart),
+> [vetuste_calc.dart](../frontend/lib/utils/vetuste_calc.dart),
+> [vetuste_pdf_builder.dart](../frontend/lib/presentation/users/proprietaires/vetuste_pdf_builder.dart).
 
 ## Modèle de données
 

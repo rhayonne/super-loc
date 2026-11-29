@@ -11,7 +11,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/docs/manual"
-DST="$ROOT/web/manual"
+DST="$ROOT/frontend/web/manual"
 
 [ -d "$SRC" ] || { echo "Fonte ausente: $SRC" >&2; exit 1; }
 
@@ -26,5 +26,5 @@ if [ -d "$SRC/screenshots" ]; then
   done
 fi
 
-echo "Manual sincronizado: docs/manual → web/manual ($(ls "$DST"/*.html | wc -l) guias)."
-echo "Lembrete: web/manual é GERADO — edite sempre docs/manual e rode este script."
+echo "Manual sincronizado: docs/manual → frontend/web/manual ($(ls "$DST"/*.html | wc -l) guias)."
+echo "Lembrete: frontend/web/manual é GERADO — edite sempre docs/manual e rode este script."

@@ -6,9 +6,9 @@
 
 | | Antes | Depois |
 |---|---|---|
-| Flutter | 3.44.8 (SDK global `~/Dev/flutter`) | **3.47.9** (fixado por **FVM**, `.fvmrc`) |
+| Flutter | 3.44.8 (SDK global `~/Dev/flutter`) | **3.47.9** (fixado por **FVM**, `frontend/.fvmrc`) |
 | Dart | 3.12.2 (restrição `sdk: ^3.11.5`) | **3.13.7** (restrição `sdk: ^3.13.0`) |
-| CI (`deploy.yml`) | `flutter-version: '3.41.7'` (fixo no arquivo, já desalinhado) | `flutter-version-file: .fvmrc` |
+| CI (`deploy.yml`) | `flutter-version: '3.41.7'` (fixo no arquivo, já desalinhado) | `flutter-version-file: frontend/.fvmrc` |
 | `flutter analyze` | 0 error · 0 warning · 0 info | 0 error · 0 warning · 0 info |
 | `flutter test --concurrency=2` | 447 ✓ · 3 skipped · 0 ✗ | 447 ✓ · 3 skipped · 0 ✗ |
 | `build web` (JS) | — | ✓ |
@@ -28,14 +28,14 @@ Instalado sem sudo:
 dart pub global activate fvm                    # fvm 4.3.2 → ~/.pub-cache/bin/fvm
 ln -sf ~/.pub-cache/bin/fvm ~/.local/bin/fvm    # ~/.local/bin já está no PATH
 fvm install 3.47.9                              # SDK em ~/fvm/versions/3.47.9
-fvm use 3.47.9 --force --skip-pub-get           # escreve .fvmrc + .fvm/ (link para o SDK)
+fvm use 3.47.9 --force --skip-pub-get           # escreve frontend/.fvmrc + .fvm/ (link para o SDK)
 ```
 
-- **`.fvmrc`** (versionado): `{"flutter": "3.47.9"}` — fonte única da versão (dev + CI).
+- **`frontend/.fvmrc`** (versionado): `{"flutter": "3.47.9"}` — fonte única da versão (dev + CI).
 - **`.fvm/`** adicionado ao `.gitignore` (cache local / links simbólicos).
 - **`.vscode/settings.json`**: `"dart.flutterSdkPath": ".fvm/flutter_sdk"` (link mantido pelo `fvm use`; acompanha a versão fixada sem editar o arquivo). Os comentários existentes foram preservados.
-- Daqui em diante, **sempre** `fvm flutter …` / `fvm dart …`. Trocar de versão: `fvm install <v> && fvm use <v>` e commitar o `.fvmrc` (a CI segue sozinha).
-- ⚠️ `.fvmrc` precisa ser **commitado junto** com o `pubspec.yaml` (`sdk: ^3.13.0`) e o `deploy.yml`; sem ele a CI resolveria uma versão que não satisfaz o SDK.
+- Daqui em diante, **sempre** `fvm flutter …` / `fvm dart …`. Trocar de versão: `fvm install <v> && fvm use <v>` e commitar o `frontend/.fvmrc` (a CI segue sozinha).
+- ⚠️ `frontend/.fvmrc` precisa ser **commitado junto** com o `frontend/pubspec.yaml` (`sdk: ^3.13.0`) e o `deploy.yml`; sem ele a CI resolveria uma versão que não satisfaz o SDK.
 
 ## Breaking changes e release notes (3.44 → 3.47.9)
 
@@ -60,14 +60,14 @@ Mudanças efetivamente aplicadas:
 
 | Arquivo | Mudança |
 |---|---|
-| `pubspec.yaml` | `environment.sdk: ^3.13.0`; versões major (ver abaixo); `dependency_overrides` para WASM. Seção `assets:` intacta. |
+| `frontend/pubspec.yaml` | `environment.sdk: ^3.13.0`; versões major (ver abaixo); `dependency_overrides` para WASM. Seção `assets:` intacta. |
 | `analysis_options.yaml` | Bloco `analyzer.exclude` (build + pastas nativas) inserido automaticamente pelo `pub get` do Flutter 3.47 — só reordenado/comentado. |
-| `lib/data/models/profile_card_data.dart` | O lint `prefer_initializing_formals` passou a sugerir **parâmetros nomeados privados** (Dart 3.13) — 3 infos. Construtor agora usa `this._phone, this._email, this._age`; o nome público continua `phone:`/`email:`/`age:` — nenhum chamador alterado. |
-| `.github/workflows/deploy.yml` | `flutter-version-file: .fvmrc` (suportado pelo `subosito/flutter-action@v2`). |
-| `.gitignore`, `.vscode/settings.json`, `.fvmrc` | FVM (acima). |
+| `frontend/lib/data/models/profile_card_data.dart` | O lint `prefer_initializing_formals` passou a sugerir **parâmetros nomeados privados** (Dart 3.13) — 3 infos. Construtor agora usa `this._phone, this._email, this._age`; o nome público continua `phone:`/`email:`/`age:` — nenhum chamador alterado. |
+| `.github/workflows/deploy.yml` | `flutter-version-file: frontend/.fvmrc` (suportado pelo `subosito/flutter-action@v2`). |
+| `.gitignore`, `.vscode/settings.json`, `frontend/.fvmrc` | FVM (acima). |
 | `CLAUDE.md` | Só os comandos (`fvm flutter …`). ⚠️ `CLAUDE.md` está no `.gitignore` → alteração apenas local. |
 
-Nenhuma mudança necessária em `lib/main.dart` nem em `lib/config/env_config.dart`.
+Nenhuma mudança necessária em `frontend/lib/main.dart` nem em `frontend/lib/config/env_config.dart`.
 
 ## Separação do Material (`material_ui` / `cupertino_ui`) — ~~NÃO migrada~~ → **migrada em 10/11/2026** (ver « Fase 2 »)
 
@@ -89,12 +89,12 @@ terceiros que expõe um tipo Material obriga nosso código a ficar no mesmo "lad
 - `flutter_form_builder` 11 / `form_builder_extra_fields` 13 já migraram para `material_ui`;
 - porém **`form_builder_phone_field` 3.1.1 (última versão) fixa `flutter_form_builder: ^10.3.0+1`** (Material do
   framework) e depende de `intl_phone_field` 3.2.0 (abandonado desde 2023). O solver fica preso no `flutter_form_builder` 10.
-- **Verificado na prática**: trocando `lib/utils/email_field.dart` e `lib/utils/phone_field.dart` para
+- **Verificado na prática**: trocando `frontend/lib/utils/email_field.dart` e `frontend/lib/utils/phone_field.dart` para
   `package:material_ui/material_ui.dart`, o analyze dá
   `argument_type_not_assignable: InputDecoration (material_ui) can't be assigned to InputDecoration (flutter/material)` —
   o que atingiria os ~25 arquivos que usam `FormBuilder*`. (Teste desfeito, arquivos restaurados.)
 - `dart fix --code=migrate_design_widgets` **existe** no Dart 3.13.7 (testado em `--dry-run`): reescrever os imports
-  (159 arquivos em `lib/`+`test/`) será mecânico quando chegar a hora.
+  (159 arquivos em `frontend/lib/`+`frontend/test/`) será mecânico quando chegar a hora.
 
 Outros pacotes **ainda não migrados** (usam `flutter/material` internamente; após migrar vão precisar do
 `MaterialUiCompatibilityBridge` no `MaterialApp.builder`): `sidebarx`, `responsive_framework`, `carousel_slider`,
@@ -144,7 +144,7 @@ funciona; trocar junto com a migração `material_ui`.
 
 ### Auditoria do código
 
-Nada a migrar em `lib/`: `lib/utils/youtube_embed_web.dart` já usa `package:web` + `dart:ui_web`
+Nada a migrar em `frontend/lib/`: `frontend/lib/utils/youtube_embed_web.dart` já usa `package:web` + `dart:ui_web`
 (`platformViewRegistry`) e é importado condicionalmente via `if (dart.library.js_interop)` em `media_embed.dart`.
 Nenhum `dart:html`, `dart:js`, `dart:js_util` ou `package:js` no projeto.
 
@@ -153,7 +153,7 @@ Nenhum `dart:html`, `dart:js`, `dart:js_util` ou `package:js` no projeto.
 O primeiro `build web --wasm` falhou em **`flutter_keyboard_visibility_web` 2.0.0** (`import 'dart:html'`).
 Cadeia: `form_builder_extra_fields` 12 → `flutter_typeahead` 5.2.0 → `flutter_keyboard_visibility ^6`.
 A 7.x (`_web` 3.0.0) usa `package:web`, **sem mudança de API pública** (changelog 7.0.0: versões mínimas, SPM,
-Android `WindowInsets`). Adicionado ao `pubspec.yaml`:
+Android `WindowInsets`). Adicionado ao `frontend/pubspec.yaml`:
 
 ```yaml
 dependency_overrides:
@@ -193,7 +193,7 @@ Realtime/messagerie. Depois disso a troca é uma linha no `deploy.yml`:
 flutter build web --wasm --dart-define=ENV=prod --base-href /super-loc/ --release
 ```
 
-(opcional: `suppressMultithreadingWarning: true` na config do loader em `web/index.html`).
+(opcional: `suppressMultithreadingWarning: true` na config do loader em `frontend/web/index.html`).
 
 ## Memória (máquina de dev com 15 GB)
 
@@ -213,8 +213,8 @@ systemd-run --user --scope -E DART_VM_OPTIONS=--old_gen_heap_size=1700 \
 
 ## Pendências
 
-1. **Commit**: `.fvmrc` + `pubspec.yaml` + `deploy.yml` (+ `.gitignore`, `.vscode/settings.json`,
-   `analysis_options.yaml`, `profile_card_data.dart`) precisam ir juntos. `pubspec.lock` não é versionado
+1. **Commit**: `frontend/.fvmrc` + `frontend/pubspec.yaml` + `deploy.yml` (+ `.gitignore`, `.vscode/settings.json`,
+   `analysis_options.yaml`, `profile_card_data.dart`) precisam ir juntos. `frontend/pubspec.lock` não é versionado
    (`*.lock` no `.gitignore`).
 2. **Builds Android/iOS/desktop não validados** — upgrade mexe em peças nativas (`flutter_keyboard_visibility` 7 via
    override, `geolocator_android` 5.2, `image_picker_android/_ios`, etc.). Rodar `fvm flutter build apk` / iOS antes de
@@ -231,20 +231,20 @@ systemd-run --user --scope -E DART_VM_OPTIONS=--old_gen_heap_size=1700 \
 
 > Preparação para trocar `package:flutter/material.dart` → `package:material_ui/material_ui.dart`.
 > **O app continua 100 % em `flutter/material`** nesta fase (a troca massiva de imports é a fase 2,
-> feita depois do trabalho paralelo de segurança em `lib/`).
+> feita depois do trabalho paralelo de segurança em `frontend/lib/`).
 
 ### Resultado
 
 | | |
 |---|---|
 | `form_builder_phone_field` | **removido** — `PhoneField` reescrito sem pacote de telefone de terceiros |
-| `intl_phone_field` | **removido** (zero imports em `lib/`/`test/`, abandonado desde 2023, Material legado) |
+| `intl_phone_field` | **removido** (zero imports em `frontend/lib/`/`frontend/test/`, abandonado desde 2023, Material legado) |
 | `phone_numbers_parser` ^9.0.29 | **adicionado** como dependência direta (Dart puro, já vinha transitivo) |
 | `flutter_form_builder` / `form_builder_extra_fields` | **mantidos em 10.3.0+2 / 12.2.0** — 11/13 resolvem mas **não compilam** sem a fase 2 (ver abaixo) |
 | `fvm flutter analyze` | 0 issue |
 | `fvm flutter test --concurrency=2` | **473 ✓ · 3 skipped · 0 ✗** (baseline 447 + 23 testes novos do PhoneField + 3 de outra sessão) |
 
-### Novo `PhoneField` ([lib/utils/phone_field.dart](../../lib/utils/phone_field.dart))
+### Novo `PhoneField` ([frontend/lib/utils/phone_field.dart](../../frontend/lib/utils/phone_field.dart))
 
 API pública **inalterada** (`PhoneField(name:, initialValue:, labelText:, required:, enabled:, onChanged:)`,
 `PhoneField.normalize`, `PhoneField.fullNumberFromState`) → **nenhum dos 12 chamadores foi editado**.
@@ -282,7 +282,7 @@ com `TextField` + seletor de indicativo (`DropdownButton` no `prefixIcon`, 16 pa
   se outro **locataire ativo** já tiver o número correto (antes as duas formas « não colidiam »). Raro; mensagem do
   trigger já é clara (`authErrorMessage`).
 
-Testes: [test/utils/phone_field_test.dart](../../test/utils/phone_field_test.dart) (23) — normalize/compose/split/validate, legado inválido não editado,
+Testes: [frontend/test/utils/phone_field_test.dart](../../frontend/test/utils/phone_field_test.dart) (23) — normalize/compose/split/validate, legado inválido não editado,
 digitação FR sem `save()`, `saveAndValidate`, inválido+required, vazio opcional, valores iniciais `0612…`/`+33612…`/legado
 `+330612…`, BE, indicativo fora da lista, `onChanged` por tecla, troca de indicativo, `reset()`, `patchValue`.
 
@@ -294,7 +294,7 @@ digitação FR sem `save()`, `saveAndValidate`, inválido+required, vazio opcion
 2. Com `cupertino_icons: ^1.0.9` (nenhum `CupertinoIcons` no código → inofensivo) → **resolve**:
    `flutter_form_builder 11.0.0`, `form_builder_extra_fields 13.0.0`, `flutter_typeahead 6.0.0`, `dropdown_search 7.0.0`,
    `signature 6.4.0`, `material_ui 1.11.0`; **`flutter_keyboard_visibility` sai da árvore** (o override pode ser removido).
-3. `flutter analyze` de uma cópia do `lib/` com essas versões e **sem** trocar imports: **115 erros em 20 arquivos**
+3. `flutter analyze` de uma cópia do `frontend/lib/` com essas versões e **sem** trocar imports: **115 erros em 20 arquivos**
    (109 `argument_type_not_assignable`, 5 `list_element_type_not_assignable`, 1 `return_of_invalid_type_from_closure`):
    `InputDecoration`, `DropdownMenuItem`, `ListTileControlAffinity`… de `flutter/material` passados a campos que agora
    esperam os tipos de `material_ui`. Mais atingidos: `nouveau_immeuble_page` (23), `garants_page` (17),
@@ -303,8 +303,8 @@ digitação FR sem `save()`, `saveAndValidate`, inválido+required, vazio opcion
 
 ### `dart fix --dry-run --code=migrate_design_widgets` (não aplicado)
 
-`161 proposed fixes in 161 files` = **160 arquivos Dart** (144 em `lib/`, 16 em `test/`), **1 fix por arquivo**
-(a troca do import `flutter/material.dart` → `material_ui/material_ui.dart`) + `pubspec.yaml` (`missing_dependency`:
+`161 proposed fixes in 161 files` = **160 arquivos Dart** (144 em `frontend/lib/`, 16 em `frontend/test/`), **1 fix por arquivo**
+(a troca do import `flutter/material.dart` → `material_ui/material_ui.dart`) + `frontend/pubspec.yaml` (`missing_dependency`:
 adiciona `material_ui`). Nenhum import com `as`/`show`/`hide` de `flutter/material` no projeto; nenhum
 `flutter/cupertino.dart`.
 
@@ -349,7 +349,7 @@ Material** na API que usamos e não depende do tema · 🔴(a) **erro de tipo** 
 **Pré-condições:** árvore limpa (trabalho de segurança commitado), branch dedicada (ex. `chore/material-ui`), memória
 livre ≥ 2,5 GB. Os comandos pesados no cgroup (`systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=512M -- …`).
 
-1. **`pubspec.yaml`** (num só passo, senão nada compila):
+1. **`frontend/pubspec.yaml`** (num só passo, senão nada compila):
    - `flutter_form_builder: ^11.0.0`, `form_builder_extra_fields: ^13.0.0`;
    - `cupertino_icons: ^1.0.9` (exigido por `dropdown_search 7`);
    - **remover** o bloco `dependency_overrides` (`flutter_keyboard_visibility`) — some da árvore;
@@ -357,7 +357,7 @@ livre ≥ 2,5 GB. Os comandos pesados no cgroup (`systemd-run --user --scope -p 
    - `fvm flutter pub add material_ui` (fixar `^1.11.0`; o pacote publica com frequência).
 2. **Imports:** `fvm dart fix --apply --code=migrate_design_widgets lib test` → 160 arquivos, 1 linha cada.
    Conferir com `git diff --stat` que só linhas de import mudaram.
-3. **`lib/presentation/my_app.dart`:**
+3. **`frontend/lib/presentation/my_app.dart`:**
    - `localizationsDelegates: GlobalMaterialLocalizations.delegates` (do `material_ui`; tirar o import de
      `flutter_localizations` daqui);
    - encadear a bridge **por fora** do `ResponsiveBreakpoints` no `builder` (o `builder` do `MaterialApp` já fica
@@ -371,13 +371,13 @@ livre ≥ 2,5 GB. Os comandos pesados no cgroup (`systemd-run --user --scope -p 
    `flutter/material` via `import 'package:flutter/material.dart' as legacy show InputDecoration, OutlineInputBorder…`;
    rever a API `PopupProps.menu`/`TextFieldProps` 6→7 (changelog do `dropdown_search`).
 5. `fvm flutter analyze` → corrigir o que sobrar (esperado: só pontos de fronteira com pacotes legados como o do passo 4).
-6. `fvm flutter test --concurrency=2` (inclui `test/theme/builtin_palettes_test.dart`, `dark_theme_wiring_test.dart`,
-   `test/utils/phone_field_test.dart`).
+6. `fvm flutter test --concurrency=2` (inclui `frontend/test/theme/builtin_palettes_test.dart`, `dark_theme_wiring_test.dart`,
+   `frontend/test/utils/phone_field_test.dart`).
 7. **Mitigações de tema (🔴(b))** — preferir parâmetros explícitos a depender da bridge:
    `PdfPreview(actionBarTheme: PdfActionBarTheme(backgroundColor:, iconColor:, textStyle:), pdfPreviewPageDecoration:, scrollViewDecoration:)`
    (nomes conferidos no printing 5.15.1), `SidebarXTheme` completo (`decoration`, `iconTheme`, `selectedIconTheme`,
    `textStyle`, `selectedTextStyle` — senão `mergeFlutterTheme` usa `theme.cardColor`/`theme.primaryColor` legados),
-   `MarkdownBody(styleSheet: ...)`. Se algum subtree legado ainda destoar, criar `lib/theme/app_theme_legacy.dart`
+   `MarkdownBody(styleSheet: ...)`. Se algum subtree legado ainda destoar, criar `frontend/lib/theme/app_theme_legacy.dart`
    (único arquivo que importa `flutter/material as legacy`) com um `legacy.ThemeData` derivado da `AppPalette`
    (inputDecorationTheme/listTileTheme/iconButtonTheme) e envolvê-lo **só** naquele subtree.
 8. **QA visual — tema claro (Ardoise) E escuro (Sombre), desktop e < 600 px:**
@@ -389,15 +389,15 @@ livre ≥ 2,5 GB. Os comandos pesados no cgroup (`systemd-run --user --scope -p 
    - `FormBuilderSearchableDropdown` (nouvelle facture): popup + campo de busca;
    - `FormBuilderDateTimePicker`: textos do calendário em **francês** (prova de que os delegates estão certos);
    - `PhoneField` (dropdown de indicativo), carrossel de fotos, recorte de assinatura;
-   - golden de referência: `fvm flutter test test/theme/dark_gallery_golden_test.dart --dart-define=THEME_GALLERY=true --update-goldens` e comparar com a prancha atual.
+   - golden de referência: `fvm flutter test frontend/test/theme/dark_gallery_golden_test.dart --dart-define=THEME_GALLERY=true --update-goldens` e comparar com a prancha atual.
 9. Build web (JS e `--wasm`, receitas de memória acima) e smoke test.
 
 **Riscos:** `MaterialUiCompatibilityBridge` é `@Deprecated` (temporário por definição) — rastrear a migração de
 `sidebarx`/`printing`/`flutter_map`/`flutter_markdown` para `material_ui`; component themes perdidos nos subtrees
 legados (passo 7); `dropdown_search` 6→7 é major; `flutter_markdown` descontinuado sem substituto já migrado;
-`pubspec.lock` não é versionado → a CI resolve do zero (fixar `material_ui`).
+`frontend/pubspec.lock` não é versionado → a CI resolve do zero (fixar `material_ui`).
 
-**Estimativa:** ~160 arquivos mecânicos (1 linha) + 3–5 manuais (`pubspec.yaml`, `my_app.dart`,
+**Estimativa:** ~160 arquivos mecânicos (1 linha) + 3–5 manuais (`frontend/pubspec.yaml`, `my_app.dart`,
 `nouvelle_facture_page.dart`, mitigações de tema) + QA visual das telas acima — ≈ meio dia a 1 dia.
 
 ---
@@ -405,8 +405,8 @@ legados (passo 7); `dropdown_search` 6→7 é major; `flutter_markdown` desconti
 ## Fase 2 — material_ui (10/11/2026)
 
 > O app passou de `package:flutter/material.dart` para **`package:material_ui/material_ui.dart`**.
-> Único arquivo de `lib/` que ainda importa `flutter/material` (prefixado `legacy`):
-> [lib/theme/app_theme_legacy.dart](../../lib/theme/app_theme_legacy.dart).
+> Único arquivo de `frontend/lib/` que ainda importa `flutter/material` (prefixado `legacy`):
+> [frontend/lib/theme/app_theme_legacy.dart](../../frontend/lib/theme/app_theme_legacy.dart).
 
 ### Resultado
 
@@ -417,13 +417,13 @@ legados (passo 7); `dropdown_search` 6→7 é major; `flutter_markdown` desconti
 | `flutter build web --release` (JS) | ✓ | **✓** (`--no-wasm-dry-run`, ver « Memória » abaixo) — `main.dart.js` 7,9 MB |
 | Wasm (`dart compile wasm -O2`, mesmos flags do `flutter build web --wasm`) | ✓ | **✓** — `main.dart.wasm` 6,6 MB, sem aviso de compatibilidade |
 | `flutter build web --wasm` completo **na máquina de dev** | ✓ (4 GB) | ⚠️ **OOM no cgroup de 4 GB** (dart2js 2,0 GB + dart2wasm 2,9 GB em paralelo) — na CI (16 GB) não há limite |
-| Goldens (`test/theme/goldens/`) | — | **idênticos pixel a pixel** ao estado pré-migração, salvo o efeito previsto do `dropdown_search` 7 (abaixo) |
+| Goldens (`frontend/test/theme/goldens/`) | — | **idênticos pixel a pixel** ao estado pré-migração, salvo o efeito previsto do `dropdown_search` 7 (abaixo) |
 
 ### Pacotes
 
 | Pacote | Antes | Depois | Observação |
 |---|---|---|---|
-| `material_ui` | 1.11.0 (transitivo) | **1.8.0 (direto, versão EXATA)** | Última versão publicada há ≥ 14 dias em 10/11 (1.9–1.11 têm < 14 dias). Sem `^` porque `pubspec.lock` não é versionado e o pacote publica toda semana. |
+| `material_ui` | 1.11.0 (transitivo) | **1.8.0 (direto, versão EXATA)** | Última versão publicada há ≥ 14 dias em 10/11 (1.9–1.11 têm < 14 dias). Sem `^` porque `frontend/pubspec.lock` não é versionado e o pacote publica toda semana. |
 | `flutter_form_builder` | 10.3.0+2 | **11.0.0** | já em `material_ui` |
 | `form_builder_extra_fields` | 12.2.0 | **13.0.0** | já em `material_ui` (converte o `InputDecoration` para o `dropdown_search`) |
 | ↳ `dropdown_search` | 6.0.2 | **7.0.0** | ainda `flutter/material` |
@@ -439,10 +439,10 @@ Ficam **legacy** (`flutter/material`), sem versão `material_ui` publicada: `sid
 
 ### O que mudou no código
 
-1. **Imports** — `fvm dart fix --apply --code=migrate_design_widgets`: **161 arquivos** (144 `lib/` + 17 `test/`), 1 linha
+1. **Imports** — `fvm dart fix --apply --code=migrate_design_widgets`: **161 arquivos** (144 `frontend/lib/` + 17 `frontend/test/`), 1 linha
    cada (`flutter/material.dart` → `material_ui/material_ui.dart`). Conferido contra o backup: nenhuma outra linha mudou;
    `main.dart`/`env_config.dart` só o import; nada em `supabase/`, `scripts/`, `.env*`.
-2. **[lib/theme/app_theme_legacy.dart](../../lib/theme/app_theme_legacy.dart)** (novo):
+2. **[frontend/lib/theme/app_theme_legacy.dart](../../frontend/lib/theme/app_theme_legacy.dart)** (novo):
    - `AppLegacyTheme.current` — `ThemeData` **legacy** gêmeo de `AppTheme.current`, construído dos mesmos tokens
      (`AppColors`/`AppTypography`), linha a linha (só os tipos Material prefixados `legacy.`). Segue a paleta corrente,
      clara ou escura, sem nada a fazer.
@@ -479,17 +479,17 @@ sidebarx/dropdown_search exigem um). Por isso o projeto não usa o bridge (nenhu
 
 ### Testes adicionados
 
-- [test/theme/legacy_theme_parity_test.dart](../../test/theme/legacy_theme_parity_test.dart) (CI) — para as **4 paletas
+- [frontend/test/theme/legacy_theme_parity_test.dart](../../frontend/test/theme/legacy_theme_parity_test.dart) (CI) — para as **4 paletas
   integradas**, compara `AppLegacyTheme.current` × `AppTheme.current`: cores base e derivadas que os pacotes leem
   (`primaryColor`, `cardColor`, `canvasColor`, `hoverColor`, `primaryIconTheme`…), `colorScheme`, `textTheme`,
   `inputDecorationTheme` (bordas incl. raio), card/divider/chip/dialog/snackBar/tabBar/drawer, e os 4 `*ButtonTheme`
   resolvidos em 4 estados. **Mutação verificada**: alterar `fillColor`/espessura de borda só no legacy → 4 falhas. +1 teste
   de que `LegacyMaterialScope` dá o tema escuro + localizações legacy em francês, e que as localizações **material_ui**
   também são francesas (`Annuler`).
-- [test/theme/legacy_packages_gallery_test.dart](../../test/theme/legacy_packages_gallery_test.dart) (fora da CI,
+- [frontend/test/theme/legacy_packages_gallery_test.dart](../../frontend/test/theme/legacy_packages_gallery_test.dart) (fora da CI,
   `--dart-define=THEME_GALLERY=true`) — pranchas Ardoise + Sombre: sidebar recolhida com hover + badge, `NotificationCard`
   com Markdown, `PdfPreview` (barra de ações; canal `printing` simulado), typeahead aberto, dropdown pesquisável aberto,
-  date picker aberto → `test/theme/goldens/legacy_*.png`. Em debug, serve também de detector de `Material`/localizações
+  date picker aberto → `frontend/test/theme/goldens/legacy_*.png`. Em debug, serve também de detector de `Material`/localizações
   faltando.
 
 ### Verificação visual (goldens)
@@ -527,7 +527,7 @@ pré-gravado no localStorage): home pública renderiza (sidebar `sidebarx` + int
 exceção não capturada**, cores do Sombre corretas.
 
 ⚠️ **Bug pré-existente, sem relação com a migração** (encontrado no smoke test): com o `.env.prod` atual o app **não
-inicia** (tela branca, `Assertion failed: "SUPA_URL variable not found"`). Em `lib/config/env_config.dart` (alterado por
+inicia** (tela branca, `Assertion failed: "SUPA_URL variable not found"`). Em `frontend/lib/config/env_config.dart` (alterado por
 outra sessão, ainda não commitado), `dotenv.get('SUPA_URL_CLOUD', fallback: dotenv.get('SUPA_URL'))` avalia o
 `fallback` **sempre** — e o `.env.prod` não tem mais `SUPA_URL`. Correção sugerida: `dotenv.maybeGet('SUPA_URL_CLOUD')
 ?? dotenv.get('SUPA_URL')` (idem `SUP_ANNON_KEY`). Não corrigido aqui (arquivo fora do escopo desta fase); para o smoke
@@ -555,4 +555,4 @@ test, as duas chaves foram acrescentadas **só na cópia do build no scratchpad*
   restar, apagar `app_theme_legacy.dart`, o teste de paridade e o scope do `MaterialApp.builder`.
 - `dropdown_search` 8 (já `material_ui`) virá com um `form_builder_extra_fields` futuro; rever então o
   `dropdownSearchBoxDecoration` e o `dropdownBuilder`.
-- Subir `material_ui` periodicamente (versão exata no `pubspec.yaml`), respeitando a carência de 14 dias.
+- Subir `material_ui` periodicamente (versão exata no `frontend/pubspec.yaml`), respeitando a carência de 14 dias.

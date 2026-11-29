@@ -171,7 +171,7 @@ Eu (automático):
 ### **Exemplo 2: Fazer Commit**
 
 ```bash
-git add lib/presentation/ui.dart
+git add frontend/lib/presentation/ui.dart
 git commit -m "fix color bug"
 
 # Pre-commit hook:
@@ -183,7 +183,7 @@ git commit -m "fix color bug"
 
 # (Novo) Oferece version-bump-expert:
 # "Detectei fix → patch (1.10.0 → 1.10.1)"
-# → Atualiza pubspec.yaml + CHANGELOG
+# → Atualiza frontend/pubspec.yaml + CHANGELOG
 
 # Resultado:
 # ✅ Commit pronto para push

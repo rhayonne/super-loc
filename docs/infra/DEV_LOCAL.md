@@ -43,10 +43,10 @@ Prérequis : Docker Desktop démarré (`systemctl --user start docker-desktop`),
 | `supabase start` | démarre le stack (Postgres 17, Auth, REST, Realtime, Storage, Edge, Studio, Mailpit) |
 | `supabase stop` | arrête **en gardant les données** |
 | `supabase status` | URL et clés locales |
-| `supabase db reset` | ⚠️ efface la base locale, réapplique `supabase/migrations/` + `supabase/seed.sql` → **recréer le super admin** ensuite |
+| `supabase db reset` | ⚠️ efface la base locale, réapplique `backend/supabase/migrations/` + `backend/supabase/seed.sql` → **recréer le super admin** ensuite |
 
 - Studio : http://127.0.0.1:54323 · e-mails de test (Mailpit) : http://127.0.0.1:54324 · API : http://127.0.0.1:54321
-- RAM : `analytics` et `vector` sont désactivés dans `supabase/config.toml` (inutiles en dev). **`scripts/supabase_light.sh`** relance le stack sans `studio`, `postgres-meta` ni `imgproxy` (conteneurs 1 544 → 849 Mio, edge runtime inclus ; `--studio` pour réactiver Studio ; sans imgproxy les miniatures retombent sur l'original). Les données sont conservées. Analyse complète (dont le coût de Docker Desktop, ~4,3 Go sur l'hôte) : [POSTGRES_PUR_VS_SUPABASE.md](POSTGRES_PUR_VS_SUPABASE.md).
+- RAM : `analytics` et `vector` sont désactivés dans `backend/supabase/config.toml` (inutiles en dev). **`scripts/supabase_light.sh`** relance le stack sans `studio`, `postgres-meta` ni `imgproxy` (conteneurs 1 544 → 849 Mio, edge runtime inclus ; `--studio` pour réactiver Studio ; sans imgproxy les miniatures retombent sur l'original). Les données sont conservées. Analyse complète (dont le coût de Docker Desktop, ~4,3 Go sur l'hôte) : [POSTGRES_PUR_VS_SUPABASE.md](POSTGRES_PUR_VS_SUPABASE.md).
 
 ### Super admin
 
@@ -95,7 +95,7 @@ Une page HTTPS (GitHub Pages) ne peut pas appeler une API HTTP. Créer dans Clou
 
 ## Edge functions
 
-Les 10 fonctions de `supabase/functions/*/index.ts` (9 + `send-quittance`, ajoutée le 17/11) (fichier unique chacune, imports `npm:` uniquement)
+Les 10 fonctions de `backend/supabase/functions/*/index.ts` (9 + `send-quittance`, ajoutée le 17/11) (fichier unique chacune, imports `npm:` uniquement)
 tournent dans les trois cibles. `verify_jwt` reproduit le cloud (`list_edge_functions`) :
 
 | `verify_jwt = true` (passerelle) | `verify_jwt = false` (la fonction contrôle elle-même l'appelant, ou est publique) |
@@ -104,14 +104,14 @@ tournent dans les trois cibles. `verify_jwt` reproduit le cloud (`list_edge_func
 
 ### Local (Docker)
 
-- `supabase start` sert automatiquement `supabase/functions` : http://127.0.0.1:54321/functions/v1/<nom>.
+- `supabase start` sert automatiquement `backend/supabase/functions` : http://127.0.0.1:54321/functions/v1/<nom>.
   Les modifications du code sont prises à chaud (`policy = "per_worker"`).
-- Secrets : **`supabase/functions/.env`** (ignoré par git, `chmod 600`) — SMTP vers **Mailpit**
+- Secrets : **`backend/supabase/functions/.env`** (ignoré par git, `chmod 600`) — SMTP vers **Mailpit**
   (`SMTP_HOST=inbucket`, port 1025 ; Mailpit n'annonce pas AUTH donc nodemailer ne s'authentifie pas,
   mais `SMTP_USER`/`SMTP_PASS` doivent être non vides à cause de la garde « SMTP non configuré »),
   `DEV_TEST_EMAIL` vide, `ALLOWED_REDIRECT_ORIGINS` = `APP_URL` = `http://localhost:44785`.
   Les e-mails envoyés arrivent dans http://127.0.0.1:54324.
-- `verify_jwt` par fonction : sections `[functions.<nom>]` de `supabase/config.toml`.
+- `verify_jwt` par fonction : sections `[functions.<nom>]` de `backend/supabase/config.toml`.
 - ⚠️ Le `.env` et `config.toml` sont lus **au `supabase start`** (injectés dans le conteneur
   `supabase_edge_runtime_habitafrance`) : `docker restart` ne les recharge pas. Après modification :
   `supabase stop && supabase start` (les données sont conservées ; jamais `db reset` pour ça).
@@ -161,15 +161,15 @@ Après avoir modifié une variable : redémarrer le service (bouton Restart, ou 
 
 ## Migrations
 
-- `supabase/migrations/` = historique **réel** du prod (123 fichiers exportés, md5 identiques) + 6 migrations « pont » qui recréent ce qui avait été fait hors historique (via SQL editor) + `20261110000000_parity_with_prod` + correctifs ultérieurs.
-- `supabase/migrations_legacy/` = anciennes migrations du dépôt (divergeaient du prod) — archive, ne plus utiliser.
+- `backend/supabase/migrations/` = historique **réel** du prod (123 fichiers exportés, md5 identiques) + 6 migrations « pont » qui recréent ce qui avait été fait hors historique (via SQL editor) + `20261110000000_parity_with_prod` + correctifs ultérieurs.
+- `backend/supabase/migrations_legacy/` = anciennes migrations du dépôt (divergeaient du prod) — archive, ne plus utiliser.
 - **Avant tout `supabase db push` vers le cloud** : `supabase migration repair --status applied 20260530131000 20260616154000 20260625122000 20260625213000 20260702073000 20260703161000 20261110000000` (ces versions n'existent pas dans l'historique du cloud).
-- Nouvelle migration : la créer dans `supabase/migrations/`, tester avec `supabase db reset` en local, puis appliquer sur Coolify (`apply_migrations_remote.py`) et sur le cloud.
+- Nouvelle migration : la créer dans `backend/supabase/migrations/`, tester avec `supabase db reset` en local, puis appliquer sur Coolify (`apply_migrations_remote.py`) et sur le cloud.
 
 ### Migrations E2E 11/2026 — à appliquer sur Coolify puis cloud (RIEN n'a été exécuté)
 
 > Branche `fix/e2e-colocation-2026-11`. **Locales seulement** à ce jour. Appliquer **dans l'ordre strict des
-> noms de fichier** (`ls supabase/migrations | awk '$0>="20261116"'`) : plusieurs dépendent des précédentes.
+> noms de fichier** (`ls backend/supabase/migrations | awk '$0>="20261116"'`) : plusieurs dépendent des précédentes.
 > Coolify : `python3 scripts/apply_migrations_remote.py` (applique les manquantes, une fois chacune, arrêt au
 > premier échec). Cloud : voir le § précédent (`supabase migration repair` d'abord ; **pas de `db reset`**).
 > Les 14 premières sont figées ; `20261118000100` (recherche de locataires invités, 18/11) est la 16e ; `20261117000800` a été ajoutée en parallèle le 17/11 (W4-3, e-mail de
@@ -205,7 +205,7 @@ Après avoir modifié une variable : redémarrer le service (bouton Restart, ou 
   main pour un bail signé, le rattrapage peut créer des **doublons** (il compare `etat_de_lieux_id` + `date_echeance` +
   `notes` ; relire les lignes existantes avant).
 - **Sauvegarde** avant la migration 2 (insertions) et 1 (update de `recipient_id`).
-- **Édition des fonctions** : `git status` montre que les **9 fonctions** `supabase/functions/*` diffèrent de `HEAD` (plus
+- **Édition des fonctions** : `git status` montre que les **9 fonctions** `backend/supabase/functions/*` diffèrent de `HEAD` (plus
   `send-quittance` nouvelle) — se fier au `--dry-run` du déployeur (`deploy_functions_coolify.py --dry-run`), pas à une liste.
 
 **Secrets / configuration à poser (aucun n'a été modifié en Coolify/cloud)**
@@ -213,16 +213,16 @@ Après avoir modifié une variable : redémarrer le service (bouton Restart, ou 
 | Cible | Quoi |
 |---|---|
 | Secrets des fonctions (Coolify : variables du service `supabase-habitafrance` ; cloud : `supabase secrets set`) | **`APP_URL`** (racine de l'app, sans `/` final : liens des e-mails `notify-edl` — absent ou non http(s) ⇒ e-mails **sans lien**) ; **`ACTIVATION_LINK_TTL_SECONDS=86400`** (texte du lien d'invitation) ; `ALLOWED_REDIRECT_ORIGINS` doit contenir l'origine de l'app ; `DEV_TEST_EMAIL` **vide en prod** |
-| GoTrue — durée des liens (`otp_expiry`) | **86400 s (24 h)** — local : `supabase/config.toml` (`otp_expiry = 86400`) ; **Coolify : `GOTRUE_MAILER_OTP_EXP=86400`** ; cloud : Dashboard → Auth → « Email OTP expiration ». **À aligner avec `ACTIVATION_LINK_TTL_SECONDS`** (le secret n'influence que le texte de l'e-mail) |
-| GoTrue — validité de la **session PKCE** (`flow_state`) | Le lien « Mot de passe oublié » n'aboutit que si la session PKCE ouverte à la demande est encore valide quand on clique : GoTrue la périme au bout de **5 min par défaut** (`flow_state_expired`, HTTP 422, indépendamment de `otp_expiry`). **Coolify : variable `GOTRUE_EXTERNAL_FLOW_STATE_EXPIRY_DURATION`** (ex. `1h`) sur le service GoTrue/auth ; cloud : pas de réglage exposé dans le Dashboard (à vérifier / ticket support). **Local : pas de clé équivalente dans `supabase/config.toml`** (CLI 2.122.0 : aucune clé `flow_state*` dans le schéma de config — vérifié ; ne pas en inventer une) → la valeur par défaut de 5 min s'applique en local. Le texte de l'e-mail (`supabase/templates/recovery.html`) et de la page « lien expiré » disent donc « ouvrez ce lien rapidement (dans les minutes qui suivent), dans le même navigateur » **sans promettre de durée chiffrée** |
+| GoTrue — durée des liens (`otp_expiry`) | **86400 s (24 h)** — local : `backend/supabase/config.toml` (`otp_expiry = 86400`) ; **Coolify : `GOTRUE_MAILER_OTP_EXP=86400`** ; cloud : Dashboard → Auth → « Email OTP expiration ». **À aligner avec `ACTIVATION_LINK_TTL_SECONDS`** (le secret n'influence que le texte de l'e-mail) |
+| GoTrue — validité de la **session PKCE** (`flow_state`) | Le lien « Mot de passe oublié » n'aboutit que si la session PKCE ouverte à la demande est encore valide quand on clique : GoTrue la périme au bout de **5 min par défaut** (`flow_state_expired`, HTTP 422, indépendamment de `otp_expiry`). **Coolify : variable `GOTRUE_EXTERNAL_FLOW_STATE_EXPIRY_DURATION`** (ex. `1h`) sur le service GoTrue/auth ; cloud : pas de réglage exposé dans le Dashboard (à vérifier / ticket support). **Local : pas de clé équivalente dans `backend/supabase/config.toml`** (CLI 2.122.0 : aucune clé `flow_state*` dans le schéma de config — vérifié ; ne pas en inventer une) → la valeur par défaut de 5 min s'applique en local. Le texte de l'e-mail (`backend/supabase/templates/recovery.html`) et de la page « lien expiré » disent donc « ouvrez ce lien rapidement (dans les minutes qui suivent), dans le même navigateur » **sans promettre de durée chiffrée** |
 | GoTrue — URL de redirection | Ajouter l'URL de l'app **avec `?recovery=1`** (ex. `https://rhayonne.github.io/super-loc/?recovery=1`) aux `additional_redirect_urls` / « Redirect URLs » (le lien « Mot de passe oublié » et l'invitation en dépendent) |
-| GoTrue — modèle d'e-mail `recovery` | Reprendre l'objet et le HTML FR de `supabase/templates/recovery.html` (`[auth.email.template.recovery]` en local) dans les modèles d'e-mail du Coolify / du cloud — sinon l'e-mail de réinitialisation reste en anglais |
+| GoTrue — modèle d'e-mail `recovery` | Reprendre l'objet et le HTML FR de `backend/supabase/templates/recovery.html` (`[auth.email.template.recovery]` en local) dans les modèles d'e-mail du Coolify / du cloud — sinon l'e-mail de réinitialisation reste en anglais |
 
 **Edge functions à (re)déployer** — en conservant le `verify_jwt` actuel de chacune
 - **`notify-edl`** (`verify_jwt: false`, JWT validé à la main) et **`invite-locataire`** (`verify_jwt: true`) : obligatoires
   (nouveaux événements `bail_a_signer`/`bail_signe`, lien `recovery` à usage unique, plus de mot de passe temporaire).
 - **`send-quittance`** (**nouvelle**, `verify_jwt: false`, JWT validé à la main) — dossier de fonction neuf : sur Coolify
-  `deploy_functions_coolify.py` la **découvre** (glob `supabase/functions/*/index.ts`), **mais** son dict `VERIFY_JWT` est écrit
+  `deploy_functions_coolify.py` la **découvre** (glob `backend/supabase/functions/*/index.ts`), **mais** son dict `VERIFY_JWT` est écrit
   à la main et ne la contient pas → elle serait publiée en `verify_jwt=true` avec un avertissement. **Ajouter
   `"send-quittance": False` au dict avant de publier** (non fait : le script n'a pas été modifié). En **local** il faut
   redémarrer le edge runtime (`supabase stop && supabase start`).
@@ -234,9 +234,9 @@ Après avoir modifié une variable : redémarrer le service (bouton Restart, ou 
 
 **Front web (GitHub Pages) — règles de déploiement**
 - Publier **tout** `build/web` (`index.html`, `flutter_bootstrap.js`, `flutter_service_worker.js`, `version.json`, `main.dart.js`).
-- **Incrémenter `version:` dans `pubspec.yaml` à chaque déploiement** : le cache-busting et le bandeau « Une nouvelle
+- **Incrémenter `version:` dans `frontend/pubspec.yaml` à chaque déploiement** : le cache-busting et le bandeau « Une nouvelle
   version est disponible » lisent `version.json` (version+build).
-- Ne pas retirer `serviceWorkerSettings` de `web/flutter_bootstrap.js` ni passer `--pwa-strategy=none` (le worker de nettoyage
+- Ne pas retirer `serviceWorkerSettings` de `frontend/web/flutter_bootstrap.js` ni passer `--pwa-strategy=none` (le worker de nettoyage
   guérit les anciens clients). GitHub Pages sert `max-age=600` : prévoir jusqu'à 10 min de décalage.
 - CanvasKit local : `--no-web-resources-cdn` (déjà dans `deploy.yml`) ; polices : voir [WEB_RESSOURCES_LOCALES.md](WEB_RESSOURCES_LOCALES.md)
   (7 `.ttf` manquants + `--dart-define=FONTS_BUNDLED=true` ; les PDF chargent encore Noto Sans depuis Google).
@@ -245,7 +245,7 @@ Après avoir modifié une variable : redémarrer le service (bouton Restart, ou 
 - `select count(*) from "Recettes" where etat_de_lieux_id is not null;` avant/après la migration 2 (nombre d'insertions du rattrapage).
 - `select count(*) from "Notifications" where recipient_id is null;` doit valoir 0 après la migration 1.
 - `select jobname, schedule, active from cron.job;` (job `echeances-relances-auto`).
-- Tests SQL rejouables **en local uniquement** (transaction annulée) : `supabase/tests/*.sql` — `notifications_rls`,
+- Tests SQL rejouables **en local uniquement** (transaction annulée) : `backend/supabase/tests/*.sql` — `notifications_rls`,
   `echeances_bail`, `notifications_bail`, `users_client_adresse`, `bailleur_payment_methods`, `recettes_paiement`,
   `notify_quittance`, `relances_auto`, `vetuste_bareme_rls`, `coffre_documents_rls`, `archive_contrat`,
   `edl_historique_piece`, `candidature_dossier_rls`, `recettes_email_quittance` (⚠️ plusieurs exigent les comptes QA

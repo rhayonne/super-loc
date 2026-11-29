@@ -1,6 +1,6 @@
 # Convite de Locataire & Edge Functions — HabitaFrance
 
-## Edge Functions (Deno, `supabase/functions/`)
+## Edge Functions (Deno, `backend/supabase/functions/`)
 
 | Função | Modo | Entrada | Saída | Efeitos |
 |---|---|---|---|---|
@@ -22,7 +22,7 @@
 > **Segredos usados pela `invite-locataire`**: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
 > `SMTP_PASS`, `SMTP_FROM`, `APP_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
 > `ALLOWED_REDIRECT_ORIGINS`, `DEV_TEST_EMAIL` e **`ACTIVATION_LINK_TTL_SECONDS`** (só alinha o texto
-> do e-mail com a validade real do link: `otp_expiry` do GoTrue — `supabase/config.toml` = 86400 em local,
+> do e-mail com a validade real do link: `otp_expiry` do GoTrue — `backend/supabase/config.toml` = 86400 em local,
 > `GOTRUE_MAILER_OTP_EXP` no Coolify, « Email OTP expiration » no cloud). `notify-edl` também lê `APP_URL`.
 >
 > **`redirectTo`** (novo): o cliente passa a URL da página de criação de senha no body

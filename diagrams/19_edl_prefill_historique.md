@@ -1,11 +1,11 @@
 # EDL pré-rempli (F3) e histórico por pièce (F4)
 
 > Campanha E2E 11/2026. F3 **sem migration**; F4 = `20261117000500_edl_historique_piece` (**aplicada só em LOCAL**).
-> Code: [edl_prefill.dart](../lib/data/datasources/edl_prefill.dart),
-> [edl_historique.dart](../lib/data/datasources/edl_historique.dart),
-> [edl_historique_logic.dart](../lib/data/edl_historique_logic.dart),
-> [edl_historique_badge.dart](../lib/presentation/widgets/edl_historique_badge.dart).
-> Teste SQL: `supabase/tests/edl_historique_piece.sql`.
+> Code: [edl_prefill.dart](../frontend/lib/data/datasources/edl_prefill.dart),
+> [edl_historique.dart](../frontend/lib/data/datasources/edl_historique.dart),
+> [edl_historique_logic.dart](../frontend/lib/data/edl_historique_logic.dart),
+> [edl_historique_badge.dart](../frontend/lib/presentation/widgets/edl_historique_badge.dart).
+> Teste SQL: `backend/supabase/tests/edl_historique_piece.sql`.
 
 ## 1. Pré-preenchimento do EDL (F3)
 

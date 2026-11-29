@@ -1,14 +1,14 @@
 #!/bin/bash
-# Replay de supabase/migrations/ no sandbox habitafrance-pg, em lotes, parando no 1º erro.
+# Replay de backend/supabase/migrations/ no sandbox habitafrance-pg, em lotes, parando no 1º erro.
 # Uso: scripts/pg/replay_migrations.sh <inicio> <fim> [rotulo]   (índices 1-based, inclusivos)
-# Requer o contêiner habitafrance_pg_db (docker compose -f docker-compose.pg.yml). Envolver em
+# Requer o contêiner habitafrance_pg_db (docker compose -f infra/docker-compose.pg.yml). Envolver em
 #   sg docker -c "…"  se o grupo docker não estiver ativo na sessão.
 # NUNCA aponta para supabase_db_*: o contêiner é fixo abaixo.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 C=${PG_CONTAINER:-habitafrance_pg_db}; case $C in supabase_*) echo "recusado: $C"; exit 2;; esac; OUT=$(mktemp); trap "rm -f $OUT" EXIT
 FROM=${1:?inicio}; TO=${2:?fim}; LABEL=${3:-lote-$FROM-$TO}
-mapfile -t FILES < <(ls supabase/migrations/*.sql | sort)
+mapfile -t FILES < <(ls backend/supabase/migrations/*.sql | sort)
 psqlc() { docker exec -i "$C" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 "$@"; }
 for ((i=FROM; i<=TO && i<=${#FILES[@]}; i++)); do
   f=${FILES[$((i-1))]}; b=$(basename "$f" .sql); ver=${b%%_*}; name=${b#*_}

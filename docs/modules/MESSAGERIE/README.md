@@ -40,20 +40,20 @@ Abertura do fil :
   → `LocataireProfilPage._openDiscussion` → menu « Mes discussions » +
   `MessagerieView.initialDemandeId`) ;
 - accueil público / rota `/chambre` (sem quadro) → `DiscussionPage`
-  ([discussion_page.dart](../../../lib/presentation/messagerie/discussion_page.dart)),
+  ([discussion_page.dart](../../../frontend/lib/presentation/messagerie/discussion_page.dart)),
   que carrega a demanda por id (`DemandesContactDatasource.byId`).
 
-## Écran partagé (`lib/presentation/messagerie/`)
+## Écran partagé (`frontend/lib/presentation/messagerie/`)
 
 **Uma única implementação para os dois perfis.** O ecrã do proprietaire é a
 base ; o locataire monta o mesmo widget com outra configuração de papel.
 
 | Ficheiro | Papel |
 |---|---|
-| [messagerie_model.dart](../../../lib/presentation/messagerie/messagerie_model.dart) | `MessagerieRole`, `MessagerieRoleConfig` (libellés, filtros, direito de gerir), `filterDemandes` / `countByFilter` — **funções puras, testadas sem Supabase** |
-| [messagerie_view.dart](../../../lib/presentation/messagerie/messagerie_view.dart) | O ecrã : barra de título + barra de ferramentas + lista + fiche de profil + fil |
-| [messagerie_row.dart](../../../lib/presentation/messagerie/messagerie_row.dart) | Uma linha da lista + `DiscussionActionButton` |
-| [discussion_page.dart](../../../lib/presentation/messagerie/discussion_page.dart) | Fil em página autónoma (fallback fora dos espaços com quadro) |
+| [messagerie_model.dart](../../../frontend/lib/presentation/messagerie/messagerie_model.dart) | `MessagerieRole`, `MessagerieRoleConfig` (libellés, filtros, direito de gerir), `filterDemandes` / `countByFilter` — **funções puras, testadas sem Supabase** |
+| [messagerie_view.dart](../../../frontend/lib/presentation/messagerie/messagerie_view.dart) | O ecrã : barra de título + barra de ferramentas + lista + fiche de profil + fil |
+| [messagerie_row.dart](../../../frontend/lib/presentation/messagerie/messagerie_row.dart) | Uma linha da lista + `DiscussionActionButton` |
+| [discussion_page.dart](../../../frontend/lib/presentation/messagerie/discussion_page.dart) | Fil em página autónoma (fallback fora dos espaços com quadro) |
 
 Pontos de entrada : `InteractionsPage` (proprietaire, título « Messages ») e
 `_MesDiscussionsTab` (locataire, título « Mes discussions »). **Ambos são
@@ -81,7 +81,7 @@ wrappers de 10 linhas** — nada de lógica duplicada.
 
 ## Fiche de profil (`UserProfileCard`)
 
-[user_profile_card.dart](../../../lib/presentation/widgets/user_profile_card.dart) —
+[user_profile_card.dart](../../../frontend/lib/presentation/widgets/user_profile_card.dart) —
 widget **reutilizável** « quem é esta pessoa » (avatar, nome, sous-titre, badge,
 campos, links, ações de rodapé, **botão Fermer**). Usado na messagerie dos dois
 perfis e no aperçu de « Mon Profil ». Exporta também `ProfileAvatar`,
@@ -97,7 +97,7 @@ proprietaire vê o locataire).
 `20260815174659_users_client_profile_visibility`, **aplicada em prod via MCP em
 15/08/2026** — não há ficheiro `.sql` no repo, o histórico está no Supabase) :
 chaves `age`, `phone`, `email` (booleanos ; chave ausente = visível). Editado em **Mon Profil → « Ma
-fiche de profil »** ([profile_visibility_section.dart](../../../lib/presentation/widgets/profile_visibility_section.dart))
+fiche de profil »** ([profile_visibility_section.dart](../../../frontend/lib/presentation/widgets/profile_visibility_section.dart))
 com um **interrupteur por campo** + um **aperçu ao vivo** do próprio
 `UserProfileCard`. O **nome completo é sempre visível** (bloqueado) — sem ele
 não se sabe a quem se escreve.

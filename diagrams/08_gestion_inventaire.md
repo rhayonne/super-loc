@@ -120,11 +120,11 @@ flowchart TD
     NEW --> SAVE["Enregistrer → persiste l'immeuble puis\npièces + inventaire + électroménager (ImmeubleDraft)"]
 ```
 
-- **Modelo draft** (`ImmeubleDraft`, `lib/data/models/immeuble_draft.dart`): mantém em memória
+- **Modelo draft** (`ImmeubleDraft`, `frontend/lib/data/models/immeuble_draft.dart`): mantém em memória
   as pièces selecionadas e os électroménagers; nada vai ao banco até « Enregistrer »
   (equivalente a um « Formik » para as coleções; os campos escalares ficam no `flutter_form_builder`).
 - A quantidade N numa pièce cria **N pièces** (« WC 1 », « WC 2 »…) com seu inventário.
-- O **accordéon** reutilizável `AppAccordion` (`lib/theme/app_accordion.dart`) é o padrão dos menus
+- O **accordéon** reutilizável `AppAccordion` (`frontend/lib/theme/app_accordion.dart`) é o padrão dos menus
   suspensos (ex. Charges locatives, Barème de vétusté).
 - **Dépôt de garantie**: ao escolher « Location meublée ? », o campo é **pré-preenchido com o
   máximo legal** (2 meses meublé / 1 mês non-meublé), editável.
@@ -139,7 +139,7 @@ flowchart TD
   **Valeur d'achat — vétusté** (preço de compra p/ o cálculo de vétusté).
 
 ### Statut d'une chambre (phases)
-`ChambreStatut` (`lib/data/models/chambre_statut.dart`) derivado do EDL d'**entrée** privatif :
+`ChambreStatut` (`frontend/lib/data/models/chambre_statut.dart`) derivado do EDL d'**entrée** privatif :
 **Libre** (sem EDL) → **EDL d'entrée en cours** (não finalizado) → **En attente de signature**
 (finalizado, locataire não assinou) → **Bail signé · Louée** (locataire assinou). O badge na fiche
 do immeuble usa `EtatDesLieuxDatasource.entreePrivatifsByImmeuble`.

@@ -2,9 +2,9 @@
 
 > Notificações in-app para **proprietaire e locataire** (tabela `Notifications`,
 > `recipient_id` = destinatário efetivo). Code :
-> [notifications.dart](../lib/data/datasources/notifications.dart),
-> [realtime_service.dart](../lib/data/cache/realtime_service.dart),
-> [app_sidebar.dart](../lib/presentation/nav/app_sidebar.dart).
+> [notifications.dart](../frontend/lib/data/datasources/notifications.dart),
+> [realtime_service.dart](../frontend/lib/data/cache/realtime_service.dart),
+> [app_sidebar.dart](../frontend/lib/presentation/nav/app_sidebar.dart).
 
 ## Eventos
 

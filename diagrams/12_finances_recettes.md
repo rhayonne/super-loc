@@ -2,8 +2,8 @@
 
 > Seção **Finances** do proprietaire (`FacturesListPage`: factures + recettes) e
 > menu **Finances** do locataire (`_FinancesSection` — recettes que lhe concernem).
-> Code : [recettes.dart](../lib/data/datasources/recettes.dart),
-> [factures.dart](../lib/data/datasources/factures.dart).
+> Code : [recettes.dart](../frontend/lib/data/datasources/recettes.dart),
+> [factures.dart](../frontend/lib/data/datasources/factures.dart).
 
 ## Visão geral
 

@@ -3,7 +3,7 @@
 --
 -- Usage (base LOCALE uniquement) :
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/notifications_bail.sql
+--     < backend/supabase/tests/notifications_bail.sql
 -- Tout est exécuté dans une transaction annulée (ROLLBACK) : aucune donnée
 -- n'est conservée. Comptes/données QA requis (@habitafrance.local) :
 --   camille.dubois.qa (proprietaire) · lucas.martin.qa (locataire de l'EDL 4,

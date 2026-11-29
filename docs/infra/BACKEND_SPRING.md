@@ -31,7 +31,7 @@ Uma JVM custa mais que Deno. **Não medido ainda** — estimativas de ordem de g
 
 ## 5. Monorepo — recomendação
 **Sim: um só repositório** (já é o que está acontecendo). Backend, migrations SQL, compose/Coolify e app Flutter mudam juntos (um contrato de API muda nos três ao mesmo tempo, num único commit/PR, com um só CI).
-**Mas não mover o Flutter agora.** Mover `lib/`, `pubspec.yaml`, `android/` etc. para `app/` quebra: `deploy.yml` (GitHub Pages), FVM, hooks de pré-commit, caminhos nos docs, agentes e memória. Faça isso **uma vez, depois do corte E11**, num commit só de movimentação.
+**Mas não mover o Flutter agora.** Mover `frontend/lib/`, `frontend/pubspec.yaml`, `android/` etc. para `app/` quebra: `deploy.yml` (GitHub Pages), FVM, hooks de pré-commit, caminhos nos docs, agentes e memória. Faça isso **uma vez, depois do corte E11**, num commit só de movimentação.
 
 Estrutura-alvo (depois do corte):
 ```
@@ -42,7 +42,7 @@ Estrutura-alvo (depois do corte):
 ├── infra/      # docker-compose, Coolify, scripts, Garage
 └── docs/
 ```
-Agora: acrescentar `backend/` (e `docker-compose.pg.yml`) ao lado do que existe.
+Agora: acrescentar `backend/` (e `infra/docker-compose.pg.yml`) ao lado do que existe.
 
 ## 6. Etapas (substituem E3, E4, E8, E9, E10 do plano)
 | Etapa | Agente | Entrega |

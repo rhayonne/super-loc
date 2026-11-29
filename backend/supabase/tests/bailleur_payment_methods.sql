@@ -3,7 +3,7 @@
 --
 -- Usage (base LOCALE uniquement) :
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/bailleur_payment_methods.sql
+--     < backend/supabase/tests/bailleur_payment_methods.sql
 -- Tout est exécuté dans une transaction annulée (ROLLBACK).
 -- Prérequis (données QA locales) : camille.dubois.qa = propriétaire ; lucas.martin.qa
 -- = locataire de l'EDL d'entrée finalisé n°4 ; sofia.bernard.qa = locataire de

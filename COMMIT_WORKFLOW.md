@@ -27,7 +27,7 @@
     ↓
 8️⃣ 🤖 (NOVO) Version bump agent
     - Detecta tipo de mudança (feat→minor, fix→patch)
-    - Atualiza pubspec.yaml (X.Y.Z+build)
+    - Atualiza frontend/pubspec.yaml (X.Y.Z+build)
     - Gera/atualiza CHANGELOG.md
     - Cria commit de release: chore(release): vX.Y.Z
     ↓
@@ -87,7 +87,7 @@ Migration: 20260809000001_...
 ```
 Entrada: Tipo de mudança (feat/fix/refactor)
 Saída: 
-  - Atualiza pubspec.yaml (X.Y.Z+build)
+  - Atualiza frontend/pubspec.yaml (X.Y.Z+build)
   - Cria/atualiza changelogs/v1/X.Y.md
   - Cria commit: chore(release): vX.Y.Z
 
@@ -186,7 +186,7 @@ Editar `.claude/settings.json`:
 
 ```bash
 # 1. Você faz um fix
-git add lib/presentation/ui.dart
+git add frontend/lib/presentation/ui.dart
 git commit -m "fix color bug"
 
 # ↓ Pre-commit hook passa
@@ -207,7 +207,7 @@ git commit -m "fix color bug"
 
 # 4. (Novo) Agente atualiza versão
 "🤖 Detectando tipo de mudança: fix → patch"
-# pubspec.yaml: 1.10.0 → 1.10.1
+# frontend/pubspec.yaml: 1.10.0 → 1.10.1
 # CHANGELOG.md: adicionada seção 1.10.1 com fix
 
 # ✅ Commit criado: chore(release): v1.10.1
@@ -235,8 +235,8 @@ Agent({
 ```bash
 # Revert manualmente
 git revert HEAD~1  # Volta o release commit
-# Ajuste pubspec.yaml + CHANGELOG
-git add pubspec.yaml changelogs/
+# Ajuste frontend/pubspec.yaml + CHANGELOG
+git add frontend/pubspec.yaml changelogs/
 git commit -m "chore(release): fix versioning"
 ```
 
@@ -263,7 +263,7 @@ git commit --no-message-agent  # Pula só commit-message-expert
 Antes de fazer `git push`:
 
 - [ ] `git log --oneline -5` (mensagens parecem boas?)
-- [ ] `cat pubspec.yaml` (versão está certa?)
+- [ ] `cat frontend/pubspec.yaml` (versão está certa?)
 - [ ] `cat changelogs/v1/X.Y.md` (CHANGELOG preenchido?)
 - [ ] `git status` (sem uncommitted changes?)
 - [ ] `/code-review --fix` (sem bugs?)

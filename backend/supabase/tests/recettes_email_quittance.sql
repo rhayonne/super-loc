@@ -3,7 +3,7 @@
 --
 -- Usage (base LOCALE uniquement) :
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/recettes_email_quittance.sql
+--     < backend/supabase/tests/recettes_email_quittance.sql
 -- Transaction annulée (ROLLBACK) : aucune donnée conservée. Compte QA requis :
 --   camille.dubois.qa (proprietaire), lucas.martin.qa (locataire).
 begin;

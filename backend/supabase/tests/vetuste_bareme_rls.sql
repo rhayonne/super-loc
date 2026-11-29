@@ -3,7 +3,7 @@
 --
 -- Usage (base LOCALE uniquement) :
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/vetuste_bareme_rls.sql
+--     < backend/supabase/tests/vetuste_bareme_rls.sql
 -- Tout est exécuté dans une transaction annulée (ROLLBACK).
 -- Comptes QA requis : camille.dubois.qa (proprietaire), lucas.martin.qa
 -- (locataire lié à camille par un EDL d'entrée actif), qa-admin (super admin —

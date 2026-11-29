@@ -20,7 +20,7 @@ Um sistema automático que:
 
 ```bash
 # Você fez alterações e está pronto para commitar
-git add lib/presentation/novo_widget.dart
+git add frontend/lib/presentation/novo_widget.dart
 git commit -m "feat: novo widget responsivo"
 ```
 
@@ -33,7 +33,7 @@ git commit -m "feat: novo widget responsivo"
 ✅ Mudanças detectadas
 
 📋 Arquivos a revisar:
-   • lib/presentation/novo_widget.dart
+   • frontend/lib/presentation/novo_widget.dart
 
 🔍 Iniciando análise automática com Claude Code...
 ────────────────────────────────────────────────
@@ -153,13 +153,13 @@ Isso significa: **Sempre que você tenta fazer commit, antes disso roda o script
 
 ```bash
 # Edite seus arquivos normalmente
-code lib/presentation/novo_widget.dart
+code frontend/lib/presentation/novo_widget.dart
 ```
 
 ### 2️⃣ Adicionar ao staging area
 
 ```bash
-git add lib/presentation/novo_widget.dart
+git add frontend/lib/presentation/novo_widget.dart
 ```
 
 ### 3️⃣ Tentar fazer commit

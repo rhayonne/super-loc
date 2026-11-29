@@ -31,7 +31,7 @@ jobs:
       - name: Parser la version
         id: ver
         run: |
-          RAW=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          RAW=$(grep '^version:' frontend/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
           MAJOR=$(echo "$RAW" | cut -d. -f1)
           MINOR=$(echo "$RAW" | cut -d. -f2)
           PATCH=$(echo "$RAW" | cut -d. -f3)

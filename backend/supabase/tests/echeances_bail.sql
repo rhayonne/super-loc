@@ -3,7 +3,7 @@
 --
 -- Usage (base LOCALE uniquement) :
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/echeances_bail.sql
+--     < backend/supabase/tests/echeances_bail.sql
 -- Tout est exécuté dans une transaction annulée (ROLLBACK) : aucune donnée
 -- n'est conservée. Prérequis (données QA locales) : lucas.martin.qa (locataire)
 -- a un EDL d'entrée au bail signé des deux côtés (bail individuel, 12 mois, loyer

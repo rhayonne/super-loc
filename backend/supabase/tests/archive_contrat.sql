@@ -3,7 +3,7 @@
 --
 -- Usage (base LOCALE uniquement) :
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/archive_contrat.sql
+--     < backend/supabase/tests/archive_contrat.sql
 -- Tout est annulé (ROLLBACK). Comptes QA : camille (proprietaire), lucas et sofia
 -- (locataires, EDL d'entrée privatifs finalisés), superadmin.
 begin;

@@ -5,7 +5,7 @@
       "name": "Flutter: Dev",
       "request": "launch",
       "type": "dart",
-      "program": "lib/main.dart",
+      "program": "frontend/lib/main.dart", "cwd": "frontend",
       "args": [
         "--dart-define",
         "ENV=dev",
@@ -17,7 +17,7 @@
       "name": "Flutter: Prod",
       "request": "launch",
       "type": "dart",
-      "program": "lib/main.dart",
+      "program": "frontend/lib/main.dart", "cwd": "frontend",
       "args": [
         "--dart-define",
         "ENV=prod"
@@ -27,7 +27,7 @@
       "name": "Flutter: Web (Chrome - Dev)",
       "request": "launch",
       "type": "dart",
-      "program": "lib/main.dart",
+      "program": "frontend/lib/main.dart", "cwd": "frontend",
       "args": [
         "-d",
         "chrome",
@@ -41,7 +41,7 @@
       "name": "Flutter: Dev (Pixel 10)",
       "request": "launch",
       "type": "dart",
-      "program": "lib/main.dart",
+      "program": "frontend/lib/main.dart", "cwd": "frontend",
       "args": [
         "-d",
         "Android",
@@ -60,7 +60,7 @@
 //       "name": "Flutter: Debug (Selected Device)",
 //       "request": "launch",
 //       "type": "dart",
-//       "program": "lib/main.dart"
+//       "program": "frontend/lib/main.dart", "cwd": "frontend"
 //     },
 //     {
 //       "name": "Flutter: Web (Chrome)",
@@ -72,7 +72,7 @@
 //         "--web-port",
 //         "44785"
 //       ],
-//       "program": "lib/main.dart"
+//       "program": "frontend/lib/main.dart", "cwd": "frontend"
 //     }
 //   ]
 // }

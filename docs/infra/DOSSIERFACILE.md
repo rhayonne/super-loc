@@ -7,7 +7,7 @@
 Le locataire télécharge le PDF **« dossier complet »** depuis son espace
 <https://www.dossierfacile.logement.gouv.fr> et l'importe dans « Mon dossier ».
 
-- **Base** : migration `supabase/migrations/20261129000100_coffre_type_dossierfacile.sql` — une ligne dans
+- **Base** : migration `backend/supabase/migrations/20261129000100_coffre_type_dossierfacile.sql` — une ligne dans
   `Document_Types_Reference` : `dossierfacile_pdf`, « Dossier complet DossierFacile (PDF) », catégorie `locataire`,
   `multiple = false`, `ordre = 80`. `ON CONFLICT DO NOTHING` (idempotente). **Appliquée uniquement en LOCAL** ;
   pendante pour Coolify et le cloud (ordre habituel : `supabase db reset` local → Coolify → cloud).
@@ -20,12 +20,12 @@ Le locataire télécharge le PDF **« dossier complet »** depuis son espace
   chemin d'envoi du coffre (`DocumentsLocataireDatasource.upload` : ≤ 10 Mo, sniff du MIME, rollback du storage).
 - **Candidature (F2)** : le document est proposé comme n'importe quel autre, **jamais coché d'office**
   (`buildDossierChoices`, inchangé).
-- **Tests** : `test/presentation/mon_dossier_page_test.dart`, `test/data/document_locataire_test.dart`,
-  `test/data/candidature_test.dart`, `supabase/tests/coffre_documents_rls.sql` (cas T11a–T11e).
+- **Tests** : `frontend/test/presentation/mon_dossier_page_test.dart`, `frontend/test/data/document_locataire_test.dart`,
+  `frontend/test/data/candidature_test.dart`, `backend/supabase/tests/coffre_documents_rls.sql` (cas T11a–T11e).
 
 ### ⚠️ Sélecteur de PDF — à brancher
 Le sélecteur actuel du coffre (`image_picker`) ne choisit **que des images**. Le bloc utilise donc
-`pickPdfFile()` (`lib/utils/pdf_picker.dart`), qui **lève `UnsupportedError`** tant que la dépendance n'est pas
+`pickPdfFile()` (`frontend/lib/utils/pdf_picker.dart`), qui **lève `UnsupportedError`** tant que la dépendance n'est pas
 ajoutée (la UI affiche alors « La sélection d'un PDF n'est pas encore disponible dans cette version »).
 Pour l'activer : `fvm flutter pub add file_selector` puis remplacer le corps de `pickPdfFile` (extrait dans le
 commentaire du fichier ; `uniformTypeIdentifiers: ['com.adobe.pdf']` est obligatoire sur iOS). À valider sur web,

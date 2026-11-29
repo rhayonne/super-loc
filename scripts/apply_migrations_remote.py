@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Applique `supabase/migrations/*.sql` (puis, au besoin, `supabase/seed.sql`)
+"""Applique `backend/supabase/migrations/*.sql` (puis, au besoin, `backend/supabase/seed.sql`)
 sur une instance Supabase **self-hosted** (ex. Coolify) via l'API pg-meta
 exposée par Kong (`POST /pg/query`, protégée par la clé service_role).
 
@@ -16,7 +16,7 @@ Chaque migration :
 Arrêt au premier échec.
 
 Variables d'environnement : SUPABASE_URL, SUPABASE_SERVICE_KEY.
-Option : --seed  → exécute aussi supabase/seed.sql (qui refuse de tourner si
+Option : --seed  → exécute aussi backend/supabase/seed.sql (qui refuse de tourner si
 `Users_Client` contient déjà des lignes).
 
 Exemple (Coolify) :
@@ -32,8 +32,8 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MIGRATIONS = ROOT / "supabase" / "migrations"
-SEED = ROOT / "supabase" / "seed.sql"
+MIGRATIONS = ROOT / "backend" / "supabase" / "migrations"
+SEED = ROOT / "backend" / "supabase" / "seed.sql"
 
 
 def pg(base, key, sql):

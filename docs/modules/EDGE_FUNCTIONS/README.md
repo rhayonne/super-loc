@@ -8,6 +8,6 @@
 4. **manage-user-auth**: ban/unban/set_password
 5. **delete-account**: Soft-delete
 
-**Location**: `supabase/functions/<name>/`
+**Location**: `backend/supabase/functions/<name>/`
 
 **Segurança**: JWT validation obrigatória (exceto test mode em dev)

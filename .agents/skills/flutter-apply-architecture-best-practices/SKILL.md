@@ -35,7 +35,7 @@ Implement the Repository pattern to isolate data access logic and create a singl
 Organize the codebase using a hybrid approach: group UI components by feature, and group Data/Domain components by type.
 
 ```text
-lib/
+frontend/lib/
 ├── data/
 │   ├── models/         # API models
 │   ├── repositories/   # Repository implementations

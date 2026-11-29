@@ -8,6 +8,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 EXCLUDE="studio,postgres-meta,imgproxy"
 [[ "${1:-}" == "--studio" ]] && EXCLUDE="imgproxy"
-supabase stop
-supabase start -x "$EXCLUDE"
+supabase --workdir backend stop
+supabase --workdir backend start -x "$EXCLUDE"
 docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'

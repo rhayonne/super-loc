@@ -2,8 +2,8 @@
 
 > Assinatura do proprietaire (à la finalisation) e do locataire (à l'acceptation),
 > matérialisation no EDL para o PDF cross-party, et journal d'audit.
-> Code : [signatures.dart](../lib/data/datasources/signatures.dart),
-> [edl_signature_flow.dart](../lib/presentation/widgets/edl_signature_flow.dart),
+> Code : [signatures.dart](../frontend/lib/data/datasources/signatures.dart),
+> [edl_signature_flow.dart](../frontend/lib/presentation/widgets/edl_signature_flow.dart),
 > edge function `record-signature-audit`.
 
 ## Fluxo de assinatura

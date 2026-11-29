@@ -3,7 +3,7 @@
 --
 -- Usage (base LOCALE uniquement) :
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/notify_quittance.sql
+--     < backend/supabase/tests/notify_quittance.sql
 -- Transaction annulée (ROLLBACK) : aucune donnée conservée. Comptes QA requis :
 --   camille.dubois.qa (proprietaire), lucas.martin.qa et sofia.bernard.qa
 --   (locataires) ; lucas a un EDL d'entrée (utilisé pour le cas « preneur »).

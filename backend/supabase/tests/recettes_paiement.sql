@@ -3,7 +3,7 @@
 --
 -- Usage (base LOCALE uniquement) :
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/recettes_paiement.sql
+--     < backend/supabase/tests/recettes_paiement.sql
 -- Transaction annulée (ROLLBACK) : aucune donnée conservée. Comptes QA requis :
 --   camille.dubois.qa (proprietaire), lucas.martin.qa et sofia.bernard.qa (locataires).
 -- NB : un UPDATE refusé par RLS NE LÈVE PAS d'erreur (0 ligne touchée) -> on

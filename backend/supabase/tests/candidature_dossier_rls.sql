@@ -3,7 +3,7 @@
 --
 -- Usage (base LOCALE uniquement) :
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/candidature_dossier_rls.sql
+--     < backend/supabase/tests/candidature_dossier_rls.sql
 -- Transaction annulée (ROLLBACK). Comptes QA : camille (bailleur), lucas / sofia
 -- (locataires), qa-admin (super admin), qa-jetable-w2 (2e bailleur d'un immeuble
 -- créé dans la transaction). La voie F1 (EDL d'entrée signé) est NEUTRALISÉE au

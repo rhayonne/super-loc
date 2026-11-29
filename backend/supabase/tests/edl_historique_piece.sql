@@ -1,7 +1,7 @@
 -- Test rejouable : historique par pièce (F4).
 -- Migration testée : 20261117000500_edl_historique_piece.sql
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/edl_historique_piece.sql
+--     < backend/supabase/tests/edl_historique_piece.sql
 -- Tout est annulé (ROLLBACK). Comptes QA : camille (propriétaire), lucas/sofia (locataires).
 begin;
 

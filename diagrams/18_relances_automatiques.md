@@ -3,10 +3,10 @@
 > Campanha E2E 11/2026. Migrations `20261116050000_recettes_paiement_detail`,
 > `20261116060000_notify_quittance_disponible` e `20261116070000_relances_automatiques` —
 > **aplicadas só em LOCAL**. Testes SQL: `recettes_paiement.sql`, `notify_quittance.sql`, `relances_auto.sql`.
-> Code: [recettes.dart](../lib/data/datasources/recettes.dart),
-> [proprietaire_settings.dart](../lib/data/datasources/proprietaire_settings.dart),
-> [relances_auto_section.dart](../lib/presentation/widgets/relances_auto_section.dart),
-> [quittance_model.dart](../lib/presentation/finances/quittance_model.dart).
+> Code: [recettes.dart](../frontend/lib/data/datasources/recettes.dart),
+> [proprietaire_settings.dart](../frontend/lib/data/datasources/proprietaire_settings.dart),
+> [relances_auto_section.dart](../frontend/lib/presentation/widgets/relances_auto_section.dart),
+> [quittance_model.dart](../frontend/lib/presentation/finances/quittance_model.dart).
 
 ## 1. Estado de uma échéance (sem `partiel`)
 

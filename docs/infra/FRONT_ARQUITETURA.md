@@ -23,7 +23,7 @@ O *repository* esconde se os dados vêm de PostgREST ou do Spring: na E6 só a i
 |---|---|---|
 | F1 `go_router`: tabela de rotas espelhando os `_Section`, páginas intactas | já, independente do backend | baixo; ganho imediato |
 | F2 interfaces de repository + controllers, feature a feature | junto da **E6** | médio |
-| F3 mover pastas (feature-first) e partir as páginas deus; mover `lib/` → `app/` | **depois do corte E11** | alto: um commit só de movimentação |
+| F3 mover pastas (feature-first) e partir as páginas deus; mover `frontend/lib/` → `app/` | **depois do corte E11** | alto: um commit só de movimentação |
 
 ## Atenção (web)
 Em GitHub Pages (`/super-loc/`) URLs por *path* dão 404 ao recarregar, a menos que haja `404.html` de fallback ou se use a estratégia por *hash*. No **VPS/Coolify** (nginx com `try_files`) o *path* funciona sem truque.

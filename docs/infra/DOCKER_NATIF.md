@@ -28,7 +28,7 @@ systemctl --user stop docker-desktop
 
 ## 4. Données : reconstruire plutôt que migrer le disque
 Le moteur natif ne voit pas les volumes de Docker Desktop. La base se **reconstruit** :
-1. `supabase start` applique les migrations de `supabase/migrations/` + `supabase/seed.sql` (tables de référence).
+1. `supabase start` applique les migrations de `backend/supabase/migrations/` + `backend/supabase/seed.sql` (tables de référence).
 2. Comptes QA : `python3 -I scripts/qa/seed_test_users.py --with-locataires` (mots de passe lus dans `.env`, **plus en dur**).
 3. Scénarios métier : rejoués par les agents QA (c'est le test « refait du début » demandé).
 4. Si l'on veut consulter l'ancien état : restaurer le dump dans une base **à part** (`createdb habitafrance_old` puis `pg_restore -d habitafrance_old …`) — jamais par-dessus la base de travail.

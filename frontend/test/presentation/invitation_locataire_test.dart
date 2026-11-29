@@ -132,7 +132,7 @@ void main() {
       }
     });
     test('modèle d\'e-mail recovery : même consigne, sans durée chiffrée', () {
-      final html = File('supabase/templates/recovery.html').readAsStringSync();
+      final html = File('../backend/supabase/templates/recovery.html').readAsStringSync();
       expect(html, contains('rapidement'));
       expect(html, contains('même navigateur'));
       expect(html, isNot(contains("un certain temps")));

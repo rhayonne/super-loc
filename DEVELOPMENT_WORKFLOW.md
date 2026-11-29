@@ -95,7 +95,7 @@ cat docs/modules/X/FLOWS.md            # Se mexe em workflows
 
 ```bash
 # Automático (detecta módulo)
-Você edita código em lib/presentation/ui.dart
+Você edita código em frontend/lib/presentation/ui.dart
 → Eu automático carrego flutter-ui-expert
 
 # Manual

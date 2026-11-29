@@ -1,5 +1,5 @@
 # MODE: IMPLEMENTATION
-HEARTBEAT: 2026-11-29T20:47:22+01:00
+HEARTBEAT: 2026-11-29T22:32:45+01:00
 Branche de travail : fix/e2e-colocation-2026-11 (aucun commit ; baseline des 272 fichiers déjà modifiés dans baseline_numstat.txt / baseline_files.txt)
 Plan et source de vérité : docs/tests/e2e-colocation-2026-11/plan.json (statut par item : todo/doing/done). Le gardien QA (qa-gardien) NE doit PAS agir tant que MODE = IMPLEMENTATION.
 
@@ -68,3 +68,45 @@ HEARTBEAT: 2026-11-20T20:01:54+01:00 — CONTINUE utilisateur : redémarrage Sup
 - DEPOIS : `scripts/supabase_light.sh` + seed QA (`.env`) ; o vigia lança `senior-database` (FASE 1 = estudo, aguarda decisão A hybride / B Postgres+API maison).
 - FINAL (pedido do usuário) : re-executar os agentes QA e publicar o RELATÓRIO COMPLETO (rapport.html → Artifact) como antes.
 - ALERTA : senhas QA antigas ainda no histórico git local (commit 475a6cb, NÃO enviado ao remoto) → rotacionar ao recriar a base ; reescrever o histórico só com aval do usuário.
+
+## ATUALIZAÇÃO 2026-11-29T21:20:21+01:00 — commits, push e migração
+- FEITO : commit urgente cc9bdc3 (senhas QA → .env) ; histórico local REESCRITO (0 ocorrências das senhas) ; 5 commits temáticos ; `git push origin HEAD:dev` OK (082e8a0 → a552c97). Inventário /home/rhay/GitHub/inventaire.html atualizado (+4 contas QA ; backup .bak-20261129).
+- DECIDIDO PELO USUÁRIO : **main (prod) SEGURADO** até as 16 migrations serem aplicadas na base cloud (deploy.yml publica automaticamente com DB_TARGET=cloud). Depois : bump 1.14.0 + changelog (regra 14) + push main. NUNCA empurrar main sem novo aval.
+- DECIDIDO : Postgres FULL (arquitetura B : hash + endpoint de auth). Agente senior-database FASE 1 (estudo → docs/infra/MIGRATION_POSTGRES.md) lançado ; fases seguintes só com decisão do usuário.
+- AINDA EM ESPERA DO USUÁRIO : `sudo bash /home/rhay/GitHub/la_coloc/lacoloc_front/scripts/docker_native_setup.sh` (caminho ABSOLU) + nova sessão + `docker context use default`. Docker Desktop JÁ parado (base local fora do ar ; backup ~/backups/habitafrance/db-20261129-2046.dump).
+- ATENÇÃO SEGURANÇA : refs locais ainda guardam as senhas antigas (branch backup/pre-purge-20261129 e refs/original/*) — a limpeza foi bloqueada ; NUNCA `git push --all/--mirror`. Comando de limpeza para o usuário : `git branch -D backup/pre-purge-20261129; git for-each-ref --format='%(refname)' refs/original | xargs -r -n1 git update-ref -d; git reflog expire --expire=now --all; git gc --prune=now`.
+- PENDENTE : Théo Test (e-mail não documentado) fora do inventário ; quando a base nativa existir, rotacionar as senhas QA e atualizar .claude/agents/qa-*.md.
+
+## ATUALIZAÇÃO 2026-11-29T21:25:46+01:00 — Docker NATIVO ATIVO
+- FEITO : docker-ce 29.10.1 instalado (sudo do usuário) ; contexto `default` ; Docker Desktop parado ; limpeza git do usuário OK (0 refs de backup, 0 stashes). Supabase leve no moteur nativo em 62 s : 8 conteneurs, 809 MiB, 54 tabelas, RLS 54/54, 150 migrations, contas QA recriadas (4). Base NOVA : 0 immeubles (dados antigos só no dump ~/backups/habitafrance/).
+- ATENÇÃO : o grupo docker só vale em NOVAS sessões do usuário ; nesta sessão usar `sg docker -c "..."`. Imagens baixadas de novo (o moteur nativo não vê as da VM).
+- senior-database FASE 1 CONCLUÍDA → docs/infra/MIGRATION_POSTGRES.md (recomenda B-compat : serviço Deno + PostgREST mantido + supabase_flutter mantido ; ~32–41 d). AGUARDA 9 decisões do usuário antes da Fase 2.
+- A FAZER depois : rebuild web (o servidor :44785 serve um build anterior às correções de endereço) → re-executar agentes QA → RELATÓRIO COMPLETO (rapport.html → Artifact).
+
+## SUPERVISÃO 2026-11-29T21:49:50+01:00
+- Docker nativo ATIVO (ctx=default), qemu=0, RAM usada ≈ 6,0 Gi. Supabase : 54 tabelas, RLS 54/54 ; sandbox PG (habitafrance_pg_db) : 54 tabelas ; backup .dump presente.
+- Segurança : nenhum .env rastreado, 0 senhas no histórico, 0 valores secretos em arquivos versionáveis (único casamento = PG_PROJECT, nome de projeto, não secreto).
+- Fase 2 (E0+E1) CONCLUÍDA, 7 arquivos ainda SEM commit (infra/docker-compose.pg.yml, docker/, scripts/pg/, MIGRATION_POSTGRES.md, .env.example…).
+- Nenhum agente ativo. AGUARDA o usuário : (1) recriar o volume do sandbox, (2) Garage como S3, (3) shim pg_cron até E10, (4) iniciar E2. Sem resposta → NÃO lançar E2.
+- Remote Control parece ATIVO (a sessão aparece renomeada e com pares listados).
+
+## 2026-11-29T22:28:50+01:00 — AUTORIZAÇÃO « FAÇA TUDO » (migração Postgres full)
+- Docker Desktop DESINSTALADO pelo usuário (pacote e ~/.docker/desktop removidos). Moteur nativo OK.
+- Respostas às 4 perguntas da Fase 2 : SIM (recriar volume do sandbox habitafrance-pg ; Garage como S3 ; shim pg_cron até E10 ; iniciar E2).
+- E2+E3 em curso (senior-database) : schema app_auth + testes adversos T1–T9/T15 ; serviço api Deno (signup/token/logout/user/recover/redeem/password-change, argon2id, JWT, rate-limit, e-mails Mailpit) + T10–T14/T18/T19.
+- O vigia (cron) AVANÇA as etapas E4…E10 sozinho quando nenhum agente está ativo e a etapa anterior está verificada ; PARA e avisa em : corte local E11, Coolify/VPS, push main, apagar volumes Supabase.
+- Fase 2 (E0+E1) : arquivos ainda sem commit ; serão commitados com E2/E3 após verificação.
+
+## 2026-11-29T22:32:45+01:00 — MUDANÇA : backend em JAVA + SPRING BOOT (não Deno)
+- Decisão do usuário : backend próprio em Java/Spring Boot, no mesmo repo (monorepo, pasta backend/). Substitui GoTrue, as 10 edge functions, Storage e Realtime. PostgREST FICA como API de dados.
+- Versões (a confirmar em start.spring.io) : Java 25 LTS ; Spring Boot 4.1.x. Java 27 saiu mas é não-LTS. Host só tem Java 21 → build em Docker.
+- Agentes : `senior-database` (SQL : E2, E5) e NOVO `backend-spring` (E3, E4, E8, E9, E10). E3 Deno CANCELADA : o senior-database foi instruído a concluir só a E2 e a documentar o contrato.
+- Documento : docs/infra/BACKEND_SPRING.md. Monorepo : SIM (um repo), mas NÃO mover o Flutter para app/ antes do corte E11.
+- Cron 1a0c8ddb substituído por um novo condutor (E2→E11 com os agentes certos) com PushNotification nas paradas.
+
+## FRENTE FRONT-END (proposta, a decidir pelo usuário) — docs/infra/FRONT_ARQUITETURA.md
+- F1 go_router (rota por tela) já ; F2 repositories+controllers com a E6 ; F3 feature-first + `app/` só após E11. Não iniciar sem o « sim » do usuário.
+
+## REORGANIZACAO MONOREPO frontend/ + backend/ (pedido do usuario, 29/11) - docs/infra/REORGANIZACAO_MONOREPO.md
+- SERA FEITA pelo conductor (eu), SEM agente ativo, logo APOS o fim da E2 e ANTES da E3 (git mv: Flutter->frontend/, supabase/->backend/supabase/, docker+scripts pg->infra/; frontend/lib/ por dentro intacto). Verificacao completa antes do commit. Depois backend-spring nasce em backend/api/.
+- Decisao de repo: MONOREPO; deploys independentes (Coolify com diretorio base; front no GitHub Pages ou Coolify). Pasta shared/ (2+ features) no front e no back.

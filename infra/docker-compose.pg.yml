@@ -1,7 +1,7 @@
 # Ambiente B — sandbox Postgres "puro" (Fase 2 / E1). Projeto compose, portas e volume
 # DISTINTOS do Supabase local (supabase_*_habitafrance, 54321-54324).
 # Segredos: SÓ em .env (ignorado pelo git). Uso:
-#   sg docker -c "docker compose --env-file .env -f docker-compose.pg.yml up -d"
+#   sg docker -c "docker compose --env-file .env -f infra/docker-compose.pg.yml up -d"
 # Ver docs/infra/MIGRATION_POSTGRES.md (§ 12 decisões, § 13 incompatibilidades).
 name: habitafrance-pg
 
@@ -63,7 +63,7 @@ services:
       - "127.0.0.1:${PGRST_PORT:-54421}:3000"
 
   # E-mails de dev do ambiente B (independente do Inbucket/Mailpit do Supabase). Sobe so sob demanda:
-  #   docker compose --env-file .env -f docker-compose.pg.yml --profile mail up -d mailpit
+  #   docker compose --env-file .env -f infra/docker-compose.pg.yml --profile mail up -d mailpit
   # SMTP interno da rede compose: mailpit:1025 ; UI/API: http://127.0.0.1:${MAILPIT_UI_PORT:-54425}
   mailpit:
     image: axllent/mailpit:v1.34.0

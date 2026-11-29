@@ -428,7 +428,7 @@ end $$;
 alter default privileges for role app_auth_owner revoke execute on functions from public;
 
 -- 6. Camada de compatibilidade `auth.users` (VIEW so para postgres: testes/ferramentas legadas) ---------------------
--- O stack Supabase tem auth.users real; aqui a VIEW permite que supabase/tests/search_locataires_invites.sql
+-- O stack Supabase tem auth.users real; aqui a VIEW permite que backend/supabase/tests/search_locataires_invites.sql
 -- (INSERT com instance_id/aud/role/raw_user_meta_data) rode SEM edicao nos dois stacks. Nenhum papel de API
 -- tem privilegio nela (testado em pg_t2_t15_privilegios.sql). Funcoes novas NAO devem usa-la.
 create or replace view auth.users with (security_invoker = true) as

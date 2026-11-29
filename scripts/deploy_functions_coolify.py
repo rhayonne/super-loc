@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publie les edge functions (supabase/functions/*/index.ts) sur le Supabase
+"""Publie les edge functions (backend/supabase/functions/*/index.ts) sur le Supabase
 self-hosted de Coolify (service « supabase-habitafrance »).
 
 Idempotent : à relancer après chaque modification d'une fonction.
@@ -58,7 +58,7 @@ import requests
 import yaml
 
 REPO = Path(__file__).resolve().parent.parent
-FUNCTIONS_DIR = REPO / "supabase" / "functions"
+FUNCTIONS_DIR = REPO / "backend" / "supabase" / "functions"
 
 API = os.environ.get("COOLIFY_API", "https://nov-aon.com/api/v1")
 TOKEN_FILE = Path.home() / ".config" / "coolify" / "token"
@@ -269,7 +269,7 @@ def discover_functions() -> dict[str, str]:
             continue
         funcs[slug] = p.read_text()
     if not funcs:
-        sys.exit("Aucune fonction trouvée dans supabase/functions/*/index.ts")
+        sys.exit("Aucune fonction trouvée dans backend/supabase/functions/*/index.ts")
     for slug in funcs:
         if slug not in VERIFY_JWT:
             log(f"⚠️  {slug} absente de VERIFY_JWT → traitée comme verify_jwt=true")

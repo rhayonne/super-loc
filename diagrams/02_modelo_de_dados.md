@@ -653,7 +653,7 @@ erDiagram
   - `vetuste_decompte_ligne` — linhas do décompte (equipamento dégradé): `valeur_achat`, `age_annees`,
     `etat_entree`/`etat_sortie`, `abattement_pct`, `valeur_residuelle` (= valeur_achat × (1 − abattement/100)),
     `imputable`. Fórmula: `abattement% = clamp((âge − franchise) × coef_annuel, 0, 100 − résiduel_min)`.
-  - **Cálculo** em `lib/utils/vetuste_calc.dart` (`VetusteCalc`). **Détection** entrée→sortie em
+  - **Cálculo** em `frontend/lib/utils/vetuste_calc.dart` (`VetusteCalc`). **Détection** entrée→sortie em
     `VetusteDatasource.buildCandidatesForSortie` (compara `etat_usure` das lignes; rangs N<B<U<M).
   - **À recevoir**: « Générer l'à recevoir » cria uma `Recettes` (statut `a_recevoir`) — aparece em Finances
     do proprietaire **e** do locataire (RLS `locataire_select_recettes`).

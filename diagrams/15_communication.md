@@ -2,9 +2,9 @@
 
 > Menu **Communication** do super admin : compõe uma mensagem (Markdown + mídia
 > image/YouTube) e difunde como `Notifications` por audiência. Code :
-> [communication_page.dart](../lib/presentation/users/admin/communication_page.dart),
-> [communication.dart](../lib/data/datasources/communication.dart),
-> [media_embed.dart](../lib/utils/media_embed.dart).
+> [communication_page.dart](../frontend/lib/presentation/users/admin/communication_page.dart),
+> [communication.dart](../frontend/lib/data/datasources/communication.dart),
+> [media_embed.dart](../frontend/lib/utils/media_embed.dart).
 
 ## Fluxo de diffusion
 

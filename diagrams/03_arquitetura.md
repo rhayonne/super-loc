@@ -138,11 +138,11 @@ graph TB
 `main.dart` carrega o arquivo `.env` do ambiente **antes** de inicializar o Supabase.
 O ambiente é escolhido em tempo de build via `--dart-define=ENV=dev|prod` (padrão `dev`)
 e cada ambiente tem seu próprio arquivo: **`.env.dev`** / **`.env.prod`** (ambos são
-assets no `pubspec.yaml` e estão no `.gitignore` via `.env.*`).
+assets no `frontend/pubspec.yaml` e estão no `.gitignore` via `.env.*`).
 
 ```mermaid
 graph LR
-    DART["--dart-define=ENV=dev|prod\n(padrão: dev)"] --> EC["EnvConfig\n(lib/config/env_config.dart)"]
+    DART["--dart-define=ENV=dev|prod\n(padrão: dev)"] --> EC["EnvConfig\n(frontend/lib/config/env_config.dart)"]
     EC -->|fileName = .env.$env| LOAD["dotenv.load(fileName)"]
     LOAD --> KEYS["SUPA_URL · SUP_ANNON_KEY\nURL_EMAIL_CONFIRMATION_DEV/PROD\nBrevo_Sup_Key · …"]
     EC -->|isProd| URL["EtatDesLieuxDatasource._confirmationUrl\n→ redirectTo da invite-locataire"]

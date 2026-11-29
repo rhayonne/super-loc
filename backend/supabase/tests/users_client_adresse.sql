@@ -19,7 +19,7 @@
 --
 -- Usage (base LOCALE uniquement) :
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/users_client_adresse.sql
+--     < backend/supabase/tests/users_client_adresse.sql
 -- Transaction annulée (ROLLBACK) : aucune donnée conservée. Comptes QA requis :
 --   camille.dubois.qa (proprietaire, bailleur d'EDL de lucas ET sofia),
 --   lucas.martin.qa / sofia.bernard.qa (locataires), qa-admin (super_admin).

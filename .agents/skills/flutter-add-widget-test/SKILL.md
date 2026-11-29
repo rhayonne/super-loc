@@ -18,8 +18,8 @@ metadata:
 
 Ensure the testing environment is properly configured before authoring widget tests.
 
-1. Add the `flutter_test` dependency to the `dev_dependencies` section of `pubspec.yaml`.
-2. Place all test files in the `test/` directory at the root of the project.
+1. Add the `flutter_test` dependency to the `dev_dependencies` section of `frontend/pubspec.yaml`.
+2. Place all test files in the `frontend/test/` directory at the root of the project.
 3. Suffix all test file names with `_test.dart` (e.g., `widget_test.dart`).
 
 ## Core Components
@@ -42,7 +42,7 @@ Copy the following checklist to track progress when implementing a new widget te
 - [ ] **Step 5: Simulate interactions.** Execute gestures or inputs (e.g., `await tester.tap(buttonFinder)`).
 - [ ] **Step 6: Rebuild the tree.** Call `await tester.pump()` or `await tester.pumpAndSettle()` to process state changes.
 - [ ] **Step 7: Verify updated state.** Use `expect()` to validate the UI after the interaction.
-- [ ] **Step 8: Run and validate.** Execute `flutter test test/your_test_file_test.dart`.
+- [ ] **Step 8: Run and validate.** Execute `flutter test frontend/test/your_test_file_test.dart`.
 - [ ] **Step 9: Feedback Loop.** Review test output -> identify failing matchers -> adjust widget logic or test assertions -> re-run until passing.
 
 ## Interaction & State Management
@@ -63,7 +63,7 @@ Apply the following conditional logic based on the type of interaction or state 
 
 ### High-Fidelity Widget Test Implementation
 
-**Target Widget (`lib/todo_list.dart`):**
+**Target Widget (`frontend/lib/todo_list.dart`):**
 ```dart
 import 'package:flutter/material.dart';
 
@@ -115,7 +115,7 @@ class _TodoListState extends State<TodoList> {
 }
 ```
 
-**Test Implementation (`test/todo_list_test.dart`):**
+**Test Implementation (`frontend/test/todo_list_test.dart`):**
 ```dart
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

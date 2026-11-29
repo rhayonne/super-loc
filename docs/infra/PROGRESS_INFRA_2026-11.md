@@ -3,10 +3,10 @@
 Arquivo de retomada: se a sessão for interrompida (fim de créditos), retomar daqui.
 
 ## Tarefa A — Supabase local (Docker) com a estrutura do prod, sem dados
-Dono: sessão principal. Arquivos: `supabase/`, `.env*`, `lib/config/env_config.dart`, `lib/main.dart`, `docker*`.
+Dono: sessão principal. Arquivos: `supabase/`, `.env*`, `frontend/lib/config/env_config.dart`, `frontend/lib/main.dart`, `docker*`.
 - [x] Docker Desktop iniciado (VM limitada a ~3,8 GB)
 - [x] Supabase CLI v2.122.0 em ~/.local/bin (checksum sha256 verificado)
-- [x] 123 migrations do prod exportadas para `supabase/migrations/` — md5 123/123 idênticos (não editar). Antigas em `supabase/migrations_legacy/`
+- [x] 123 migrations do prod exportadas para `backend/supabase/migrations/` — md5 123/123 idênticos (não editar). Antigas em `backend/supabase/migrations_legacy/`
 - [x] 6 migrations ponte + `20261110000000_parity_with_prod.sql` + `seed.sql` (só referência, mesmos ids do prod; aborta se houver usuários)
 - [x] `supabase start` OK (Studio 54323, Mailpit 54324, edge runtime)
 - [x] Paridade PROD == LOCAL == COOLIFY nas 12 categorias (com `set search_path to public, extensions`)
@@ -29,7 +29,7 @@ Mesma estrutura do prod (sem dados) + super admin `superadmin@habitafrance.local
 
 ## Tarefa D — Varredura de segurança COMPLETA + correções (pedido 10/11)
 Na fila: começa quando uma vaga de agente liberar (máx. 2 simultâneos).
-Escopo: app Flutter (lib/), banco (RLS, policies, RPC SECURITY DEFINER, triggers, grants, storage), edge functions (supabase/functions), segredos no repo/histórico git, dependências (pub outdated/advisories), config Auth.
+Escopo: app Flutter (frontend/lib/), banco (RLS, policies, RPC SECURITY DEFINER, triggers, grants, storage), edge functions (backend/supabase/functions), segredos no repo/histórico git, dependências (pub outdated/advisories), config Auth.
 Inclui o achado do signup→super_admin. Corrigir: repo + local + Coolify; no Supabase cloud via MCP após testar no local.
 - [x] Varredura feita (docs/infra/SECURITY_AUDIT_2026-11.md): C0 + 4 críticas (C1 resend→takeover, C2 redirect aberto, C3 Users_Client autoeditável) + 5 altas. Functions corrigidas no código (não deployadas); SQL → migration `20261110060000_security_fixes_audit_2026_11.sql`.
 - [x] Migration aplicada no LOCAL; testes: C3 bloqueado, fluxos legítimos OK.
@@ -41,19 +41,19 @@ Inclui o achado do signup→super_admin. Corrigir: repo + local + Coolify; no Su
 ## Tarefa B — Flutter latest + FVM + material_ui + WASM
 Dono: agente em background. NÃO toca nos arquivos da tarefa A.
 - [x] baseline analyze/test (0/0/0 · 447 ✓ 3 skip)
-- [x] FVM 4.3.2 + Flutter 3.47.9 / Dart 3.13.7 (`.fvmrc`; deploy.yml lê `.fvmrc`)
+- [x] FVM 4.3.2 + Flutter 3.47.9 / Dart 3.13.7 (`frontend/.fvmrc`; deploy.yml lê `frontend/.fvmrc`)
 - [x] breaking changes 3.45–3.47: nenhuma afeta o código · ⚠️ `material_ui` NÃO migrado: flutter_form_builder ^10 exige tipos do material do framework (plano em docs/infra/FLUTTER_UPGRADE.md, alvo 3.50)
 - [x] analyze/test verdes (0/0/0 · 447 ✓)
 - [x] `flutter build web --wasm` OK (deploy ainda em JS até teste manual)
 
-## Tarefa B2 — Migração real para `material_ui` (na fila, DEPOIS da Tarefa D — ambas editam lib/)
+## Tarefa B2 — Migração real para `material_ui` (na fila, DEPOIS da Tarefa D — ambas editam frontend/lib/)
 Verificado no pub.dev em 10/11: `flutter_form_builder` 11.0.0 e `form_builder_extra_fields` 13.0.0 JÁ dependem de `material_ui ^1.0.0`. Único bloqueio: `form_builder_phone_field` 3.1.1 (prende flutter_form_builder ^10) → substituir por PhoneField próprio (FR) sobre FormBuilderField.
 Passos: auditar cada dependência que expõe/usa Material (sidebarx, printing/PdfPreview, flutter_map*, carousel_slider, responsive_framework, flutter_markdown→flutter_markdown_plus, flutter_localization…), subir form builders, `dart fix --apply --code=migrate_design_widgets`, analyze/test, checar tema escuro (Theme.of dentro de widgets de pacotes ainda em flutter/material), build web + wasm.
 - [x] Fase 1 (10/11 ~05h): PhoneField próprio (sem form_builder_phone_field; 23 testes; corrige `06…`→`+3306…` e onChanged/Wero nunca salvo), auditoria de deps em FLUTTER_UPGRADE.md. analyze 0 · test 473 ✓.
-- [x] Fase 2 (10/11): material_ui 1.8.0, 161 arquivos, lib/theme/app_theme_legacy.dart + LegacyMaterialScope para pacotes ainda em flutter/material; goldens claro/escuro idênticos; analyze 0 · test 485 ✓ 7 skip. Build --wasm completo precisa ~5 GB (OK na CI); `dart compile wasm` isolado OK.: cupertino_icons→^1.0.9, flutter_form_builder ^11 + extra_fields ^13, remover override keyboard_visibility, `dart fix --apply --code=migrate_design_widgets` (160 arquivos), my_app.dart (delegates material_ui + bridge), nouvelle_facture_page (_searchBoxDecoration), mitigações de tema (SidebarXTheme, PdfPreview, MarkdownBody styleSheet), QA claro/escuro, build web+wasm.
+- [x] Fase 2 (10/11): material_ui 1.8.0, 161 arquivos, frontend/lib/theme/app_theme_legacy.dart + LegacyMaterialScope para pacotes ainda em flutter/material; goldens claro/escuro idênticos; analyze 0 · test 485 ✓ 7 skip. Build --wasm completo precisa ~5 GB (OK na CI); `dart compile wasm` isolado OK.: cupertino_icons→^1.0.9, flutter_form_builder ^11 + extra_fields ^13, remover override keyboard_visibility, `dart fix --apply --code=migrate_design_widgets` (160 arquivos), my_app.dart (delegates material_ui + bridge), nouvelle_facture_page (_searchBoxDecoration), mitigações de tema (SidebarXTheme, PdfPreview, MarkdownBody styleSheet), QA claro/escuro, build web+wasm.
 
 ## Tarefa E — Edge functions no Coolify + local (lançada 10/11 ~05h)
-`scripts/deploy_functions_coolify.py` (bind+content no compose do serviço; re-executar após correções da Tarefa D), `supabase/functions/.env` local → Mailpit, verify_jwt por função.
+`scripts/deploy_functions_coolify.py` (bind+content no compose do serviço; re-executar após correções da Tarefa D), `backend/supabase/functions/.env` local → Mailpit, verify_jwt por função.
 - [x] Coolify  - [x] Local  - [x] Re-deploy após Tarefa D (API_EXTERNAL_URL e GOTRUE_SITE_URL=/super-loc/ corrigidos)
 
 ## Timer de créditos
@@ -70,11 +70,11 @@ Máquina: 15 GB RAM + zram 8 GB (já ~5 GB usados). VS Code, navegador e Docker 
 
 ## Histórico
 - 10/11 ~00h: 1ª tentativa caiu (OOM). Agente Flutter não chegou a alterar nada. CLI instalado.
-- 10/11: migrations antigas do repo movidas para `supabase/migrations_legacy/` (divergiam do prod).
+- 10/11: migrations antigas do repo movidas para `backend/supabase/migrations_legacy/` (divergiam do prod).
 - 10/11: `supabase init` feito; config.toml enxuto (analytics/vector off, site_url localhost:44785). Fingerprints do prod em scratchpad/parity_prod.txt (query: scratchpad/parity.sql).
 - 10/11: agente de export das migrations (md5) + agente Flutter relançados (com regras de RAM).
 - 10/11: `scripts/create_superadmin.py` (GoTrue admin API + promoção + teste de login real), serve para local e Coolify.
 - Chaves do Supabase Coolify (anon, service, senha postgres, login Studio): `~/.config/coolify/supabase-habitafrance.env` (chmod 600).
 - 10/11 ~03h: créditos de 5 h esgotados durante a Tarefa D (agente de segurança); retomado às 04:29 após renovação. Tarefas A e C concluídas antes disso; docs/infra/DEV_LOCAL.md escrito.
-- 10/11 ~10h: EnvConfig corrigido (fallback avaliado sempre → maybeGet ??) + test/config/env_config_test.dart; CLAUDE.md (Ambientes + Auditoria) e memória atualizados. Restam só ações do usuário (prod cloud, SMTP Coolify, DNS HTTPS, testes manuais, commit).
+- 10/11 ~10h: EnvConfig corrigido (fallback avaliado sempre → maybeGet ??) + frontend/test/config/env_config_test.dart; CLAUDE.md (Ambientes + Auditoria) e memória atualizados. Restam só ações do usuário (prod cloud, SMTP Coolify, DNS HTTPS, testes manuais, commit).
 - 10/11 ~10h30: teste E2E do app real contra a base local (login super admin OK no navegador, painel carregado); FormBuilderLocalizations registrado (validações em francês); DEV_LOCAL.md com ressalva de paridade do cloud. **Timer de créditos APAGADO** — trabalho dos agentes concluído; restam só ações do usuário.

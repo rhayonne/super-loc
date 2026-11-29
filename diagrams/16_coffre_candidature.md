@@ -2,11 +2,11 @@
 
 > Campanha E2E 11/2026. Migrations `20261117000300_coffre_documents` e
 > `20261117000600_candidature_dossier` — **aplicadas só em LOCAL** (pendentes Coolify/cloud).
-> Code: [documents_locataire.dart](../lib/data/datasources/documents_locataire.dart),
-> [candidatures.dart](../lib/data/datasources/candidatures.dart),
-> [mon_dossier_page.dart](../lib/presentation/users/locataires/mon_dossier_page.dart),
-> [candidature_dialog.dart](../lib/presentation/widgets/candidature_dialog.dart).
-> Testes SQL: `supabase/tests/coffre_documents_rls.sql`, `candidature_dossier_rls.sql`.
+> Code: [documents_locataire.dart](../frontend/lib/data/datasources/documents_locataire.dart),
+> [candidatures.dart](../frontend/lib/data/datasources/candidatures.dart),
+> [mon_dossier_page.dart](../frontend/lib/presentation/users/locataires/mon_dossier_page.dart),
+> [candidature_dialog.dart](../frontend/lib/presentation/widgets/candidature_dialog.dart).
+> Testes SQL: `backend/supabase/tests/coffre_documents_rls.sql`, `candidature_dossier_rls.sql`.
 
 ## 1. Quem lê o quê
 

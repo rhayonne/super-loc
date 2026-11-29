@@ -39,7 +39,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version-file: .fvmrc
+          flutter-version-file: frontend/.fvmrc
           channel: stable
           cache: true
 
@@ -60,21 +60,23 @@ jobs:
             printf "URL_EMAIL_CONFIRMATION_DEV='http://localhost:44785/'\n"
             printf "URL_EMAIL_CONFIRMATION_PROD='https://rhayonne.github.io/super-loc/'\n"
             printf "ADDR_MAIL_CONFIRMATION=''\n"
-          } > .env.prod
+          } > frontend/.env.prod
 
       # .env.dev doit exister pour que Flutter puisse bundler tous les assets
       # listés dans pubspec.yaml — il n'est pas chargé en prod (ENV=prod).
       - name: Create empty .env.dev (required by pubspec assets)
-        run: touch .env.dev
+        run: touch frontend/.env.dev
 
       # 4. Dépendances
       - name: Flutter pub get
+        working-directory: frontend
         run: flutter pub get
 
       # 5. Build web production
       #    --dart-define=ENV=prod → sélectionne .env.prod
       #    --base-href /super-loc/ → chemin GitHub Pages (rhayonne.github.io/super-loc/)
       - name: Build web — production
+        working-directory: frontend
         run: |
           flutter build web \
             --dart-define=ENV=prod \
@@ -86,13 +88,13 @@ jobs:
       # 6. Fix SPA routing : GitHub Pages sert 404.html pour les URLs inconnues ;
       #    Flutter intercepte et route correctement côté client.
       - name: Fix SPA routing (404 → index)
-        run: cp build/web/index.html build/web/404.html
+        run: cp frontend/build/web/index.html frontend/build/web/404.html
 
       # 7. Lire la version depuis pubspec.yaml (ex : "1.0.0+2")
       - name: Read version
         id: ver
         run: |
-          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr -d '[:space:]')
+          VERSION=$(grep '^version:' frontend/pubspec.yaml | awk '{print $2}' | tr -d '[:space:]')
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Deploying v$VERSION"
 
@@ -101,7 +103,7 @@ jobs:
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./build/web
+          publish_dir: ./frontend/build/web
           commit_message: "deploy: v${{ steps.ver.outputs.value }} (${{ github.sha }})"
 
       # 9. Créer / mettre à jour le tag Git de version (--force pour redéployer la même version)

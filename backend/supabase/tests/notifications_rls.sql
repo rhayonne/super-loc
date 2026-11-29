@@ -6,7 +6,7 @@
 --
 -- Usage (base LOCALE uniquement) :
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/notifications_rls.sql
+--     < backend/supabase/tests/notifications_rls.sql
 -- Tout est exécuté dans une transaction annulée (ROLLBACK) : aucune donnée
 -- n'est conservée. Comptes QA requis dans Users_Client :
 --   camille.dubois.qa (proprietaire), qa-admin (super_admin),

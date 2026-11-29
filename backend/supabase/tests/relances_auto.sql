@@ -3,7 +3,7 @@
 --
 -- Usage (base LOCALE uniquement) :
 --   docker exec -i supabase_db_habitafrance psql -U postgres -v ON_ERROR_STOP=1 \
---     < supabase/tests/relances_auto.sql
+--     < backend/supabase/tests/relances_auto.sql
 -- Transaction annulée (ROLLBACK) : aucune donnée conservée (le job traite aussi
 -- les lignes réelles de la base pendant le test — annulé avec le reste).
 -- Comptes QA requis : camille.dubois.qa (proprietaire), lucas.martin.qa et

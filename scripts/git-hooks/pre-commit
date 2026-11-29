@@ -30,8 +30,8 @@ else
   FLUTTER=(flutter)
 fi
 
-echo "🔍 pre-commit: ${FLUTTER[*]} analyze lib test..."
-if ! "${FLUTTER[@]}" analyze --no-fatal-infos lib test 2>&1 | tee /tmp/pre-commit-analyze.log; then
+echo "🔍 pre-commit: ${FLUTTER[*]} analyze lib test (frontend/)..."
+if ! (cd frontend && "${FLUTTER[@]}" analyze --no-fatal-infos lib test) 2>&1 | tee /tmp/pre-commit-analyze.log; then
   echo ""
   echo "❌ analyze encontrou erros — commit bloqueado."
   echo "   Corrija os erros acima, ou use 'git commit --no-verify' para pular (não recomendado)."

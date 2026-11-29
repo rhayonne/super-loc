@@ -3,7 +3,7 @@ CREDENCIAIS.md
 
 # Screenshots du manuel (générés localement, pas versionnés)
 docs/manual/screenshots/*.png
-web/manual/screenshots/*.png
+frontend/web/manual/screenshots/*.png
 
 # Credenciais do script de screenshots
 scripts/manual-screenshots/.env.screenshots

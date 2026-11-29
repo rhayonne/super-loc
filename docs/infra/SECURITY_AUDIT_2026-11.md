@@ -10,7 +10,7 @@
 
 ## Légende des statuts
 
-- **Corrigé (code)** — corrigé dans le dépôt (Flutter ou `supabase/functions/`), **déploiement des edge functions à faire**.
+- **Corrigé (code)** — corrigé dans le dépôt (Flutter ou `backend/supabase/functions/`), **déploiement des edge functions à faire**.
 - **SQL en attente** — correctif dans `security_fixes_pending.sql`.
 - **Corrigé (session principale)** — traité par la session principale.
 - **Action manuelle** — seul l'utilisateur peut le faire (secrets, panneau Auth…).
@@ -139,15 +139,15 @@ Non comparées : `notify-edl` v8, `notify-rendezvous` v2, `notify-activation` v1
 
 ## Fichiers modifiés par cet audit
 
-- `supabase/functions/invite-locataire/index.ts` — C1, C2, M6 (+ dépendances)
-- `supabase/functions/manage-user-auth/index.ts` — M5
-- `supabase/functions/record-signature-audit/index.ts` — M4
-- `supabase/functions/notify-edl/index.ts` — M7
-- `supabase/functions/notify-proprietaire/index.ts` — B6
-- `supabase/functions/{delete-account,log-connection,notify-activation,notify-rendezvous}/index.ts` — M11 (versions épinglées)
-- `lib/utils/safe_link.dart` (nouveau) + `test/utils/safe_link_test.dart` (nouveau) + `lib/presentation/widgets/notification_card.dart` — M3
-- `lib/presentation/my_app.dart` — M9
-- `lib/presentation/users/admin/utilisateurs_admin_page.dart` — minimum 8 caractères aligné sur `manage-user-auth`
+- `backend/supabase/functions/invite-locataire/index.ts` — C1, C2, M6 (+ dépendances)
+- `backend/supabase/functions/manage-user-auth/index.ts` — M5
+- `backend/supabase/functions/record-signature-audit/index.ts` — M4
+- `backend/supabase/functions/notify-edl/index.ts` — M7
+- `backend/supabase/functions/notify-proprietaire/index.ts` — B6
+- `backend/supabase/functions/{delete-account,log-connection,notify-activation,notify-rendezvous}/index.ts` — M11 (versions épinglées)
+- `frontend/lib/utils/safe_link.dart` (nouveau) + `frontend/test/utils/safe_link_test.dart` (nouveau) + `frontend/lib/presentation/widgets/notification_card.dart` — M3
+- `frontend/lib/presentation/my_app.dart` — M9
+- `frontend/lib/presentation/users/admin/utilisateurs_admin_page.dart` — minimum 8 caractères aligné sur `manage-user-auth`
 - `docs/infra/security_fixes_pending.sql` (nouveau)
 
 Validation : `fvm flutter analyze` → aucun problème ; `fvm flutter test --concurrency=2` → 472 tests OK.

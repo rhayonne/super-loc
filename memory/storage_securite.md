@@ -12,11 +12,11 @@ Arquitetura de Storage e correções de segurança aplicadas (sessão de jun/202
 - **`documents`** (privado) — conteúdo sensível: **assinaturas** + **fotos/observações de EDL**. Guarda **referência `doc:<path>`** (não URL); exibição via **URL assinada** temporária (`StorageService.resolveUrl`, cache ~1h).
 
 **RLS em `storage.objects` (bucket documents):**
-- EDL: caminho `etat_de_lieux/{edlId}/...` → CRUD das **duas partes** via `can_access_edl(edlId)`. Por isso o `edlId` é **embutido no `folder`** nos uploads de EDL (3 diálogos em [etat_de_lieux_page.dart](lib/presentation/users/proprietaires/etat_de_lieux_page.dart): murs/general/additions).
+- EDL: caminho `etat_de_lieux/{edlId}/...` → CRUD das **duas partes** via `can_access_edl(edlId)`. Por isso o `edlId` é **embutido no `folder`** nos uploads de EDL (3 diálogos em [etat_de_lieux_page.dart](frontend/lib/presentation/users/proprietaires/etat_de_lieux_page.dart): murs/general/additions).
 - Assinaturas guardadas: `signatures/{userId}/...` → só o dono.
 
 **Regras de código:**
-- Exibir conteúdo possivelmente sensível SEMPRE com **`PrivateImage`** ([lib/presentation/widgets/private_image.dart](lib/presentation/widgets/private_image.dart)) — nunca `Image.network`/`CachedNetworkImage` cru. Conteúdo público (quartos/imóveis/pièces) continua com `CachedNetworkImage`.
+- Exibir conteúdo possivelmente sensível SEMPRE com **`PrivateImage`** ([frontend/lib/presentation/widgets/private_image.dart](frontend/lib/presentation/widgets/private_image.dart)) — nunca `Image.network`/`CachedNetworkImage` cru. Conteúdo público (quartos/imóveis/pièces) continua com `CachedNetworkImage`.
 - Assinatura no PDF (cross-party): `SignaturesDatasource.materializeForEdl` copia a assinatura do utilizador para `etat_de_lieux/{edlId}/signatures/{role}-*.png` ao **finalizar/aceitar**; o PDF usa `StorageService.downloadBytes` (trata `doc:` e público).
 - Compatibilidade: URLs públicas legadas continuam a funcionar (detetadas por ausência do prefixo `doc:`).
 

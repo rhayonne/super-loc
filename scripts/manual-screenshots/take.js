@@ -39,7 +39,7 @@ if (!USER || !PASS) {
 
 const DEST = [
   path.resolve(__dirname, '../../docs/manual/screenshots'),
-  path.resolve(__dirname, '../../web/manual/screenshots'),
+  path.resolve(__dirname, '../../frontend/web/manual/screenshots'),
 ];
 const VP = { width: 1440, height: 900 };
 

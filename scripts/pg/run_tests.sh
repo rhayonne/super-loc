@@ -1,5 +1,5 @@
 #!/bin/bash
-# Roda supabase/tests/*.sql no SANDBOX (habitafrance_pg_db). Contêiner fixo: nunca supabase_db_*.
+# Roda backend/supabase/tests/*.sql no SANDBOX (habitafrance_pg_db). Contêiner fixo: nunca supabase_db_*.
 # Os cabeçalhos dos testes citam `docker exec -i supabase_db_habitafrance` — NÃO copiar.
 # Classifica: PASS / BLOQUEADO (dados QA ausentes) / ERRO.
 cd "$(dirname "$0")/../.."
