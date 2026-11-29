@@ -1,5 +1,5 @@
 # MODE: IMPLEMENTATION
-HEARTBEAT: 2026-11-29T22:32:45+01:00
+HEARTBEAT: 2026-11-30T00:07:18+01:00
 Branche de travail : fix/e2e-colocation-2026-11 (aucun commit ; baseline des 272 fichiers déjà modifiés dans baseline_numstat.txt / baseline_files.txt)
 Plan et source de vérité : docs/tests/e2e-colocation-2026-11/plan.json (statut par item : todo/doing/done). Le gardien QA (qa-gardien) NE doit PAS agir tant que MODE = IMPLEMENTATION.
 
@@ -110,3 +110,14 @@ HEARTBEAT: 2026-11-20T20:01:54+01:00 — CONTINUE utilisateur : redémarrage Sup
 ## REORGANIZACAO MONOREPO frontend/ + backend/ (pedido do usuario, 29/11) - docs/infra/REORGANIZACAO_MONOREPO.md
 - SERA FEITA pelo conductor (eu), SEM agente ativo, logo APOS o fim da E2 e ANTES da E3 (git mv: Flutter->frontend/, supabase/->backend/supabase/, docker+scripts pg->infra/; frontend/lib/ por dentro intacto). Verificacao completa antes do commit. Depois backend-spring nasce em backend/api/.
 - Decisao de repo: MONOREPO; deploys independentes (Coolify com diretorio base; front no GitHub Pages ou Coolify). Pasta shared/ (2+ features) no front e no back.
+
+## 2026-11-29T22:58:50+01:00 — REORGANIZAÇÃO MONOREPO CONCLUÍDA e E3 LANÇADA
+- E2 concluída (senior-database) e commitada (e0cb26c) ; Reorganização monorepo FEITA (commit 550ed96, push dev) : frontend/ backend/supabase infra/ ; scripts/ ficou na raiz. Verificação : analyze limpo, 1634 testes OK, build web OK, Supabase relançado de backend/ (54 tabelas, 4 usuários, 150 migrations), sandbox recriado de infra/ (54 tabelas, RLS 54/54, 8 testes SQL adversos OK), hook reinstalado, git log --follow preservado.
+- E3 (backend-spring, Java/Spring Boot, backend/api/, TDD/MVC/OO) EM CURSO. Vigia atualizado (cd frontend; E3→E10).
+- Servidor web local : frontend/build/web em :44785.
+
+## 2026-11-30T00:07:18+01:00 — E3 CONCLUÍDA, VERIFICADA E COMMITADA (31bff86)
+- backend/api Spring Boot 4.2.0 + Java 25 (Boot 4.2.0 JÁ É GA ; o contrato dizia 4.1.x). Reverificação independente do condutor : `scripts/api/verify.sh` = BUILD SUCCESS, coverage checks OK, ITs sem falha. Agente : JaCoCo 96,4 % (100 % auth), 17 regras ArchUnit, gotrue-dart 14/14, hash bcrypt do dump aceito (4 contas QA 200), argon2id t=4 ~31 ms, RAM JVM ajustada 113 MiB ocioso / 191 sob carga (nativo GraalVM 51 MiB, suíte NÃO validada).
+- DECISÕES DO USUÁRIO acumuladas (não bloqueiam E4) : (1) /signup duplicado devolve 422 user_already_exists (enumeração T19) ; (2) janela de reuso do refresh 10 s ; (3) rate limit em memória, instância única ; (4) AUTH_REHASH_ON_LOGIN não implementado ; (5) `apikey` não validado ; (6) argon2 t=4, reavaliar no VPS ; (7) bloqueio de conta 5 falhas/15 min permite DoS de conta ; (8) JVM enxuta vs nativo ; (9) porta publicada = um só balde de rate limit para o host (elevar API_RATELIMIT_* no .env em dev ; atrás de proxy TRUST_PROXY=true).
+- IMPACTO E6 : link de e-mail `<base>?ott=&k=` → app chama POST /auth/v1/redeem ; evento passwordRecovery do gotrue-dart deixa de existir ; /password/change devolve o objeto user (§ 8.9 de BACKEND_SPRING.md).
+- PRÓXIMO : E4 portar as 10 edge functions (backend-spring).
