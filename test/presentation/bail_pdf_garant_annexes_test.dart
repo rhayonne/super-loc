@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habitafrance/data/models/edl_readiness.dart';
 import 'package:habitafrance/data/models/etat_de_lieux.dart';
@@ -311,6 +313,25 @@ void main() {
       expect(t, contains('de deux mois sinon'));
       expect(t, contains('article 22 de la loi du 6 juillet 1989'));
       expect(t, isNot(contains('2 mois')));
+    });
+
+    test('sans intérêt + majoration de 10 % en cas de retard (art. 22)', () {
+      final t = depotRestitutionSentence();
+      expect(t, contains('ne porte pas intérêt'));
+      expect(t, contains('majoré d\'une somme égale à 10 % du loyer mensuel'));
+    });
+  });
+
+  group('article 6 — mentions de résiliation (loi 1989, art. 15 et 24)', () {
+    test('la clause résolutoire annonce six semaines, plus « deux mois »', () {
+      // Garde-fou textuel : le délai est vérifié dans le source du builder
+      // (le PDF lui-même n'est pas décodé ici).
+      final src = File('lib/presentation/users/proprietaires/bail_pdf_builder.dart')
+          .readAsStringSync();
+      expect(src, contains('six (6) semaines'));
+      expect(src, isNot(contains('deux (2) mois')));
+      expect(src, contains('acte de commissaire de justice'));
+      expect(src, isNot(contains("signification d\\'huissier")));
     });
   });
 

@@ -93,7 +93,10 @@ String depotRestitutionSentence() =>
     'Il sera restitué dans un délai maximal d\'un mois si l\'état des lieux '
     'de sortie est conforme à l\'état des lieux d\'entrée, de deux mois sinon '
     '(article 22 de la loi du 6 juillet 1989), à compter de la remise des clés, '
-    'déduction faite des sommes restant dues au bailleur.';
+    'déduction faite des sommes restant dues au bailleur. Le dépôt de garantie '
+    'ne porte pas intérêt au bénéfice du locataire ; en cas de restitution '
+    'tardive, le dépôt restant dû est majoré d\'une somme égale à 10 % du loyer '
+    'mensuel en principal pour chaque période mensuelle commencée en retard.';
 
 /// Article 9.1 : annexes **réellement connues** à remettre au locataire à la
 /// signature, puis mention de ce qui n'est pas joint (le bail ne prétend plus
@@ -576,7 +579,7 @@ class BailPdfBuilder {
               para(
                 'Le locataire peut résilier le bail à tout moment, avec un '
                 'préavis de ${edl.preavisMoisEffectif} mois, notifié par lettre '
-                'recommandée avec avis de réception ou signification d\'huissier.'
+                'recommandée avec avis de réception ou acte de commissaire de justice.'
                 '${d.isMeuble ? '' : ' Le délai peut être réduit à un (1) mois dans les zones tendues ou pour motif légitime.'}',
               ),
             ]),
@@ -601,7 +604,7 @@ class BailPdfBuilder {
               para(
                 'Le présent bail sera résilié de plein droit, à défaut de paiement '
                 'du loyer ou des charges aux échéances convenues, du dépôt de garantie, '
-                "ou en cas de défaut d'assurance des risques locatifs, deux (2) mois "
+                "ou en cas de défaut d'assurance des risques locatifs, six (6) semaines "
                 'après un commandement de payer ou de justifier d\'une assurance demeuré '
                 'infructueux (article 24 de la loi du 6 juillet 1989).',
               ),
