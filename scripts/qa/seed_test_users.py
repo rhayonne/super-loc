@@ -15,11 +15,33 @@ Garde : refuse toute URL autre que http://127.0.0.1:* / http://localhost:*.
 """
 import json, os, sys, urllib.error, urllib.request
 
+def _load_dotenv(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".env")):
+    """Lit .env à la racine (ignoré par git) : KEY=VALUE, sans interpolation."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+    except FileNotFoundError:
+        pass
+
+
+def _pw(name):
+    """Mot de passe d'un compte QA, lu dans l'environnement / .env (jamais en dur)."""
+    _load_dotenv()
+    v = os.environ.get(name, "")
+    if not v:
+        sys.exit(f"{name} manquant : à définir dans .env (voir .env.example). Aucun mot de passe en dur dans le dépôt.")
+    return v
+
+
 ACCOUNTS = [  # email, mot de passe, nom, code de type, téléphone, locataire ?
-    ("qa-admin@habitafrance.local", "<MOT_DE_PASSE_QA>", "QA Super Admin", "super_admin", None, False),
-    ("camille.dubois.qa@habitafrance.local", "<MOT_DE_PASSE_QA>", "Camille Dubois", "proprietaire", "+33612000001", False),
-    ("lucas.martin.qa@habitafrance.local", "<MOT_DE_PASSE_QA>", "Lucas Martin", "locataire", "+33612000002", True),
-    ("sofia.bernard.qa@habitafrance.local", "<MOT_DE_PASSE_QA>", "Sofia Bernard", "locataire", "+33612000003", True),
+    ("qa-admin@habitafrance.local", _pw("QA_PASSWORD_ADMIN"), "QA Super Admin", "super_admin", None, False),
+    ("camille.dubois.qa@habitafrance.local", _pw("QA_PASSWORD_PROPRIETAIRE"), "Camille Dubois", "proprietaire", "+33612000001", False),
+    ("lucas.martin.qa@habitafrance.local", _pw("QA_PASSWORD_LOCATAIRE_1"), "Lucas Martin", "locataire", "+33612000002", True),
+    ("sofia.bernard.qa@habitafrance.local", _pw("QA_PASSWORD_LOCATAIRE_2"), "Sofia Bernard", "locataire", "+33612000003", True),
 ]
 
 def call(method, url, key, body=None, extra=None):

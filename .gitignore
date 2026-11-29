@@ -19,6 +19,7 @@ scripts/manual-screenshots/node_modules/
 .history
 .env
 .env.*
+!.env.example
 
 
 
