@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-19T20:10:52+01:00",
+ "updated": "2026-11-20T07:56:54+01:00",
  "branch": "fix/e2e-colocation-2026-11",
  "waves": {
   "0": {
@@ -1036,8 +1036,8 @@
    ],
    "security": false,
    "depends": null,
-   "status": "doing",
-   "verified": false,
+   "status": "done",
+   "verified": true,
    "leantime": 122,
    "diff": []
   },
@@ -1118,7 +1118,7 @@
    "security": false,
    "depends": null,
    "status": "done",
-   "verified": false,
+   "verified": true,
    "leantime": 126,
    "diff": []
   }
