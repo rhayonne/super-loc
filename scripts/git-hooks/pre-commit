@@ -5,7 +5,7 @@
 # of truth — run `bash scripts/install-git-hooks.sh` once after cloning (or
 # whenever this file changes) to (re)install it as the active hook.
 #
-# Two gates, both non-interactive (no `read`, no tty assumed — this must work
+# Gates (ordem): 0) backend/api em Docker (Spotless+testes+ArchUnit) 1+2) abaixo. Todos non-interactive (no `read`, no tty assumed — this must work
 # whether you commit from a terminal, an IDE, or Claude Code's Bash tool):
 #   1. `fvm flutter analyze lib test` (SDK fixado em .fvmrc; cai para `flutter`
 #      se o fvm não existir) — fast, deterministic. Blocks on any ERROR.
@@ -16,6 +16,30 @@
 
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+
+# ---------------------------------------------------------------------------
+# Gate 0 — backend/api (Java/Spring): Spotless + testes unitários + ArchUnit (+ integração e JaCoCo, se o
+# sandbox Postgres estiver de pé). Tudo DENTRO de Docker (scripts/api/verify.sh); o host só tem Java 21.
+# Roda ANTES do gate Flutter e é independente dele: um commit só de Dart não passa por aqui, e vice-versa.
+# ---------------------------------------------------------------------------
+STAGED_API=$(git diff --cached --name-only --diff-filter=ACM -- 'backend/api/' || true)
+if [ -n "$STAGED_API" ]; then
+  # o grupo docker pode não estar ativo na sessão: tenta direto e cai para `sg docker`
+  if docker info >/dev/null 2>&1; then DOCKER_RUN=(bash -c); else DOCKER_RUN=(sg docker -c); fi
+  if "${DOCKER_RUN[@]}" "docker ps --filter name=habitafrance_pg_db --filter health=healthy -q" 2>/dev/null | grep -q .; then
+    MODE=""; echo "🔍 pre-commit: backend/api — mvn verify completo (Spotless + testes + ArchUnit + integração + JaCoCo)..."
+  else
+    MODE="--quick"; echo "🔍 pre-commit: backend/api — verificação rápida (Spotless + testes unitários + ArchUnit; sandbox Postgres desligado, integração/JaCoCo ficam para o CI/pré-push)..."
+  fi
+  if ! "${DOCKER_RUN[@]}" "scripts/api/verify.sh $MODE" >/tmp/pre-commit-api.log 2>&1; then
+    tail -40 /tmp/pre-commit-api.log
+    echo ""
+    echo "❌ backend/api: verificação falhou — commit bloqueado (log completo em /tmp/pre-commit-api.log)."
+    echo "   Formatação: scripts/api/mvn.sh spotless:apply · Bypass de emergência: git commit --no-verify"
+    exit 1
+  fi
+  echo "✅ backend/api OK"
+fi
 
 STAGED_DART=$(git diff --cached --name-only --diff-filter=ACM -- '*.dart' || true)
 

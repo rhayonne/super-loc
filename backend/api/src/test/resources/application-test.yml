@@ -1,0 +1,6 @@
+# Perfil de testes: limites de taxa ALTOS (os testes do T11 definem os seus).
+api:
+  rate-limit:
+    auth-per5min: 100000
+    refresh-per5min: 100000
+    redeem-per5min: 100000

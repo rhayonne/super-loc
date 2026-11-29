@@ -1,0 +1,6 @@
+name: gotrue_contract
+publish_to: none
+environment:
+  sdk: ^3.5.0
+dependencies:
+  gotrue: 2.27.3

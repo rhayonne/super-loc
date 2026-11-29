@@ -140,3 +140,6 @@ app.*.symbols
 
 # FVM — cache local du SDK (le fichier .fvmrc, lui, est versionné)
 .fvm/
+
+# backend/api (Maven)
+backend/api/target/
