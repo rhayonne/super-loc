@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:habitafrance/utils/address_tokens.dart';
 import 'package:habitafrance/data/datasources/chambre_charges.dart';
 import 'package:habitafrance/data/datasources/chambres.dart';
 import 'package:habitafrance/data/datasources/edl_details.dart';
@@ -141,6 +142,21 @@ List<String> adressesManquantes({
         if (p.adresseManquante) p.displayName,
     ];
 
+/// L'adresse **de l'utilisateur courant** ([userId]) est-elle lisible mais
+/// absente ? C'est la seule qu'il puisse corriger lui-même (« Compléter mon
+/// adresse ») : l'adresse d'une autre partie n'est ni affichée ni modifiable
+/// par lui.
+bool ownAddressMissing({
+  required String? userId,
+  required BailUserInfo bailleur,
+  required List<BailUserInfo> preneurs,
+}) {
+  if (userId == null || userId.isEmpty) return false;
+  return [bailleur, ...preneurs].any(
+    (u) => u.id == userId && u.adresseManquante,
+  );
+}
+
 /// Message de la bannière d'aperçu du bail (non bloquante) ; `null` si rien
 /// ne manque.
 String? adresseManquanteMessage(List<String> parties) => parties.isEmpty
@@ -150,28 +166,6 @@ String? adresseManquanteMessage(List<String> parties) => parties.isEmpty
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ─────────────────────────────────────────────────────────────────────────────
-
-const _accentFrom = 'àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæ';
-const _accentTo = 'aaaaaaceeeeiiiinooooouuuuyyoa';
-
-/// Minuscules, sans accents ni ponctuation, en mots séparés par un espace
-/// (`« Saint-Pierre, Évreux »` → `['saint','pierre','evreux']`).
-List<String> _addressTokens(String s) {
-  final b = StringBuffer();
-  for (final r in s.toLowerCase().runes) {
-    final ch = String.fromCharCode(r);
-    final i = _accentFrom.indexOf(ch);
-    b.write(i >= 0 ? _accentTo[i] : ch);
-  }
-  return b
-      .toString()
-      .replaceAll(RegExp(r'[\u0300-\u036f]'), '') // accents décomposés (NFD)
-      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
-      .trim()
-      .split(' ')
-      .where((t) => t.isNotEmpty)
-      .toList();
-}
 
 bool _hasSeq(List<String> hay, List<String> needle, {required bool atEnd}) {
   if (needle.isEmpty || needle.length > hay.length) return false;
@@ -207,16 +201,16 @@ String joinAddress(String? address, String? codePostal, String? city) {
   final cp = (codePostal ?? '').trim();
   final ville = (city ?? '').trim();
 
-  final addrTokens = _addressTokens(addr);
+  final addrTokens = addressTokens(addr);
   final hasCpInAddr = addrTokens.any((t) => RegExp(r'^\d{5}$').hasMatch(t));
 
   final tail = <String>[];
-  if (cp.isNotEmpty && !_hasSeq(addrTokens, _addressTokens(cp), atEnd: false)) {
+  if (cp.isNotEmpty && !_hasSeq(addrTokens, addressTokens(cp), atEnd: false)) {
     tail.add(cp);
   }
   if (ville.isNotEmpty &&
       !(hasCpInAddr &&
-          _hasSeq(addrTokens, _addressTokens(ville), atEnd: true))) {
+          _hasSeq(addrTokens, addressTokens(ville), atEnd: true))) {
     tail.add(ville);
   }
   return [if (addr.isNotEmpty) addr, if (tail.isNotEmpty) tail.join(' ')]
@@ -281,6 +275,13 @@ class BailPdfData {
   /// Parties dont l'adresse (obligatoire pour identifier les parties d'un bail)
   /// est vide. **Non bloquant** : la bannière d'aperçu avertit, la signature
   /// reste possible (des baux sont déjà signés sans adresse).
+  /// L'adresse manquante est-elle celle de [userId] (donc corrigeable par lui) ?
+  bool ownAddressMissingFor(String? userId) => ownAddressMissing(
+    userId: userId,
+    bailleur: bailleur,
+    preneurs: preneurs,
+  );
+
   List<String> get adresseManquante =>
       adressesManquantes(bailleur: bailleur, preneurs: preneurs);
 

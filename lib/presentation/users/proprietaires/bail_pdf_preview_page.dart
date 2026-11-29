@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
+import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/etat_de_lieux.dart';
 import 'package:habitafrance/data/datasources/signatures.dart';
 import 'package:habitafrance/data/models/etat_de_lieux.dart';
@@ -8,6 +9,7 @@ import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/data/models/edl_readiness.dart';
 import 'package:habitafrance/presentation/widgets/bail_adresse_banner.dart';
 import 'package:habitafrance/presentation/widgets/bail_avertissements_banner.dart';
+import 'package:habitafrance/presentation/widgets/complete_address_dialog.dart';
 import 'package:habitafrance/presentation/widgets/document_pdf_button.dart';
 import 'package:habitafrance/presentation/widgets/bail_signature_flow.dart'
     show showBailSignatureOutcomeDialog;
@@ -126,6 +128,25 @@ class _BailPdfPreviewPageState extends State<BailPdfPreviewPage> {
     }
   }
 
+  /// Raccourci « Compléter mon adresse » : édite l'adresse de l'utilisateur
+  /// courant dans un diálogo, puis recharge le bail (la signature se débloque
+  /// sans quitter l'aperçu). La règle « pas de signature sans adresse » reste.
+  Future<void> _completeAddress() async {
+    final saved = await showCompleteAddressDialog(
+      context,
+      isLocataire: widget.role != 'proprietaire',
+    );
+    if (!saved || !mounted) return;
+    setState(() {
+      _dataFuture = BailPdfData.fromEdl(widget.edl);
+    });
+  }
+
+  VoidCallback? _completeAddressFor(BailPdfData data) =>
+      data.ownAddressMissingFor(AuthService.currentUser?.id)
+      ? _completeAddress
+      : null;
+
   Future<void> _print(BailPdfData data) async {
     final pdf = await BailPdfBuilder(data).build(scope: _scope);
     await Printing.layoutPdf(
@@ -239,12 +260,18 @@ class _BailPdfPreviewPageState extends State<BailPdfPreviewPage> {
               if (widget.role != 'proprietaire' &&
                   !widget.readOnly &&
                   !data.edl.bailSignedBy(widget.role))
-                BailAdresseBanner(message: addressMsg),
+                BailAdresseBanner(
+                  message: addressMsg,
+                  onComplete: _completeAddressFor(data),
+                ),
               // Avertissements destinés au BAILLEUR (adresse manquante, DPE) :
               // le locataire qui relit le bail ne peut rien y corriger.
               if (widget.role == 'proprietaire') ...[
                 // Adresse d'une partie manquante (bloque la signature).
-                BailAdresseBanner(message: addressMsg),
+                BailAdresseBanner(
+                  message: addressMsg,
+                  onComplete: _completeAddressFor(data),
+                ),
                 // Avertissement non bloquant : DPE de l'immeuble non renseigné.
                 BailAvertissementsBanner(
                   avertissements: EdlReadiness.avertissements(
@@ -325,6 +352,9 @@ class _BailPdfPreviewPageState extends State<BailPdfPreviewPage> {
                 blockedMessage: snap.hasData
                     ? adresseManquanteMessage(snap.data!.adresseManquante)
                     : null,
+                onCompleteAddress: snap.hasData
+                    ? _completeAddressFor(snap.data!)
+                    : null,
                 onConfirm: () => Navigator.of(context).pop(true),
                 onCancel: () => Navigator.of(context).pop(false),
               ),
@@ -348,12 +378,17 @@ class BailSignatureConfirmBar extends StatelessWidget {
   final VoidCallback onCancel;
   final String? blockedMessage;
 
+  /// Raccourci « Compléter mon adresse » : seulement si l'adresse qui manque
+  /// est celle de l'utilisateur courant.
+  final VoidCallback? onCompleteAddress;
+
   const BailSignatureConfirmBar({
     super.key,
     required this.canConfirm,
     required this.onConfirm,
     required this.onCancel,
     this.blockedMessage,
+    this.onCompleteAddress,
   });
 
   @override
@@ -391,6 +426,13 @@ class BailSignatureConfirmBar extends StatelessWidget {
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
               children: [
+                if (onCompleteAddress != null)
+                  AppButton.primary(
+                    key: const ValueKey('bail-completer-adresse-bar'),
+                    label: 'Compléter mon adresse',
+                    icon: Icons.edit_location_alt_outlined,
+                    onPressed: onCompleteAddress,
+                  ),
                 AppButton.cancel(
                   label: 'Annuler',
                   icon: Icons.close,

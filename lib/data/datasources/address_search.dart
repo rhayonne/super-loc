@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:habitafrance/data/models/address_suggestion.dart';
 import 'package:habitafrance/utils/address_number.dart';
+import 'package:habitafrance/utils/address_street.dart';
+import 'package:habitafrance/utils/address_tokens.dart';
 
 class AddressSearchService {
   static const _host = 'data.geopf.fr';
@@ -49,13 +51,91 @@ class AddressSearchService {
       if (typedHouseNumber(s.label) == number) s,
   ];
 
+  static const _wayAliases = {
+    'av': 'avenue',
+    'bd': 'boulevard',
+    'bld': 'boulevard',
+    'r': 'rue',
+    'pl': 'place',
+    'imp': 'impasse',
+    'all': 'allee',
+    'rte': 'route',
+    'ch': 'chemin',
+  };
+
+  /// Mots de liaison : un « de la » omis ou ajouté ne change pas la rue.
+  static const _fillers = {'de', 'du', 'des', 'la', 'le', 'les', 'l', 'd'};
+
+  /// Mots de la **voie** : sans numéro de voie (+ `bis`/`ter`), sans code
+  /// postal, sans la ville de la suggestion.
+  static List<String> _streetTokens(String text, {String? city}) {
+    final cityTokens = {...addressTokens(city ?? '')};
+    var tokens = addressTokens(text);
+    if (tokens.isNotEmpty && typedHouseNumber('${tokens.first} x') != null) {
+      tokens = tokens.sublist(1);
+      if (tokens.isNotEmpty && const {'bis', 'ter', 'quater'}.contains(tokens.first)) {
+        tokens = tokens.sublist(1);
+      }
+    }
+    return [
+      for (final t in tokens)
+        if (!RegExp(r'^\d{5}$').hasMatch(t) && !cityTokens.contains(t))
+          _wayAliases[t] ?? t,
+    ];
+  }
+
+  /// La voie de [s] est-elle celle que la personne a tapée ?
+  ///
+  /// Cause racine du « 24 rue Saint-Pierre introuvable » : avec
+  /// `type=housenumber`, la BAN, ne trouvant aucun 24 rue Saint-Pierre à Caen,
+  /// répond « 24 Rue Pierre Girard », « 24 Rue Isidore Pierre »… — des rues
+  /// **qui portent le bon numéro** mais pas la bonne rue. Filtrer sur le seul
+  /// numéro les faisait passer pour des résultats précis, et la rue (sans
+  /// numéro) n'était jamais proposée.
+  ///
+  /// Chaque mot tapé (hors numéro, code postal, ville de la suggestion et mots
+  /// de liaison) doit figurer dans la voie proposée ; le dernier peut n'en être
+  /// qu'un début (saisie en cours).
+  static bool streetMatches(String typed, AddressSuggestion s) {
+    final candidate = streetOnly(s.label, postcode: s.postcode, city: s.city);
+    final have = _streetTokens(candidate, city: s.city).toSet();
+    final want = [
+      for (final t in _streetTokens(typed, city: s.city))
+        if (!_fillers.contains(t)) t,
+    ];
+    for (var i = 0; i < want.length; i++) {
+      final isLast = i == want.length - 1;
+      final t = want[i];
+      final ok = have.contains(t) || (isLast && have.any((h) => h.startsWith(t)));
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  /// Suggestions **numérotées** (« 24 Rue … ») qui ne sont ni le bon numéro ni
+  /// la bonne voie sont du bruit : on les retire. Les rues sans numéro restent.
+  static List<AddressSuggestion> _dropWrongNumbered(
+    String typed,
+    String number,
+    List<AddressSuggestion> suggestions,
+  ) => [
+    for (final s in suggestions)
+      if (typedHouseNumber(s.label) == null ||
+          (typedHouseNumber(s.label) == number && streetMatches(typed, s)))
+        s,
+  ];
+
   /// Stratégie de recherche, indépendante du réseau (testable) : [fetch]
   /// exécute une URL et rend les suggestions (liste vide en cas d'échec).
   ///
   /// 1. saisie commençant par un numéro → `type=housenumber` d'abord ; si au
-  ///    moins une adresse **avec ce numéro** existe, on la propose ;
+  ///    moins une adresse **avec ce numéro ET cette voie** existe, on la
+  ///    propose ;
   /// 2. sinon (pas de numéro, ou numéro inconnu de la BAN) → recherche large
-  ///    (rues, communes, lieux-dits), comme avant.
+  ///    (rues, communes, lieux-dits) ; avec un numéro tapé, les adresses
+  ///    numérotées d'une autre voie en sont retirées (le numéro tapé est
+  ///    rendu à la rue choisie par `keepTypedHouseNumber`) ;
+  /// 3. rien de pertinent → même recherche **sans** le numéro (la rue seule).
   static Future<List<AddressSuggestion>> searchWith(
     String query,
     Future<List<AddressSuggestion>> Function(Uri uri) fetch,
@@ -66,17 +146,36 @@ class AddressSearchService {
     if (number != null) {
       List<AddressSuggestion> precise = const [];
       try {
-        precise = keepMatchingNumber(
-          number,
-          await fetch(buildUri(q, housenumber: true)),
-        );
+        precise = [
+          for (final s in keepMatchingNumber(
+            number,
+            await fetch(buildUri(q, housenumber: true)),
+          ))
+            if (streetMatches(q, s)) s,
+        ];
       } catch (_) {
         // On retombe sur la recherche large.
       }
       if (precise.isNotEmpty) return precise;
     }
     try {
-      return await fetch(buildUri(q));
+      final wide = await fetch(buildUri(q));
+      if (number == null) return wide;
+      final kept = _dropWrongNumbered(q, number, wide);
+      if (kept.isNotEmpty) return kept;
+      // Que du bruit numéroté : on cherche la rue seule.
+      final streetOnlyQuery = q.replaceFirst(
+        RegExp(r'^\s*\d{1,4}(?:\s?(?:bis|ter|quater)|[a-d])?[\s,]+', caseSensitive: false),
+        '',
+      );
+      if (streetOnlyQuery.length >= 3 && streetOnlyQuery != q) {
+        return _dropWrongNumbered(
+          q,
+          number,
+          await fetch(buildUri(streetOnlyQuery)),
+        );
+      }
+      return kept;
     } catch (_) {
       return const [];
     }

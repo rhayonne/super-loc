@@ -2,10 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:habitafrance/data/datasources/address_search.dart';
 import 'package:habitafrance/data/models/address_suggestion.dart';
 
-AddressSuggestion _s(String label) => AddressSuggestion(
+AddressSuggestion _s(
+  String label, {
+  String city = 'Caen',
+  String postcode = '14000',
+}) => AddressSuggestion(
   label: label,
-  city: 'Caen',
-  postcode: '14000',
+  city: city,
+  postcode: postcode,
   department: 'Calvados',
   region: 'Normandie',
   latitude: 49.18,
@@ -135,6 +139,124 @@ void main() {
       });
       expect(res, isEmpty);
       expect(called, isFalse);
+    });
+  });
+
+  // Réponses réelles de data.geopf.fr (29/11/2026) pour « 24 rue Saint-Pierre
+  // 14000 Caen » : aucun 24 rue Saint-Pierre n'existe dans la BAN pour Caen.
+  group('numéro inconnu : la BAN rend des rues AUTRES portant le même numéro',
+      () {
+    final housenumberNoise = [
+      _s('24 Rue Pierre Girard 14000 Caen'),
+      _s('24 Rue Pierre Gringoire 14000 Caen'),
+      _s('24 Rue Isidore Pierre 14000 Caen'),
+      _s('24 Route de Caen 14170 Saint-Pierre-en-Auge',
+          city: 'Saint-Pierre-en-Auge', postcode: '14170'),
+    ];
+    final wide = [
+      _s('Rue Saint-Pierre 14000 Caen'),
+      _s('Place Saint-Pierre 14000 Caen'),
+      ...housenumberNoise.take(2),
+    ];
+
+    test('REPRO : la rue est proposée, pas les 24 d\'autres rues', () async {
+      final res = await AddressSearchService.searchWith(
+        '24 rue Saint-Pierre 14000 Caen',
+        (u) async =>
+            u.queryParameters['type'] == 'housenumber' ? housenumberNoise : wide,
+      );
+      expect(res.map((s) => s.label), contains('Rue Saint-Pierre 14000 Caen'));
+      expect(res.map((s) => s.label), isNot(contains('24 Rue Pierre Girard 14000 Caen')));
+      expect(res.map((s) => s.label).where((l) => l.startsWith('24 ')), isEmpty);
+    });
+
+    test('sans code postal tapé (« … Caen »), même résultat', () async {
+      final res = await AddressSearchService.searchWith(
+        '24 rue Saint-Pierre Caen',
+        (u) async =>
+            u.queryParameters['type'] == 'housenumber' ? housenumberNoise : wide,
+      );
+      expect(res.first.label, 'Rue Saint-Pierre 14000 Caen');
+    });
+
+    test('la recherche large ne rend que du bruit numéroté : rue seule',
+        () async {
+      final calls = <Uri>[];
+      final res = await AddressSearchService.searchWith(
+        '24 rue Saint-Pierre 14000 Caen',
+        (u) async {
+          calls.add(u);
+          if (u.queryParameters['type'] == 'housenumber') return housenumberNoise;
+          if (u.queryParameters['q']!.startsWith('24')) return housenumberNoise;
+          return [_s('Rue Saint-Pierre 14000 Caen')];
+        },
+      );
+      expect(calls.last.queryParameters['q'], 'rue Saint-Pierre 14000 Caen');
+      expect(res.single.label, 'Rue Saint-Pierre 14000 Caen');
+    });
+
+    test('numéro EXISTANT sur la bonne rue : adresse précise gardée', () async {
+      final res = await AddressSearchService.searchWith(
+        '22 rue Saint-Pierre Caen',
+        (u) async => [
+          _s('22 Rue Saint-Pierre 14000 Caen'),
+          _s('22 Rue Pierre Anne 14000 Caen'),
+        ],
+      );
+      expect(res.map((s) => s.label), ['22 Rue Saint-Pierre 14000 Caen']);
+    });
+  });
+
+  group('AddressSearchService.streetMatches', () {
+    test('tiret / espace, accents, casse, mot de liaison', () {
+      expect(
+        AddressSearchService.streetMatches(
+            '5 rue saint pierre', _s('5 Rue Saint-Pierre 14000 Caen')),
+        isTrue,
+      );
+      expect(
+        AddressSearchService.streetMatches(
+            '3 rue de la Paix 75002 Paris',
+            _s('3 Rue de la Paix 75002 Paris', city: 'Paris', postcode: '75002')),
+        isTrue,
+      );
+      expect(
+        AddressSearchService.streetMatches('8 rue evreux', _s('8 Rue d\'Évreux 14000 Caen')),
+        isTrue,
+      );
+    });
+    test('saisie en cours : le dernier mot peut être un début', () {
+      expect(
+        AddressSearchService.streetMatches(
+            '24 rue saint pie', _s('24 Rue Saint-Pierre 14000 Caen')),
+        isTrue,
+      );
+      expect(
+        AddressSearchService.streetMatches(
+            '24 rue saint pie', _s('24 Rue Pierre Girard 14000 Caen')),
+        isFalse,
+      );
+    });
+    test('abréviation de voie et ville tapée', () {
+      expect(
+        AddressSearchService.streetMatches(
+            '12 av de la gare caen', _s('12 Avenue de la Gare 14000 Caen')),
+        isTrue,
+      );
+    });
+    test('« bis » n\'est pas confondu avec la voie', () {
+      expect(
+        AddressSearchService.streetMatches(
+            '12 bis rue Saint-Pierre', _s('12 bis Rue Saint-Pierre 14000 Caen')),
+        isTrue,
+      );
+    });
+    test('rue différente → faux', () {
+      expect(
+        AddressSearchService.streetMatches(
+            '24 rue Saint-Pierre', _s('24 Rue Isidore Pierre 14000 Caen')),
+        isFalse,
+      );
     });
   });
 }

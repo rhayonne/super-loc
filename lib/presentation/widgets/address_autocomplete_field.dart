@@ -5,21 +5,31 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/address_number.dart';
 
 /// Campo de endereço com autocomplete via API Adresse (BAN - data.gouv.fr).
 ///
 /// Ao selecionar uma sugestão, [onSuggestionSelected] é chamado com todos
 /// os dados (cidade, departamento, região) para preencher os demais campos.
+///
+/// A BAN nem sempre conhece o número (« Rue Saint-Pierre 14000 Caen » para
+/// « 24 rue Saint-Pierre »): ao escolher a sugestão, o campo **mantém o número
+/// digitado** ([keepTypedHouseNumber]) — para todos os usos, não só os que
+/// refazem a fusão por conta própria.
 class AddressAutocompleteField extends StatefulWidget {
   final String initialValue;
   final void Function(String) onChanged;
   final void Function(AddressSuggestion) onSuggestionSelected;
+
+  /// Fonte das sugestões (padrão: BAN). Injetável para teste.
+  final Future<List<AddressSuggestion>> Function(String query)? search;
 
   const AddressAutocompleteField({
     super.key,
     required this.initialValue,
     required this.onChanged,
     required this.onSuggestionSelected,
+    this.search,
   });
 
   @override
@@ -33,6 +43,9 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
   // Versão incrementada a cada tecla; garante que só a última busca é exibida.
   int _searchVersion = 0;
 
+  // Último texto digitado (antes de a escolha da sugestão o substituir).
+  String _lastTyped = '';
+
   @override
   void dispose() {
     _innerCtrl?.removeListener(_onTextChanged);
@@ -43,11 +56,12 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
 
   Future<Iterable<AddressSuggestion>> _fetch(TextEditingValue value) async {
     final version = ++_searchVersion;
+    _lastTyped = value.text;
     if (value.text.trim().length < 3) return const [];
     // Debounce de 280 ms: só chama a API se nenhuma tecla foi pressionada depois.
     await Future.delayed(const Duration(milliseconds: 280));
     if (_searchVersion != version || !mounted) return const [];
-    return AddressSearchService.search(value.text.trim());
+    return (widget.search ?? AddressSearchService.search)(value.text.trim());
   }
 
   @override
@@ -55,7 +69,7 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
     return Autocomplete<AddressSuggestion>(
       initialValue: TextEditingValue(text: widget.initialValue),
       optionsBuilder: _fetch,
-      displayStringForOption: (s) => s.label,
+      displayStringForOption: (s) => keepTypedHouseNumber(_lastTyped, s.label),
       fieldViewBuilder: (_, ctrl, focusNode, onFieldSubmitted) {
         if (_innerCtrl != ctrl) {
           _innerCtrl?.removeListener(_onTextChanged);
@@ -133,7 +147,7 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
         );
       },
       onSelected: (s) {
-        widget.onChanged(s.label);
+        widget.onChanged(keepTypedHouseNumber(_lastTyped, s.label));
         widget.onSuggestionSelected(s);
       },
     );
