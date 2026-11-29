@@ -1164,7 +1164,7 @@ paths:
     get:
       tags: [Documents, References]
       summary: Types de documents du coffre (DocumentsLocataireDatasource.listTypes)
-      description: "Lecture : tout `authenticated`. Écriture : super admin (`document_types_admin`). 12 codes semés (7 locataire + 5 garant)."
+      description: "Lecture : tout `authenticated`. Écriture : super admin (`document_types_admin`). 13 codes semés (8 locataire + 5 garant) ; `dossierfacile_pdf` (F7, import manuel du PDF DossierFacile — voir docs/infra/DOSSIERFACILE.md) a été ajouté par la migration 20261129000100."
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/DocumentTypeRef' } } } } }
 
@@ -3080,7 +3080,7 @@ components:
     # ───────── Coffre / Candidature / Archives / Historique / Réglages (E2E 11/2026) ─────────
     DocumentTypeRef:
       type: object
-      description: "Tabela Document_Types_Reference (migration 20261117000300). 12 códigos: piece_identite, justificatif_domicile, justificatif_revenus (multiple), avis_imposition, contrat_travail, rib, attestation_assurance ; garant_piece_identite, garant_justificatif_domicile, garant_justificatif_revenus (multiple), garant_avis_imposition, garant_contrat_travail."
+      description: "Tabela Document_Types_Reference (migration 20261117000300). 13 códigos (12 da migration + `dossierfacile_pdf`, migration 20261129000100, F7 — PDF « dossier complet » DossierFacile, locataire, multiple=false, ordre 80, facultatif): piece_identite, justificatif_domicile, justificatif_revenus (multiple), avis_imposition, contrat_travail, rib, attestation_assurance ; garant_piece_identite, garant_justificatif_domicile, garant_justificatif_revenus (multiple), garant_avis_imposition, garant_contrat_travail."
       properties:
         code: { type: string }
         label: { type: string }

@@ -15,7 +15,35 @@ DocumentLocataire _doc(int id, String type, {int? garant, bool actif = true}) =>
       mime: 'image/png', taille: 1, actif: actif,
     );
 
+const _dfType = DocumentTypeRef(
+  code: 'dossierfacile_pdf',
+  label: 'Dossier complet DossierFacile (PDF)',
+  categorie: 'locataire',
+  ordre: 80,
+);
+
 void main() {
+  test('DossierFacile : facultatif, ne compte pas dans le résumé N/M', () {
+    final types = [..._types, _dfType];
+    expect(_dfType.isDossierFacile, isTrue);
+    expect(_types.first.isDossierFacile, isFalse);
+    // Type absent du dossier : le total ne change pas (pas de « manque »).
+    expect(DossierSummary.from(types: types, docs: const []).total, 2);
+    // Document fourni : pas compté non plus dans « fournis ».
+    final s = DossierSummary.from(types: types, docs: [_doc(9, 'dossierfacile_pdf')]);
+    expect(s.fournis, 0);
+    expect(s.vide, isTrue);
+  });
+
+  test('DossierFacile : proposé au partage comme tout document, jamais coché d\'office', () {
+    final c = buildDossierChoices(
+      types: [..._types, _dfType],
+      docs: [_doc(1, 'rib'), _doc(9, 'dossierfacile_pdf')],
+    );
+    expect(c.map((e) => e.doc.id), [1, 9]);
+    expect(c.last.typeLabel, 'Dossier complet DossierFacile (PDF)');
+  });
+
   test('résumé N/M : seuls les types locataire comptent, docs actifs', () {
     final s = DossierSummary.from(types: _types, docs: [
       _doc(1, 'rib'),

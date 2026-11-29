@@ -1,18 +1,23 @@
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/candidatures.dart';
 import 'package:habitafrance/data/datasources/documents_locataire.dart';
 import 'package:habitafrance/data/datasources/garants.dart';
 import 'package:habitafrance/data/models/document_locataire.dart';
+import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/presentation/widgets/confirm_dialog.dart';
 import 'package:habitafrance/presentation/widgets/coffre_document_viewer.dart';
 import 'package:habitafrance/presentation/widgets/coffre_slot_tile.dart';
 import 'package:habitafrance/presentation/widgets/profile_section_card.dart';
+import 'package:habitafrance/theme/app_button_sizes.dart';
 import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
+import 'package:habitafrance/utils/pdf_picker.dart';
+import 'package:habitafrance/utils/safe_link.dart';
 import 'package:habitafrance/utils/user_message.dart';
 
 /// Texte de confirmation de suppression d'un document du dossier. Si le
@@ -25,6 +30,21 @@ String deleteDocumentMessage(String nomFichier, {required bool shared}) {
           'il ne sera plus accessible.'
       : base;
 }
+
+/// Site officiel où le locataire télécharge son PDF « dossier complet ».
+const String kDossierFacileUrl = 'https://www.dossierfacile.logement.gouv.fr';
+
+/// Confidentialité du bloc d'import DossierFacile — **exacte** vis-à-vis des
+/// deux modes d'accès (comme [kDossierPrivacyText]) : le PDF suit les mêmes
+/// règles que tout document du coffre, il n'y a pas de régime à part.
+const String kDossierFacilePrivacyText =
+    'Ce dossier contient des données sensibles (identité, revenus et, le cas '
+    'échéant, celles de votre garant). Il reste dans votre coffre, visible de '
+    'vous seul. Vous ne le partagez avec un propriétaire que dans une '
+    'candidature — à vous de choisir, candidature par candidature, et vous '
+    'pouvez retirer l\'accès à tout moment. Une fois votre état des lieux '
+    'd\'entrée signé, le propriétaire de votre chambre peut consulter votre '
+    'dossier jusqu\'à la fin du contrat.';
 
 /// Fichier choisi par l'utilisateur.
 typedef PickedDossierFile = ({Uint8List bytes, String name});
@@ -47,6 +67,12 @@ class MonDossierPage extends StatefulWidget {
   upload;
   final Future<void> Function(DocumentLocataire doc)? delete;
 
+  /// Sélecteur de **PDF** (import DossierFacile). Défaut : [pickPdfFile].
+  final Future<PickedDossierFile?> Function(BuildContext context)? pickPdf;
+
+  /// Ouvre un lien externe (défaut : `launchUrl`). Injectable pour les tests.
+  final Future<bool> Function(Uri url)? openUrl;
+
   /// Ce document est-il partagé dans une candidature active ? (défaut : lecture
   /// de `Candidature_Documents`). Best-effort : en cas d'échec, pas d'avertissement.
   final Future<bool> Function(DocumentLocataire doc)? isShared;
@@ -57,6 +83,8 @@ class MonDossierPage extends StatefulWidget {
     this.loadDocs,
     this.loadGarants,
     this.pick,
+    this.pickPdf,
+    this.openUrl,
     this.upload,
     this.delete,
     this.isShared,
@@ -110,6 +138,40 @@ class _MonDossierPageState extends State<MonDossierPage> {
   Future<void> _add(DossierSlot slot) async {
     final file = await (widget.pick ?? _defaultPick)(context);
     if (file == null || !mounted) return;
+    await _upload(slot, file);
+  }
+
+  /// Import du PDF DossierFacile : même chemin d'envoi que tout document du
+  /// coffre, mais avec un sélecteur de PDF et un contrôle « c'est bien un PDF ».
+  Future<void> _addDossierFacile(DossierSlot slot) async {
+    PickedDossierFile? file;
+    try {
+      file = await (widget.pickPdf ?? _defaultPickPdf)(context);
+    } on UnsupportedError {
+      if (mounted) {
+        _snack(
+          'La sélection d\'un PDF n\'est pas encore disponible dans cette '
+          'version de l\'application.',
+        );
+      }
+      return;
+    } catch (e) {
+      if (mounted) _snack(userMessage(e, contexte: 'mon_dossier_upload'));
+      return;
+    }
+    if (file == null || !mounted) return;
+    if (DocumentRules.mimeFromFilename(file.name) != 'application/pdf' ||
+        DocumentRules.sniffMime(file.bytes) != 'application/pdf') {
+      _snack(
+        'Choisissez le PDF « dossier complet » téléchargé depuis '
+        'DossierFacile (fichier .pdf).',
+      );
+      return;
+    }
+    await _upload(slot, file);
+  }
+
+  Future<void> _upload(DossierSlot slot, PickedDossierFile file) async {
     final error = DocumentRules.validate(
       filename: file.name,
       size: file.bytes.length,
@@ -137,6 +199,26 @@ class _MonDossierPageState extends State<MonDossierPage> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Future<void> _openDossierFacile() async {
+    final uri = safeExternalUri(kDossierFacileUrl);
+    if (uri == null) return;
+    try {
+      final ok =
+          await (widget.openUrl ??
+              (u) => launchUrl(u, mode: LaunchMode.externalApplication))(uri);
+      if (!ok && mounted) {
+        _snack('Impossible d\'ouvrir DossierFacile. Adresse : $kDossierFacileUrl');
+      }
+    } catch (_) {
+      if (mounted) {
+        _snack('Impossible d\'ouvrir DossierFacile. Adresse : $kDossierFacileUrl');
+      }
+    }
+  }
+
+  static Future<PickedDossierFile?> _defaultPickPdf(BuildContext context) =>
+      pickPdfFile();
 
   Future<void> _delete(DocumentLocataire doc) async {
     // Avertit si le document est PARTAGÉ dans une candidature : le supprimer
@@ -189,12 +271,18 @@ class _MonDossierPageState extends State<MonDossierPage> {
     final slots = _slots;
     if (slots == null) return const Center(child: CircularProgressIndicator());
 
-    final perso = slots.where((s) => s.garantId == null).toList();
+    // L'import DossierFacile a son propre bloc ; il est facultatif : hors de
+    // « Mes documents » et du compteur « N / M fournis ».
+    final dfSlot = slots
+        .where((s) => s.garantId == null && s.type.isDossierFacile)
+        .firstOrNull;
+    final obligatoires = slots.where((s) => !s.type.isDossierFacile).toList();
+    final perso = obligatoires.where((s) => s.garantId == null).toList();
     final garantIds = {
       for (final s in slots)
         if (s.garantId != null) s.garantId!: s.garantLabel ?? 'Garant',
     };
-    final fournis = slots.where((s) => s.fourni).length;
+    final fournis = obligatoires.where((s) => s.fourni).length;
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -203,7 +291,7 @@ class _MonDossierPageState extends State<MonDossierPage> {
         // Documents, ou l'en-tête du pop-up de candidature) le porte déjà.
         Text(
           'Déposez chaque document une seule fois : vous le réutilisez ensuite '
-          'pour vos locations. $fournis / ${slots.length} fournis.',
+          'pour vos locations. $fournis / ${obligatoires.length} fournis.',
           style: AppTypography.bodyMd.copyWith(
             color: AppColors.onSurfaceVariant,
           ),
@@ -212,12 +300,16 @@ class _MonDossierPageState extends State<MonDossierPage> {
         _PrivacyNote(),
         const SizedBox(height: AppSpacing.md),
         ProfileSectionCard(child: _slotList('Mes documents', perso)),
+        if (dfSlot != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          ProfileSectionCard(child: _dossierFacileCard(dfSlot)),
+        ],
         for (final e in garantIds.entries) ...[
           const SizedBox(height: AppSpacing.md),
           ProfileSectionCard(
             child: _slotList(
               'Garant : ${e.value}',
-              slots.where((s) => s.garantId == e.key).toList(),
+              obligatoires.where((s) => s.garantId == e.key).toList(),
             ),
           ),
         ],
@@ -234,6 +326,57 @@ class _MonDossierPageState extends State<MonDossierPage> {
       ],
     );
   }
+
+  /// Bloc « Importer mon DossierFacile » : explication, lien officiel, et la
+  /// case du PDF (mêmes boutons Ajouter / Remplacer / supprimer que le reste).
+  Widget _dossierFacileCard(DossierSlot slot) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Importer mon DossierFacile', style: AppTypography.titleLg),
+      const SizedBox(height: AppSpacing.xs),
+      Text(
+        'Vous avez déjà un dossier sur DossierFacile ? Téléchargez le PDF '
+        '« dossier complet » depuis votre espace DossierFacile, puis importez-le '
+        'ici. Vous restez maître du partage : il n\'est transmis à un '
+        'propriétaire que si vous le choisissez dans une candidature.',
+        style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: AppButton.document(
+          label: 'Ouvrir DossierFacile',
+          icon: Icons.open_in_new,
+          size: AppButtonSize.small,
+          onPressed: _openDossierFacile,
+        ),
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      CoffreSlotTile(
+        slot: slot,
+        busy: _busy,
+        onView: (d) => showCoffreDocumentViewer(context, d),
+        onAdd: () => _addDossierFacile(slot),
+        onDelete: _delete,
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.lock_outline, size: 16, color: AppColors.onSurfaceVariant),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              kDossierFacilePrivacyText,
+              style: AppTypography.labelSm.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
 
   Widget _slotList(String title, List<DossierSlot> slots) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,

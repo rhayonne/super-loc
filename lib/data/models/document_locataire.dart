@@ -28,6 +28,14 @@ class DocumentTypeRef {
 
   bool get isGarant => categorie == 'garant';
 
+  /// Code du PDF « dossier complet » importé depuis DossierFacile (F7).
+  static const String dossierFacileCode = 'dossierfacile_pdf';
+
+  /// Ce type est l'import DossierFacile : **facultatif** (il ne compte ni dans
+  /// « N / M fournis » ni dans le résumé de candidature) et déposé depuis son
+  /// propre bloc de « Mon dossier », pas depuis la liste « Mes documents ».
+  bool get isDossierFacile => code == dossierFacileCode;
+
   factory DocumentTypeRef.fromMap(Map<String, dynamic> m) => DocumentTypeRef(
         code: m['code'] as String,
         label: m['label'] as String,

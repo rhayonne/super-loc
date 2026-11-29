@@ -65,6 +65,25 @@ void main() {
   });
 
   group('buildDossierSlots', () {
+    test('DossierFacile : slot « locataire » (ordre 80), jamais pour un garant', () {
+      const df = DocumentTypeRef(
+          code: DocumentTypeRef.dossierFacileCode,
+          label: 'Dossier complet DossierFacile (PDF)',
+          categorie: 'locataire',
+          ordre: 80);
+      final slots = buildDossierSlots(
+        types: [..._types, df],
+        docs: [_doc(1, 'dossierfacile_pdf')],
+        garants: {7: 'Alice'},
+      );
+      expect(slots.map((s) => s.type.code).take(4),
+          ['piece_identite', 'rib', 'revenus', 'dossierfacile_pdf']);
+      expect(slots.where((s) => s.type.isDossierFacile && s.fourni).length, 1);
+      expect(
+          slots.where((s) => s.type.isDossierFacile && s.garantId != null), isEmpty);
+      expect(df.multiple, isFalse);
+    });
+
     test('un slot par type locataire, trié, statut Fourni / À fournir', () {
       final slots = buildDossierSlots(types: _types, docs: [_doc(1, 'rib')]);
       expect(slots.map((s) => s.type.code), ['piece_identite', 'rib', 'revenus']);

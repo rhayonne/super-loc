@@ -45,7 +45,7 @@ class CandidatureDocument {
   }
 }
 
-/// Résumé « N/M documents fournis » : M = types « locataire » actifs (les
+/// Résumé « N/M documents fournis » : M = types « locataire » actifs, hors import DossierFacile facultatif (les
 /// pièces des garants s'ajoutent à la liste mais ne comptent pas dans M).
 class DossierSummary {
   final int fournis;
@@ -56,7 +56,9 @@ class DossierSummary {
     required List<DocumentTypeRef> types,
     required List<DocumentLocataire> docs,
   }) {
-    final locTypes = types.where((t) => !t.isGarant).toList();
+    // L'import DossierFacile est facultatif : il ne fait pas « manquer » un type.
+    final locTypes =
+        types.where((t) => !t.isGarant && !t.isDossierFacile).toList();
     final actifs = docs.where((d) => d.actif && d.garantId == null);
     final fournis = locTypes
         .where((t) => actifs.any((d) => d.typeCode == t.code))

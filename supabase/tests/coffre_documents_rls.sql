@@ -230,6 +230,38 @@ begin
   if c <> 0 then failures := array_append(failures, ('T10b bail location : sortie finalisée n''a pas coupé')::text);end if;
   reset role;
 
+  ------------------------------------------------------------ (k) type DossierFacile (F7)
+  -- Migration 20261129000100 : PDF « dossier complet » = un type locataire comme
+  -- les autres (un seul fichier, jamais rattaché à un garant, isolé entre locataires).
+  select count(*) into c from public."Document_Types_Reference"
+   where code='dossierfacile_pdf' and categorie='locataire' and multiple=false and is_active;
+  if c <> 1 then failures := array_append(failures, ('T11a type dossierfacile_pdf absent/incorrect')::text);end if;
+  perform set_config('request.jwt.claims', json_build_object('sub',v_luc,'role','authenticated')::text, true);
+  set local role authenticated;
+  insert into public."Documents_Locataire"(type_code,nom_fichier,storage_path,mime,taille)
+    values ('dossierfacile_pdf','dossier1.pdf','coffre/'||v_luc||'/df1.pdf','application/pdf',3000);
+  insert into public."Documents_Locataire"(type_code,nom_fichier,storage_path,mime,taille)
+    values ('dossierfacile_pdf','dossier2.pdf','coffre/'||v_luc||'/df2.pdf','application/pdf',3000);
+  select count(*) into c from public."Documents_Locataire" where type_code='dossierfacile_pdf' and actif;
+  if c <> 1 then failures := array_append(failures, (format('T11b remplacement : %s actifs (attendu 1)', c))::text);end if;
+  select count(*) into c from public."Documents_Locataire" where type_code='dossierfacile_pdf' and not actif;
+  if c <> 1 then failures := array_append(failures, ('T11c ancien dossierfacile_pdf non désactivé')::text);end if;
+  reset role;
+  -- jamais rattaché à un garant (même au garant de SON propriétaire)
+  insert into public."Garants"(locataire_id,nom) values (v_luc,'Garant QA Lucas') returning id into v_garant_sof;
+  perform set_config('request.jwt.claims', json_build_object('sub',v_luc,'role','authenticated')::text, true);
+  set local role authenticated;
+  begin insert into public."Documents_Locataire"(owner_id,garant_id,type_code,nom_fichier,storage_path,mime,taille)
+        values (v_luc,v_garant_sof,'dossierfacile_pdf','g.pdf','coffre/'||v_luc||'/dfg.pdf','application/pdf',10);
+    failures := array_append(failures, ('T11d dossierfacile_pdf rattaché à un garant')::text);exception when others then null; end;
+  reset role;
+  -- isolement : sofia ne voit pas le PDF de lucas
+  perform set_config('request.jwt.claims', json_build_object('sub',v_sof,'role','authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into c from public."Documents_Locataire" where type_code='dossierfacile_pdf';
+  if c <> 0 then failures := array_append(failures, ('T11e sofia voit le dossierfacile_pdf de lucas')::text);end if;
+  reset role;
+
   if array_length(failures,1) > 0 then
     raise exception E'ÉCHECS (%):\n%', array_length(failures,1), array_to_string(failures, E'\n');
   end if;

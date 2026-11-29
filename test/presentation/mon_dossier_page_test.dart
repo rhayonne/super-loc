@@ -12,6 +12,15 @@ const _types = [
   DocumentTypeRef(code: 'garant_piece', label: 'Pièce du garant', categorie: 'garant', ordre: 110),
 ];
 
+const _dfType = DocumentTypeRef(
+  code: 'dossierfacile_pdf',
+  label: 'Dossier complet DossierFacile (PDF)',
+  categorie: 'locataire',
+  ordre: 80,
+);
+
+final _pdfBytes = Uint8List.fromList('%PDF-1.7 test'.codeUnits);
+
 DocumentLocataire _doc(int id, String type, {int? garant}) => DocumentLocataire(
       id: id,
       ownerId: 'u1',
@@ -242,5 +251,134 @@ void main() {
         '« a.png » sera supprimé définitivement de votre dossier.');
     expect(deleteDocumentMessage('a.png', shared: true),
         contains('actuellement partagé avec un propriétaire'));
+  });
+
+  group('Importer mon DossierFacile', () {
+    Future<void> pumpDf(
+      WidgetTester t, {
+      Future<PickedDossierFile?> Function(BuildContext)? pickPdf,
+      Future<bool> Function(Uri)? openUrl,
+      Future<void> Function(DocumentTypeRef, int?, PickedDossierFile)? upload,
+      List<DocumentLocataire> docs = const [],
+    }) => _pump(
+      t,
+      MonDossierPage(
+        loadTypes: () async => [..._types, _dfType],
+        loadDocs: () async => docs,
+        loadGarants: () async => {},
+        pickPdf: pickPdf,
+        openUrl: openUrl,
+        upload: upload,
+      ),
+    );
+
+    testWidgets('le bloc existe, hors « Mes documents » et hors compteur', (t) async {
+      await pumpDf(t);
+      expect(find.text('Importer mon DossierFacile'), findsOneWidget);
+      expect(find.text('Ouvrir DossierFacile'), findsOneWidget);
+      expect(find.text('Dossier complet DossierFacile (PDF)'), findsOneWidget);
+      // 2 types obligatoires seulement (piece_identite, rib) : l'import est facultatif.
+      expect(find.textContaining('0 / 2 fournis'), findsOneWidget);
+      // Texte de confidentialité honnête : candidature ET accès après la signature.
+      expect(find.textContaining('données sensibles'), findsOneWidget);
+      expect(find.textContaining('candidature par candidature'), findsOneWidget);
+      expect(find.textContaining('état des lieux d\'entrée signé'), findsWidgets);
+    });
+
+    testWidgets('sans le type en base, le bloc n\'apparaît pas', (t) async {
+      await _pump(
+        t,
+        MonDossierPage(
+          loadTypes: () async => _types,
+          loadDocs: () async => const [],
+          loadGarants: () async => {},
+        ),
+      );
+      expect(find.text('Importer mon DossierFacile'), findsNothing);
+    });
+
+    testWidgets('« Ouvrir DossierFacile » ouvre le site officiel', (t) async {
+      Uri? opened;
+      await pumpDf(t, openUrl: (u) async {
+        opened = u;
+        return true;
+      });
+      await t.tap(find.text('Ouvrir DossierFacile'));
+      await t.pump();
+      expect(opened?.host, 'www.dossierfacile.logement.gouv.fr');
+      expect(opened?.scheme, 'https');
+    });
+
+    testWidgets('import d\'un PDF : upload avec le type dossierfacile_pdf', (t) async {
+      DocumentTypeRef? type;
+      String? name;
+      int? garant = 99;
+      await pumpDf(
+        t,
+        pickPdf: (_) async => (bytes: _pdfBytes, name: 'dossier.pdf'),
+        upload: (tp, g, f) async {
+          type = tp;
+          garant = g;
+          name = f.name;
+        },
+      );
+      // Les cases de « Mes documents » sont aussi des « Ajouter » : on vise celle du bloc.
+      final tile = find.ancestor(
+        of: find.text('Dossier complet DossierFacile (PDF)'),
+        matching: find.byType(Row),
+      );
+      await t.tap(
+        find.descendant(of: tile.first, matching: find.text('Ajouter')),
+      );
+      await t.pump();
+      await t.pump();
+      expect(type?.code, 'dossierfacile_pdf');
+      expect(garant, isNull);
+      expect(name, 'dossier.pdf');
+    });
+
+    testWidgets('un fichier qui n\'est pas un PDF est refusé', (t) async {
+      var called = false;
+      await pumpDf(
+        t,
+        // extension .pdf mais contenu PNG
+        pickPdf: (_) async => (
+          bytes: Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2]),
+          name: 'faux.pdf',
+        ),
+        upload: (_, _, _) async => called = true,
+      );
+      final tile = find.ancestor(
+        of: find.text('Dossier complet DossierFacile (PDF)'),
+        matching: find.byType(Row),
+      );
+      await t.tap(
+        find.descendant(of: tile.first, matching: find.text('Ajouter')),
+      );
+      await t.pump();
+      await t.pump();
+      expect(called, isFalse);
+      expect(find.textContaining('fichier .pdf'), findsOneWidget);
+    });
+
+    testWidgets('sélecteur de PDF indisponible : message, pas de plantage', (t) async {
+      var called = false;
+      await pumpDf(
+        t,
+        pickPdf: (_) async => throw UnsupportedError('pdf_picker_indisponible'),
+        upload: (_, _, _) async => called = true,
+      );
+      final tile = find.ancestor(
+        of: find.text('Dossier complet DossierFacile (PDF)'),
+        matching: find.byType(Row),
+      );
+      await t.tap(
+        find.descendant(of: tile.first, matching: find.text('Ajouter')),
+      );
+      await t.pump();
+      await t.pump();
+      expect(called, isFalse);
+      expect(find.textContaining('pas encore disponible'), findsOneWidget);
+    });
   });
 }
