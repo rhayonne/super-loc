@@ -46,7 +46,7 @@ Prérequis : Docker Desktop démarré (`systemctl --user start docker-desktop`),
 | `supabase db reset` | ⚠️ efface la base locale, réapplique `supabase/migrations/` + `supabase/seed.sql` → **recréer le super admin** ensuite |
 
 - Studio : http://127.0.0.1:54323 · e-mails de test (Mailpit) : http://127.0.0.1:54324 · API : http://127.0.0.1:54321
-- RAM : `analytics` et `vector` sont désactivés dans `supabase/config.toml` (inutiles en dev). Si la machine est juste, démarrer sans Studio : `supabase start -x studio`.
+- RAM : `analytics` et `vector` sont désactivés dans `supabase/config.toml` (inutiles en dev). **`scripts/supabase_light.sh`** relance le stack sans `studio`, `postgres-meta` ni `imgproxy` (conteneurs 1 544 → 849 Mio, edge runtime inclus ; `--studio` pour réactiver Studio ; sans imgproxy les miniatures retombent sur l'original). Les données sont conservées. Analyse complète (dont le coût de Docker Desktop, ~4,3 Go sur l'hôte) : [POSTGRES_PUR_VS_SUPABASE.md](POSTGRES_PUR_VS_SUPABASE.md).
 
 ### Super admin
 

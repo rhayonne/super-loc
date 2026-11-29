@@ -79,6 +79,7 @@ jobs:
           flutter build web \
             --dart-define=ENV=prod \
             --no-web-resources-cdn \
+            --dart-define=FONTS_BUNDLED=true \
             --base-href /super-loc/ \
             --release
 

@@ -1,14 +1,16 @@
-# Polices embarquées (RGPD, W4-12)
+# Polices embarquées (RGPD, W4-12) — COMPLET
 
 `google_fonts` cherche ici `<Famille>-<Variante>.ttf` avant tout réseau.
-Présents : PublicSans-Regular.ttf, IBMPlexMono-Regular.ttf.
+Présents (9/9) : Archivo-{SemiBold,Bold,ExtraBold}, PublicSans-{Regular,Medium,
+SemiBold,Bold}, IBMPlexMono-{Regular,Medium}. Licence SIL OFL 1.1 (texte :
+`OFL-Archivo.txt` ; mêmes termes pour Public Sans et IBM Plex Mono).
 
-À AJOUTER (téléchargement Google Fonts / GitHub officiel, licence OFL),
-noms exacts :
-- Archivo-SemiBold.ttf, Archivo-Bold.ttf, Archivo-ExtraBold.ttf
-- PublicSans-Medium.ttf, PublicSans-SemiBold.ttf, PublicSans-Bold.ttf
-- IBMPlexMono-Medium.ttf
+Origine : dépôt officiel google/fonts. Archivo et Public Sans y sont des polices
+VARIABLES : les graisses ont été extraites en fichiers statiques avec
+`fonttools varLib.instancer` (Archivo : wght 600/700/800, wdth 100 ; Public Sans :
+wght 500/600/700). IBM Plex Mono-Medium est le .ttf statique officiel.
 
-Ensuite, builder avec `--dart-define=FONTS_BUNDLED=true` (désactive le
-téléchargement runtime). Tant que la liste n'est pas complète, ne PAS
-activer ce flag.
+Le build de production passe `--dart-define=FONTS_BUNDLED=true` (déjà dans
+`.github/workflows/deploy.yml`) : plus aucune requête vers fonts.gstatic.com.
+Si une nouvelle graisse est utilisée dans le code, AJOUTER son .ttf ici, sinon
+le build « bundled » lève une erreur au lieu de télécharger la police.

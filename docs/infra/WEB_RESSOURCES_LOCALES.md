@@ -9,8 +9,10 @@ embarque CanvasKit dans `build/web/canvaskit/` (≈ +bundle, servi par l'origine
 `{{flutter_build_config}}`). Déjà dans `.github/workflows/deploy.yml`.
 
 ## Polices (Archivo, Public Sans, IBM Plex Mono)
-Fichiers .ttf dans `assets/google_fonts/` (voir son README.md pour la liste
-manquante), puis build avec `--dart-define=FONTS_BUNDLED=true`.
+FAIT : les 9 .ttf sont dans `assets/google_fonts/` (voir son README.md : origine,
+extraction des graisses des polices variables, licence) et `deploy.yml` build avec
+`--dart-define=FONTS_BUNDLED=true`. Pour un build local sans réseau :
+`fvm flutter build web --dart-define=FONTS_BUNDLED=true`.
 ## Polices des PDF (Noto Sans) — FAIT
 Avant, `PdfGoogleFonts.notoSans*` (package printing) téléchargeait Noto Sans
 chez Google à chaque génération de PDF. Désormais **aucune requête réseau** :

@@ -1,4 +1,4 @@
-pdf.js LOCAL (RGPD) — fichiers à déposer ici
+pdf.js LOCAL (RGPD) — FAIT : fichiers présents (pdfjs-dist 6.2.108, Apache-2.0, LICENSE incluse)
 ============================================
 
 Le paquet `printing` (5.15.1, voir pubspec.lock) charge pdf.js pour l'aperçu PDF
