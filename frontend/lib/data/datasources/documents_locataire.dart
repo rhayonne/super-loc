@@ -63,13 +63,16 @@ class DocumentsLocataireDatasource {
     // Le contenu doit correspondre au format annoncé par l'extension.
     final mime = DocumentRules.sniffMime(bytes) ??
         (throw ArgumentError('Le contenu du fichier ne correspond pas à un PDF, JPG ou PNG.'));
-    final path = DocumentRules.pathFor(uid, mime);
-
-    await StorageService.uploadDocument(
+    // Le chemin ÉCRIT est celui que renvoie le stockage : sur Supabase c'est
+    // celui qu'on propose, sur le nouveau backend (pg) le serveur nomme le
+    // fichier (`coffre/<uid>/<hex>.<ext>`). On ne stocke jamais notre devinette.
+    final ref = await StorageService.uploadDocument(
       bytes: bytes,
-      path: path,
+      path: DocumentRules.pathFor(uid, mime),
       contentType: mime,
+      folder: 'coffre',
     );
+    final path = StorageService.pathOfRef(ref);
     try {
       final row = await _db
           .from(_table)

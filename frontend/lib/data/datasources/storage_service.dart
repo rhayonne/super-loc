@@ -4,23 +4,14 @@ import 'package:image/image.dart' as img;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:habitafrance/config/env_config.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
+import 'package:habitafrance/data/datasources/pg_storage_api.dart';
 import 'package:habitafrance/data/thumbnail_url.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Le Storage n'existe pas sur la cible courante (nouveau backend `pg`, en
-/// attendant l'E8). Message prêt à afficher : `userMessage` le reprend tel quel.
-class StorageUnavailableException implements Exception {
-  const StorageUnavailableException();
-
-  String get message => 'Les photos et documents seront disponibles bientôt';
-
-  /// Seulement le message : un appelant qui interpole `$e` affiche ainsi la
-  /// phrase française, jamais un nom de classe.
-  @override
-  String toString() => message;
-}
-
-/// Upload/lecture/suppression d'images dans le Storage Supabase.
+/// Upload/lecture/suppression d'images dans le Storage Supabase **ou** dans les
+/// fichiers du nouveau backend (cible `pg`, E8b : `/storage/v1` du gateway →
+/// Garage S3, voir [PgStorageApi]). L'API publique est la même sur les deux
+/// cibles ; seules les différences de contrat sont signalées ci-dessous.
 ///
 /// Deux buckets :
 /// - **`photos`** (public) — contenu non sensible affiché publiquement
@@ -36,16 +27,18 @@ class StorageUnavailableException implements Exception {
 /// - public  : `{folder}/{ownerId}/{timestamp}.{ext}`
 /// - EDL     : `etat_de_lieux/{edlId}/{kind}/{ownerId}/{timestamp}.{ext}`
 /// - signat. : `signatures/{userId}/{timestamp}.{ext}`
+///
+/// **Sur `pg`** le nom final est choisi par le **serveur**
+/// (`{folder}/{uid du JWT}/{32 hex}.{ext}`) : les chemins ci-dessus ne sont plus
+/// que la forme, et le chemin à stocker est toujours celui **rendu** par
+/// [upload]/[uploadDocument]. Différences de contrat : `gif` refusé (formats :
+/// JPEG/PNG/WebP, PDF pour le coffre), 10 Mo max pour les fichiers d'EDL,
+/// 2 Mo pour les signatures, jamais d'URL signée pour signatures/coffre.
 class StorageService {
   StorageService._();
 
   static final SupabaseClient _client = Supabase.instance.client;
   static const String publicBucket = 'photos';
-
-  /// Lève [StorageUnavailableException] si la cible n'a pas de Storage (pg).
-  static void assertAvailable() {
-    if (!EnvConfig.storageAvailable) throw const StorageUnavailableException();
-  }
 
   static const String privateBucket = 'documents';
 
@@ -121,8 +114,6 @@ class StorageService {
     required String filename,
     required String folder,
   }) async {
-    assertAvailable();
-    final ownerId = AuthService.currentUser!.id;
     var uploadBytes = bytes;
     var ext = filename.contains('.')
         ? filename.split('.').last.toLowerCase()
@@ -146,6 +137,10 @@ class StorageService {
       }
     }
 
+    // Nouveau backend : le serveur choisit le nom et valide le contenu.
+    if (EnvConfig.usesOwnBackend) return _uploadPg(uploadBytes, folder);
+
+    final ownerId = AuthService.currentUser!.id;
     final ts = DateTime.now().millisecondsSinceEpoch;
 
     if (_isPrivateFolder(folder)) {
@@ -181,12 +176,27 @@ class StorageService {
   /// copier une signature dans l'espace d'un EDL (`etat_de_lieux/{edlId}/...`)
   /// afin qu'elle soit lisible par les deux parties via can_access_edl.
   /// Retourne une référence `doc:<path>`.
+  ///
+  /// **Sur `pg`** [path] n'est qu'une indication de dossier : le serveur nomme
+  /// le fichier. Le chemin **réellement stocké** est celui de la référence
+  /// rendue (`pathOfRef(ref)`) — c'est lui qui va en base (`storage_path`,
+  /// `bail_*_signature_url`…). [folder] force le dossier ; sinon il est déduit
+  /// de [path] (`coffre/…` → `coffre`, `etat_de_lieux/12/signatures/…` → ce
+  /// dossier). Sur Supabase le chemin donné est celui écrit (`upsert`).
   static Future<String> uploadDocument({
     required Uint8List bytes,
     required String path,
     String contentType = 'image/png',
+    String? folder,
   }) async {
-    assertAvailable();
+    if (EnvConfig.usesOwnBackend) {
+      final r = await PgStorageApi.fromEnv.upload(
+        folder: folder ?? PgStorageRules.folderOfPath(path),
+        bytes: bytes,
+        contentType: contentType,
+      );
+      return '$docPrefix${r.path}';
+    }
     await _client.storage.from(privateBucket).uploadBinary(
           path,
           bytes,
@@ -205,6 +215,11 @@ class StorageService {
   static final Map<String, ({String url, DateTime expiry})> _signedCache = {};
   static const int _signedTtlSeconds = 3600; // 1 h
 
+  /// Oublie les URLs signées gardées en mémoire. À appeler à la **déconnexion** :
+  /// ces URLs sont celles d'un compte précis, un autre compte du même navigateur
+  /// ne doit pas les réutiliser (la clé du cache est le chemin, pas l'utilisateur).
+  static void clearSessionCaches() => _signedCache.clear();
+
   /// Transforme une référence stockée en URL affichable.
   /// - URL publique / héritée → renvoyée telle quelle.
   /// - Référence privée `doc:` → URL signée temporaire (mise en cache).
@@ -214,8 +229,8 @@ class StorageService {
   /// quand même : URL valable 60 s et **jamais** gardée en cache mémoire.
   static Future<String> resolveUrl(String ref) async {
     if (!isPrivateRef(ref)) return ref;
-    assertAvailable();
     final path = pathOfRef(ref);
+    if (EnvConfig.usesOwnBackend) return _resolveUrlPg(ref, path);
     if (isSignatureRef(ref) || isCoffreRef(ref)) {
       return _client.storage.from(privateBucket).createSignedUrl(path, 60);
     }
@@ -236,10 +251,15 @@ class StorageService {
   /// Télécharge les octets d'un fichier, qu'il soit privé (`doc:`) ou public.
   /// Pour un fichier privé, passe par `download` (RLS) ; sinon par HTTP.
   static Future<Uint8List?> downloadBytes(String ref) async {
-    // Sans Storage, un fichier privé n'a pas d'octets à lire (→ icône
-    // « image cassée » dans PrivateImage, jamais une exception).
-    if (isPrivateRef(ref) && !EnvConfig.storageAvailable) return null;
     try {
+      if (EnvConfig.usesOwnBackend) {
+        // 403/404 (fichier disparu, accès perdu) → null : l'écran montre
+        // « indisponible », jamais une exception ni un spinner sans fin.
+        final api = PgStorageApi.fromEnv;
+        return isPrivateRef(ref)
+            ? await api.downloadPrivate(pathOfRef(ref))
+            : await api.fetchPublic(Uri.parse(ref));
+      }
       if (isPrivateRef(ref)) {
         return await _client.storage.from(privateBucket).download(pathOfRef(ref));
       }
@@ -253,8 +273,16 @@ class StorageService {
   // ── Suppression ─────────────────────────────────────────────────────────--
 
   static Future<void> delete(String ref) async {
-    // Rien à supprimer là où il n'y a pas de Storage (pg) : sans effet.
-    if (!EnvConfig.storageAvailable) return;
+    if (EnvConfig.usesOwnBackend) {
+      if (isPrivateRef(ref)) {
+        await PgStorageApi.fromEnv.remove(privateBucket, [pathOfRef(ref)]);
+        _signedCache.remove(pathOfRef(ref));
+        return;
+      }
+      final p = _pathFromPublicUrl(ref);
+      if (p != null) await PgStorageApi.fromEnv.remove(publicBucket, [p]);
+      return;
+    }
     if (isPrivateRef(ref)) {
       await _client.storage.from(privateBucket).remove([pathOfRef(ref)]);
       _signedCache.remove(pathOfRef(ref));
@@ -263,6 +291,42 @@ class StorageService {
     final path = _pathFromPublicUrl(ref);
     if (path == null) return;
     await _client.storage.from(publicBucket).remove([path]);
+  }
+
+  // ── Nouveau backend (pg) ─────────────────────────────────────────────────
+
+  /// Envoi d'une photo/d'un fichier par `upload-url` → PUT → `commit`. Rend une
+  /// URL publique (photos) ou une référence `doc:<chemin du serveur>`.
+  static Future<String> _uploadPg(Uint8List bytes, String folder) async {
+    final r = await PgStorageApi.fromEnv.upload(folder: folder, bytes: bytes);
+    if (r.bucket == publicBucket) {
+      return '${_pgBase()}${r.publicPath ?? '/storage/v1/object/public/$publicBucket/${r.path}'}';
+    }
+    return '$docPrefix${r.path}';
+  }
+
+  static String _pgBase() => EnvConfig.supabaseUrl.replaceAll(RegExp(r'/+$'), '');
+
+  /// URL signée d'une **photo d'EDL** (jamais signature ni coffre : le serveur
+  /// les refuse, et une URL réutilisable survivrait à la fin de l'accès).
+  /// Le serveur plafonne à 600 s : on garde l'URL en mémoire jusqu'à ~30 s
+  /// avant son expiration RÉELLE, pas davantage.
+  static Future<String> _resolveUrlPg(String ref, String path) async {
+    if (isSignatureRef(ref) || isCoffreRef(ref)) {
+      throw PgStorageException.fromCode('presign_not_allowed');
+    }
+    final cached = _signedCache[path];
+    if (cached != null && cached.expiry.isAfter(DateTime.now())) {
+      return cached.url;
+    }
+    final s = await PgStorageApi.fromEnv.signedUrl(path, seconds: 600);
+    if (s.expiresIn > 30) {
+      _signedCache[path] = (
+        url: s.url,
+        expiry: DateTime.now().add(Duration(seconds: s.expiresIn - 30)),
+      );
+    }
+    return s.url;
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────--

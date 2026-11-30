@@ -4,6 +4,7 @@ import 'package:form_builder_validators/form_builder_validators.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/cache/realtime_service.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
+import 'package:habitafrance/data/datasources/storage_service.dart';
 import 'package:habitafrance/data/datasources/immeubles.dart';
 import 'package:habitafrance/config/env_config.dart';
 import 'package:habitafrance/data/datasources/pg_auth_flow.dart';
@@ -300,6 +301,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           PermissionsService.instance.clear();
           ImmeublesDatasource.clearEntrepriseCache();
           SessionScope.clear();
+          StorageService.clearSessionCaches();
           if (EnvConfig.usesOwnBackend) AuthService.pgFlow.clearPendingSetup();
           // Le thème est une préférence personnelle : un visiteur déconnecté
           // retrouve le thème par défaut.
@@ -339,6 +341,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         PermissionsService.instance.clear();
         ImmeublesDatasource.clearEntrepriseCache();
         SessionScope.clear();
+        StorageService.clearSessionCaches();
       }
     });
     _handleOttLink();

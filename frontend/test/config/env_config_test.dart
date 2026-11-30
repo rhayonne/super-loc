@@ -117,17 +117,21 @@ SUP_ANNON_KEY_PG=anon-pg
     test('usesOwnBackend sans dotenv chargé → faux (pas d\'exception)', () {
       dotenv.clean(); // non initialisé : `dotenv.env` lèverait NotInitializedError
       expect(EnvConfig.usesOwnBackend, isFalse);
-      expect(EnvConfig.storageAvailable, isTrue);
     });
 
-    test('Storage / Realtime / miniatures : indisponibles sur pg (E8/E9)', () {
+    test('Realtime / miniatures : indisponibles sur pg (E9 ; Garage sans imgproxy)',
+        () {
       dotenv.loadFromString(envString: 'DB_TARGET=pg');
-      expect(EnvConfig.storageAvailable, isFalse);
       expect(EnvConfig.realtimeAvailable, isFalse);
       expect(EnvConfig.imageTransformEnabled, isFalse);
       dotenv.loadFromString(envString: 'DB_TARGET=local');
-      expect(EnvConfig.storageAvailable, isTrue);
       expect(EnvConfig.realtimeAvailable, isTrue);
+    });
+
+    test('IMAGE_TRANSFORM_PG=true dans le .env ne réactive PAS les miniatures '
+        '(la route /render/image n\'existe pas sur pg)', () {
+      dotenv.loadFromString(envString: 'DB_TARGET=pg\nIMAGE_TRANSFORM_PG=true');
+      expect(EnvConfig.imageTransformEnabled, isFalse);
     });
   });
 }

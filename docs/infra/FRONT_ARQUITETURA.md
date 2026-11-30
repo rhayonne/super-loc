@@ -68,7 +68,7 @@ PostgREST (`/rest/v1/*`), RLS e `functions.invoke` (`/functions/v1/<nome>`) **fu
 | Login, cadastro, confirmação, senha, recuperação, convite, logout | ✅ (contrato acima) |
 | Leitura/escrita de dados (PostgREST + RLS), as 10 funções | ✅ |
 | **Realtime** | ❌ desligado (`RealtimeService.available` falso; `start()` não assina nada). Notificações/mensagens **não atualizam sozinhas**: cache (5 min) + recarga na ação/navegação. Volta com a E9. |
-| **Storage** | ❌ `StorageService.upload/uploadDocument/resolveUrl(privado)` lançam `StorageUnavailableException` → `userMessage` mostra « Les photos et documents seront disponibles bientôt »; `downloadBytes(privado)` → `null` (ícone « imagem quebrada » no `PrivateImage`); `delete` é no-op; miniaturas desligadas. **Consequência prática: fotos (imóvel/chambre/pièce/inventário/observação de EDL), cofre de documentos e a GRAVAÇÃO de assinaturas (EDL/bail) não funcionam até a E8.** URLs públicas já gravadas continuam abrindo enquanto o `supabase_storage` local estiver de pé (são URLs absolutas do Supabase). Volta com a E8. |
+| **Storage** | ✅ **desde a E8b (ver abaixo)**. *(Estado da E6, superado:)* `StorageService.upload/uploadDocument/resolveUrl(privado)` lançavam `StorageUnavailableException` → `userMessage` mostra « Les photos et documents seront disponibles bientôt »; `downloadBytes(privado)` → `null` (ícone « imagem quebrada » no `PrivateImage`); `delete` é no-op; miniaturas desligadas. **Consequência prática: fotos (imóvel/chambre/pièce/inventário/observação de EDL), cofre de documentos e a GRAVAÇÃO de assinaturas (EDL/bail) não funcionam até a E8.** URLs públicas já gravadas continuam abrindo enquanto o `supabase_storage` local estiver de pé (são URLs absolutas do Supabase). Volta com a E8. |
 | PDFs com foto/assinatura | ⚠️ sem as imagens ainda não migradas. |
 
 ### E6.5 Verificação (números medidos em 30/11/2026)
@@ -92,3 +92,61 @@ PostgREST (`/rest/v1/*`), RLS e `functions.invoke` (`/functions/v1/<nome>`) **fu
 6. **`login_unlock`/`recovery` abrem sessão** (decisões do backend § 10.6) — o app apenas segue.
 7. **`.env.prod`** tem `SUPA_URL_PG=''`: `DB_TARGET=pg` em build prod só depois do domínio/HTTPS (E11). **GitHub Pages** não consegue chamar o gateway local.
 8. Não verificado: **UI no navegador** (regra: sem agente de navegador nesta etapa) — o build web compila e o contrato Dart cobre a camada de rede, mas as telas novas (`/choisir-mot-de-passe`, diálogos) só têm teste de widget.
+
+---
+
+## E8b — arquivos no alvo `DB_TARGET=pg` (Garage S3 via gateway) — 30/11/2026
+
+> **Nada commitado, nenhum push.** `backend/`, migrations e contêineres `supabase_*` intocados. Só `frontend/`, `scripts/api/` e documentação. Os alvos `local/online/cloud` seguem **exatamente** pelo mesmo caminho de código de antes (ramo `else` do `StorageService`, testado: com `DB_TARGET=local/cloud` nada chega ao novo backend).
+
+### E8b.1 O que mudou (A — cliente de arquivos)
+| Peça | Onde | Notas |
+|---|---|---|
+| **`PgStorageApi`** | `frontend/lib/data/datasources/pg_storage_api.dart` (novo) | Mesmo padrão do `PgAuthApi`: `http.Client` injetável, sem `Supabase.instance` (exceto `fromEnv`). `upload` = `POST upload-url` → `PUT` ao Garage **com exatamente os cabeçalhos devolvidos** (sem `Authorization`/`apikey`; corpo em **bytes**, senão o `http` acrescenta `; charset` e quebra o SigV4) → `POST commit`. `signedUrl` (≤ 600 s), `downloadPrivate` (GET em fluxo com a sessão; 403/404 → `null`), `fetchPublic`, `remove` (`DELETE` com `prefixes`, blocos de 100). Timeouts em tudo (20 s JSON/leitura, 4 min no PUT) → **nunca spinner infinito**. Um **401 → um único `refreshSession` e uma 2ª tentativa**. |
+| **`PgStorageRules`** | idem | Espelho do contrato § 12.3: **20 Mo** fotos públicas · **10 Mo** fotos de EDL · **2 Mo** assinaturas (PNG) · **10 485 760 B** cofre (PDF/JPG/PNG). O tipo é deduzido dos **OCTETS** (`sniffMime`: JPEG/PNG/WebP/PDF), não da extensão; gif/HEIC/HTML disfarçado são recusados **no cliente, sem rede**, com frase FR. |
+| **`PgStorageException`** | idem | Frase **em francês já pronta** por `code` do backend (`file_too_large` com `max_bytes`, `file_type_not_allowed`, `invalid_upload`, `upload_not_found`, `forbidden` — frase única, sem oráculo —, 429 com `Retry-After`, 503 « momentanément indisponible », `network`). Nunca repassa o corpo (HTML de proxy/XML do S3). `userMessage` a repassa. **Substitui** `StorageUnavailableException` e o texto « Les photos et documents seront disponibles bientôt » (removidos). |
+| **`StorageService`** | `storage_service.dart` | **Mesma API pública.** `usesOwnBackend` → delega; senão, código antigo intacto. `upload` rende URL pública `base + public_path` (mesma forma que no Supabase → `_pathFromPublicUrl` e `thumbnail_url` continuam valendo) ou `doc:<caminho do servidor>`. `uploadDocument(path:, folder:?)`: o **dossiê** vem de `folder` ou é deduzido do caminho (`coffre/…`, `etat_de_lieux/<id>/signatures/…`); o caminho devolvido é **o do servidor**. `resolveUrl`: foto de EDL → `sign` (cache em memória até `expires_in − 30 s`); **assinatura/cofre → exceção local `presign_not_allowed`, o servidor nem é chamado**. `downloadBytes`/`delete` por `/storage/v1`. Compressão > 4 MB (`_compressPhoto`) inalterada (a 4 MB cabe em qualquer limite). Nova `clearSessionCaches()` chamada no **logout** (`my_app.dart`). |
+| `EnvConfig` | `env_config.dart` | `storageAvailable` **removido** (o Storage existe em todos os alvos). `imageTransformEnabled` continua **falso em pg** mesmo com `IMAGE_TRANSFORM_PG=true` (testado). |
+
+### E8b.2 Armadilhas encontradas (e fechadas)
+1. **`DocumentsLocataireDatasource.upload` ignorava o retorno de `uploadDocument`** e gravava `storage_path = DocumentRules.pathFor(...)` — em pg o servidor escolhe o nome, a linha apontaria para um arquivo inexistente (e o `purge`/limpeza de órfão apagaria o caminho errado). Agora grava `pathOfRef(ref)` (neutro para o Supabase: devolve o caminho dado). Provado no contrato real (o `documents_locataire_path_chk` aceita a linha).
+2. **Cache de URLs assinadas por caminho, não por conta** (preexistente, achado pelo contrato real): depois de um logout, outro compte no mesmo navegador reutilizaria a URL assinada de uma foto de EDL. `clearSessionCaches()` + teste.
+3. **Cache de URL assinada com TTL de 3600 s** era maior que o `expires_in` máximo do servidor (600 s): em pg a URL expiraria antes do cache. TTL = `expires_in − 30 s`.
+4. **Assinatura importada da galeria** (`_addImage` → `uploadPng`) mandava um JPEG rotulado `image/png`; em pg (assinatura = PNG ≤ 2 Mo verificado nos octets) seria recusada. `SignaturesDatasource.normalizeSignatureImage` (só em pg): PNG conforme passa intacto (transparência), JPEG/WebP viram PNG reduzido por degraus (1600 → 300 px) até caber em 2 Mo.
+5. **Mensagem de erro `Impossible d'ouvrir ce document.`** do visualizador do cofre → `Document indisponible : le fichier est introuvable.` (também para exceções de download).
+
+### E8b.3 Referências quebradas (os 28 arquivos que não existem mais) — item 5
+Novo widget **`PhotoUnavailable`** (`presentation/widgets/photo_unavailable.dart`): « Photo indisponible » com ícone, **só o ícone** em vignettes < 96×64 px, rótulo para leitor de tela sempre. Usado como **`errorWidget` padrão de `PublicPhoto`** (antes: `SizedBox.shrink`, um buraco invisível — vale também nos alvos Supabase, decisão registrada abaixo), em `PrivateImage` (« Signature indisponible » para assinaturas) e no visualizador do cofre. Sem imgproxy (pg) `PublicPhoto` faz **uma só requisição** por foto (original), sem « miniatura falha → original » (testado). **Limite honesto:** o navegador continua registrando o `404` de rede de cada referência quebrada no console — nenhum código do app consegue suprimir isso; o que some é o erro do Flutter e o spinner.
+
+### E8b.4 Verificação (números medidos em 30/11/2026)
+| Medida | Resultado |
+|---|---|
+| `fvm flutter analyze` (projeto inteiro, inclui `tool/`) | **No issues found** |
+| Suíte Flutter (`--concurrency=2`, `systemd-run -p MemoryMax=5G`) | **1805 passaram, 7 ignorados conhecidos, 0 falhas** (1742 → **+63**: `pg_storage_api` 30, `storage_service_pg` 24, `photo_unavailable` 13, `signature_png` 4, `env_config` +1; − 9 do antigo `storage_unavailable`) |
+| TDD | testes escritos antes (compilação vermelha: `PgStorageApi`/`clearSessionCaches`/`normalizeSignatureImage` inexistentes); **mutação**: removida a guarda « assinatura/cofre nunca viram URL » em `_resolveUrlPg` → 1 teste vermelho (restaurada) |
+| **Contrato real** `scripts/api/e8b_contract.sh` (gateway + api + Garage + PostgREST + Mailpit; código real do app) | **4/4 verde, 35 passos OK** — foto → URL pública anônima (`max-age=31536000, immutable`) → remoção; gif/HTML recusados; assinatura sem cache (`no-store`, sem URL, só o dono, 401 sem token); cofre via `DocumentsLocataireDatasource.upload` real (caminho do servidor), dono lê, outro locataire e bailleur sem vínculo **403 com corpo idêntico ao de inexistente**, EDL sem assinatura do locataire 403 (anti-colheita), com assinatura 200, bailleur não apaga nem recebe URL (403/400), **substituição atômica** (antigo purgado, 403 ao bailleur), remoção; foto de EDL com URL assinada curta lida direto no S3, terceiro 403; **6 preflights CORS** com a origem do app (`upload-url`, `commit`, `sign`, GET `documents`, DELETE `photos`, PUT no S3 público) |
+| Contrato E6 (`e6_contract.sh`) | **7/7** (o passo « Storage = 501 » foi atualizado: Storage → 401 sem token; Realtime continua 501) |
+| `fvm flutter build web --dart-define=ENV=dev --dart-define=DB_TARGET=pg --no-wasm-dry-run` | **OK**, compilação JS **42,1 s** |
+| RAM (`docker stats`, após o contrato) | api **213 MiB / 256** · gateway 21,5 MiB · Garage 7,8 MiB · PostgREST 30,5 MiB |
+| Estado final | `api`, gateway e Mailpit **parados** (`compose stop`); Garage de pé (perfil `storage`); sandbox **restaurado com os dados reais**: `restore_dump.sh` + `verify_restore.sh` → **« TUDO OK »** (54/54 RLS). Objetos do Garage antes/depois do contrato: **18 (photos) / 16 (documents) → 18 / 16** (o teste apaga o que cria) |
+
+### E8b.5 O que funciona agora no alvo `pg` × o que não
+| Área | Estado |
+|---|---|
+| Fotos de imóvel/chambre/pièce/inventário/observação de EDL (upload, exibição, remoção) | ✅ |
+| Cofre de documentos (upload PDF/JPG/PNG, leitura pelo dono e pelo bailleur ligado, substituição atômica, remoção), import DossierFacile (PDF) | ✅ (via contrato real) |
+| Assinaturas (gravação, cópia para o EDL, leitura sem cache, PDFs) | ✅ |
+| Referências antigas quebradas | placeholder « indisponível » ✅ (as 28 continuam sem arquivo; ver decisão 1) |
+| Miniaturas | ❌ não existem (Garage sem imgproxy): original servido (limite 20 Mo por foto, mas o app comprime a ≤ 4 MB) |
+| **Realtime** | ❌ continua desligado — **E9** |
+| **UI no navegador** | ⚠️ **não verificada** (regra: sem agente de navegador). CORS provado por preflight com os cabeçalhos exatos do app, **não** por um `fetch` real do Flutter web |
+
+### E8b.6 Diferenças de contrato, riscos e decisões que dependem de você
+1. **As 28 referências**: continuam quebradas (placeholder). `CONFIRMA_LIMPAR_REFS=sim scripts/pg/report_dangling_storage_refs.sh` (E8a) anularia as das tabelas de EDL/imóvel/chambre; `user_signatures` (4) e `Documents_Locataire` (3 linhas) continuam decisão sua.
+2. **`PhotoUnavailable` como padrão também nos alvos Supabase** (`PublicPhoto` sem `errorWidget` mostrava um buraco): mudança visual deliberada e pequena; fácil de restringir a `pg` se preferir paridade estrita.
+3. **gif e HEIC**: gif recusado só em pg (limite do contrato E8a); nos alvos Supabase `_mimeType` não foi tocado. HEIC que o picker não converta → « Format non accepté » (frase FR) em pg.
+4. **Subida do `commit`**: `upload-url` + PUT sem `commit` deixa um objeto em `incoming` (expira em 1 dia no Garage — **expiração ainda não observada**, E8a). O contrato deixa 1 desses por execução (o slot do preflight do PUT).
+5. **`pubspec.yaml`**: `flutter_cache_manager ^3.4.1` declarado como dependência direta (já vinha por `cached_network_image`; lock 3.5.0): `PublicPhoto` expõe um `BaseCacheManager` (`@visibleForTesting`) para simular fichiers perdidos sem rede.
+6. **Não verificado**: fetch real do Flutter web (CORS), PUT atrás de um proxy de produção que reescreva o corpo, fotos > 10 Mo de EDL vindas de câmeras que a compressão não consiga ler, `Retry-After` real do 429 em UI.
+7. Dívida preexistente (RGPD, F1): `delete-account` continua sem apagar os arquivos do cofre — agora em Garage (o backend de E8a não cobre).
+

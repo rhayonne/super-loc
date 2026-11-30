@@ -52,6 +52,9 @@ dependencies:
   google_fonts: ^9.0.0
   carousel_slider: ^5.0.0
   cached_network_image: ^4.0.6
+  # Déjà tirée par cached_network_image ; déclarée car `PublicPhoto` expose un
+  # `BaseCacheManager` (seam de test : simuler un fichier introuvable).
+  flutter_cache_manager: ^3.4.1
   image_picker: ^1.1.2
   # Édition de signature (Dart pur / Flutter pur, aucune config native) :
   # `image` = rotation des bytes PNG ; `crop_your_image` = recadrage.

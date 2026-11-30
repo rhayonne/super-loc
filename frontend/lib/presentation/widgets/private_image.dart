@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/datasources/storage_service.dart';
-import 'package:habitafrance/theme/app_colors.dart';
+import 'package:habitafrance/presentation/widgets/photo_unavailable.dart';
 
 /// Affiche une image à partir d'une **référence** stockée en base, qu'elle
 /// soit une URL publique (bucket `photos` / héritée) ou une référence privée
@@ -66,8 +66,11 @@ class _PrivateImageState extends State<PrivateImage> {
     return StorageService.resolveUrl(ref);
   }
 
-  Widget get _broken =>
-      Icon(Icons.broken_image_outlined, color: AppColors.outline);
+  /// Fichier introuvable / accès refusé / réseau coupé : un espace réservé qui
+  /// le dit (jamais un spinner sans fin ni un trou invisible).
+  Widget get _broken => StorageService.isSignatureRef(widget.ref)
+      ? const PhotoUnavailable(label: 'Signature indisponible')
+      : const PhotoUnavailable();
 
   Widget _network(String url) => CachedNetworkImage(
         imageUrl: url,

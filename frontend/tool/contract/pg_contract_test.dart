@@ -121,12 +121,17 @@ void main() {
         },
       );
 
-  test('gateway : /health, /auth/v1/health, Storage = 501 claro', () async {
+  test('gateway : /health, /auth/v1/health, Storage exige o jeton (E8), '
+      'Realtime = 501 claro', () async {
     expect((await http.get(Uri.parse('$url/health'))).statusCode, 200);
     expect((await http.get(Uri.parse('$url/auth/v1/health'))).statusCode, 200);
-    final st = await http.get(Uri.parse('$url/storage/v1/bucket'));
-    expect(st.statusCode, 501);
-    expect(jsonDecode(st.body)['error'], contains('bientôt'));
+    // Storage existe desde a E8a : sem jeton → 401 (não mais o 501 « bientôt »).
+    final st = await http.post(Uri.parse('$url/storage/v1/object/upload-url'));
+    expect(st.statusCode, 401);
+    // O Realtime só volta na E9.
+    final rt = await http.get(Uri.parse('$url/realtime/v1/x'));
+    expect(rt.statusCode, 501);
+    expect(jsonDecode(rt.body)['error'], contains('bientôt'));
     print('OK  gateway');
   });
 

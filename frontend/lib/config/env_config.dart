@@ -11,8 +11,9 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 ///   qu'en HTTP (une page HTTPS ne peut pas appeler une API HTTP).
 /// - [pg]     : **nouveau backend** (E6) — Postgres « pur » + PostgREST +
 ///   backend Java/Spring, derrière un gateway unique (`infra/docker/gateway`).
-///   L'auth n'est plus GoTrue (voir `PgAuthApi`) ; Storage et Realtime n'existent
-///   pas encore (E8/E9) : `EnvConfig.storageAvailable`/`realtimeAvailable` = faux.
+///   L'auth n'est plus GoTrue (voir `PgAuthApi`) ; les fichiers passent par
+///   `PgStorageApi` (E8b, Garage S3 via le gateway) ; le Realtime n'existe pas
+///   encore (E9) : `EnvConfig.realtimeAvailable` = faux.
 enum DbTarget {
   local,
   online,
@@ -96,10 +97,6 @@ class EnvConfig {
     }
   }
 
-  /// Le Storage (photos/documents, E8) existe-t-il sur la cible courante ?
-  /// Faux sur [DbTarget.pg] tant que l'E8 n'est pas livrée.
-  static bool get storageAvailable => !usesOwnBackend;
-
   /// Le Realtime (E9) existe-t-il sur la cible courante ? Faux sur
   /// [DbTarget.pg] : les écrans retombent sur cache + rechargement.
   static bool get realtimeAvailable => !usesOwnBackend;
@@ -123,7 +120,8 @@ class EnvConfig {
   /// Pro). Défaut : **activé en local et sur Coolify** (imgproxy tourne),
   /// **désactivé sur le cloud** (plan Free → `403 FeatureNotEnabled`).
   static bool get imageTransformEnabled {
-    // Pas de Storage (donc pas d'imgproxy) sur le nouveau backend.
+    // Garage (S3) ne redimensionne pas : pas d'imgproxy sur le nouveau backend
+    // (l'original est servi, `Cache-Control` d'un an, sans erreur en console).
     if (usesOwnBackend) return false;
     final raw = dotenv.maybeGet(
       'IMAGE_TRANSFORM_${dbTarget.name.toUpperCase()}',

@@ -3,6 +3,9 @@ import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/storage_service.dart';
 import 'package:habitafrance/utils/date_time_utils.dart';
 import 'package:flutter/foundation.dart';
+import 'package:habitafrance/config/env_config.dart';
+import 'package:habitafrance/data/datasources/pg_storage_api.dart';
+import 'package:image/image.dart' as img;
 
 /// Type d'une signature enregistrée : au plus **une par type** et par
 /// utilisateur — une **manuscrite** (dessinée) et une **image** (fichier
@@ -202,12 +205,49 @@ class SignaturesDatasource {
 
   /// Upload des bytes PNG de la signature (bucket privé) et retourne une
   /// référence `doc:` à stocker.
-  static Future<String> uploadPng(Uint8List bytes) {
+  static Future<String> uploadPng(Uint8List bytes) async {
+    // Nouveau backend : une signature est un vrai PNG ≤ 2 Mo (vérifié sur les
+    // octets). Une image choisie dans la galerie est souvent un JPEG lourd.
+    final toSend = EnvConfig.usesOwnBackend
+        ? await compute(normalizeSignatureImage, bytes)
+        : bytes;
     return StorageService.upload(
-      bytes: bytes,
+      bytes: toSend,
       filename: 'signature.png',
       folder: 'signatures',
     );
+  }
+
+  /// Rend [bytes] en **PNG de 2 Mo maximum** : un PNG déjà conforme est rendu
+  /// tel quel (transparence préservée) ; tout autre format décodable (JPEG, WebP)
+  /// est ré-encodé en PNG, réduit par paliers (1600 → 300 px) jusqu'à tenir.
+  /// Octets illisibles ou irréductibles : rendus tels quels — l'envoi dira
+  /// alors, en français, que le format n'est pas accepté.
+  @visibleForTesting
+  static Uint8List normalizeSignatureImage(Uint8List bytes) {
+    const max = PgStorageRules.signatureMaxBytes;
+    if (PgStorageRules.sniffMime(bytes) == 'image/png' && bytes.length <= max) {
+      return bytes;
+    }
+    img.Image? decoded;
+    try {
+      decoded = img.decodeImage(bytes);
+    } catch (_) {
+      return bytes;
+    }
+    if (decoded == null) return bytes;
+    for (final side in const [1600, 1200, 800, 500, 300]) {
+      var im = decoded;
+      final longest = im.width > im.height ? im.width : im.height;
+      if (longest > side) {
+        im = im.width >= im.height
+            ? img.copyResize(im, width: side)
+            : img.copyResize(im, height: side);
+      }
+      final png = Uint8List.fromList(img.encodePng(im));
+      if (png.length <= max) return png;
+    }
+    return bytes;
   }
 
   /// Copie la signature [sourceRef] (sauvegardée par l'utilisateur, privée) dans
@@ -233,6 +273,7 @@ class SignaturesDatasource {
         bytes: bytes,
         path: '${prefix}signatures/$role-$ts.png',
         contentType: 'image/png',
+        folder: 'etat_de_lieux/$edlId/signatures',
       );
     } catch (_) {
       return sourceRef;

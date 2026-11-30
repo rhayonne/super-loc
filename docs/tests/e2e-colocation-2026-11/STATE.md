@@ -1,5 +1,5 @@
 # MODE: IMPLEMENTATION
-HEARTBEAT: 2026-11-30T13:18:25+01:00
+HEARTBEAT: 2026-11-30T15:52:13+01:00
 Branche de travail : fix/e2e-colocation-2026-11 (aucun commit ; baseline des 272 fichiers déjà modifiés dans baseline_numstat.txt / baseline_files.txt)
 Plan et source de vérité : docs/tests/e2e-colocation-2026-11/plan.json (statut par item : todo/doing/done). Le gardien QA (qa-gardien) NE doit PAS agir tant que MODE = IMPLEMENTATION.
 
@@ -167,3 +167,14 @@ HEARTBEAT: 2026-11-20T20:01:54+01:00 — CONTINUE utilisateur : redémarrage Sup
 - E8a (backend-spring) parou por rate_limit (reset 12:50). Trabalho parcial salvo (fichier, infra/docker/garage, scripts/pg/garage_*.sh, compose, gateway) : revisado, 0 segredo, 0 conteúdo suspeito. Retomada via SendMessage ao MESMO agente às ~13:20.
 - A TRAVA DE SEGREDOS foi REFINADA : agora só chaves de segredo do .env (PASS/SECRET/KEY/TOKEN/JWT/SALT/PEPPER/CREDENTIAL/PRIVATE — 16 chaves) ; URLs, portas, regiões e nomes de bucket NÃO contam (falso positivo com S3_ENDPOINT).
 - O cron disparou várias vezes enquanto a sessão esteve ocupada/pausada (prompts empilhados) ; não há ação duplicada.
+
+## 2026-11-30T13:43:21+01:00 — E8a CONCLUÍDA, REVERIFICADA E COMMITADA (e4013e3) ; E8b LANÇADA
+- E8a : Garage v2.6.0 (perfil storage), pacote fichier, upload em 2 etapas, 4 AreaPolicy = 11 políticas de storage.objects (StoragePolicyDriftIT), fotos públicas cache 1 ano, assinaturas no-store, cofre sem URL assinada. Reverificação do condutor : sandbox vazio → 13 suítes SQL PASS → mvn verify BUILD SUCCESS → dados recarregados TUDO OK ; Garage de pé. Agente : 457 unit + 138 IT, JaCoCo 98 %, smoke real (URL assinada expira em 62 s), RAM Garage 7 MiB / api 144–225 MiB (pico sob 480 MB de downloads, mem_limit 256m).
+- A DECIDIR pelo usuário : (1) 28 referências a arquivos inexistentes (31 refs) — CONFIRMA_LIMPAR_REFS=sim ou deixar ; (2) mem_limit do api 256→320m se houver rajadas ; produção : S3_PUBLIC_ENDPOINT com TLS e importação de chaves pela API de administração do Garage (não implementada) ; Garage é AGPL-3.0 (uso sem modificação, não verificado juridicamente).
+- Mudanças de contrato aceitas : gif sai ; fotos de EDL 10 MiB.
+- FILA : E8b (StorageService no app) → E9 realtime → E10 agendador → F1 go_router → JURÍDICO → PRODUTO → E7 + relatório completo → E11.
+
+## 2026-11-30T15:52:13+01:00 — E8b CONCLUÍDA (agente) ; REVERIFICAÇÃO DO CONDUTOR EM CURSO ; resposta do usuário sobre os arquivos
+- E8b : StorageService no alvo pg (upload 2 etapas, cofre, assinaturas sem cache, PhotoUnavailable p/ refs quebradas), suíte 1805 OK (+63), contrato real 4/4 (35 passos), build web pg OK. Bugs de integração achados e fechados (storage_path do cofre, cache de URL assinada por conta no logout, TTL, assinatura JPEG→PNG). Reverificação do condutor (analyze + suíte + e8b_contract + verify_restore) em curso.
+- O usuário perguntou se os 28 arquivos antigos podem ser copiados / um serviço no Coolify : RESPONDIDO — os bytes NÃO existem mais (disco do Docker Desktop apagado) ; só recuperáveis se o usuário tiver uma cópia de ~/.docker/desktop/vms/0/data/Docker.raw. O serviço de arquivos (Garage) vai ao Coolify na fase Coolify, SÓ com autorização expressa (domínio + TLS + uso do token em ~/.config/coolify). Aguardando resposta.
+- Sessão ficou PAUSADA de novo (~2 h) ; flutter_tester órfão (2 h, 305 MB) encerrado. RAM apertada (9–9,7 GB) durante a suíte.

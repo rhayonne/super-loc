@@ -79,7 +79,7 @@ class _ViewerState extends State<_Viewer> {
               if (snap.hasError || data == null) {
                 return Center(
                   child: Text(
-                    'Impossible d\'ouvrir ce document.',
+                    'Document indisponible : le fichier est introuvable.',
                     style: AppTypography.bodyMd
                         .copyWith(color: AppColors.onSurfaceVariant),
                   ),
