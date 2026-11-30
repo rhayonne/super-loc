@@ -1,5 +1,5 @@
 # MODE: IMPLEMENTATION
-HEARTBEAT: 2026-11-30T03:25:11+01:00
+HEARTBEAT: 2026-11-30T07:29:56+01:00
 Branche de travail : fix/e2e-colocation-2026-11 (aucun commit ; baseline des 272 fichiers déjà modifiés dans baseline_numstat.txt / baseline_files.txt)
 Plan et source de vérité : docs/tests/e2e-colocation-2026-11/plan.json (statut par item : todo/doing/done). Le gardien QA (qa-gardien) NE doit PAS agir tant que MODE = IMPLEMENTATION.
 
@@ -133,3 +133,9 @@ HEARTBEAT: 2026-11-20T20:01:54+01:00 — CONTINUE utilisateur : redémarrage Sup
 - Honestidade TDD : o 1º lote (shared, compte, edl, audit) teve código antes dos testes (testes adversos verdes, vermelho não capturado) ; demais lotes com vermelho registrado.
 - PARA A E5 : contas importadas do dump precisam de email_confirmed_at preenchido, senão ninguém entra.
 - DECISÕES PENDENTES DO USUÁRIO (BACKEND_SPRING.md § 9.8) : SET ROLE+app_fn no lugar de service_role ; fixação de senha no signup ; notify-edl restrito a locatário/preneur ; teto por conta contra ataque distribuído ; diferenças de comportamento (404 em alvo inexistente, set_password revoga sessões, evento desconhecido 400, horários Europe/Paris).
+
+## 2026-11-30T07:29:56+01:00 — E5 CONCLUÍDA (agente) ; ciclo de reverificação do condutor EM EXECUÇÃO
+- E5 (senior-database) : 54/54 tabelas public idênticas ao dump (contagem e md5), 9 usuários com ids/e-mails/hashes idênticos, 108 FKs sem órfãos, 0 gatilhos desativados, RLS 54/54, login real 200 com hashes importados (4 contas QA). Reverificação do condutor (só leitura) = « TUDO OK », 0 hash/segredo em arquivos. Storage para a E8 : 28 objetos (227 702 bytes).
+- Ciclo end-to-end do condutor (esvaziar sandbox → mvn verify → restore_dump → verify_restore) INICIOU às ~07:29 (a sessão ficou pausada ~3 h 30 antes). Quando terminar : commitar E5 e subir para dev.
+- DECISÕES DO USUÁRIO sobre a E4 (viram E4c, fila do backend-spring) : senha só depois da confirmação de e-mail (cadastro pede só o e-mail) ; notify-edl accepte/addition restritos a locatário/preneur ; teto por conta contra ataque distribuído ; backend SEM service_role (SET ROLE authenticated somente-leitura + app_fn.*) ACEITO.
+- PENDENTE decidir : 2 testes legados (coffre_documents_rls, candidature_dossier_rls) vermelhos sobre dados reais → ajustar os testes para criarem seus próprios dados (recomendado).
