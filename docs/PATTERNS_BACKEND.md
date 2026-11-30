@@ -14,8 +14,12 @@
 | Contrato com o `gotrue-dart` real | `cd scripts/api/contract && dart pub get --offline && dart run gotrue_contract.dart http://127.0.0.1:54430/auth/v1` |
 | Gate do hash bcrypt do dump | `sg docker -c "scripts/api/legacy_login_gate.sh"` |
 | RAM | `sg docker -c "scripts/api/measure_ram.sh"` |
+| Smoke das rotas `/functions/v1` (E4) | `sg docker -c "scripts/api/smoke_functions.sh"` (api + mailpit + sandbox de pé) |
+| Testes SQL do papel `app_api` / `app_fn` (E4) | `sg docker -c "scripts/pg/run_pg_tests.sh"` (inclui `pg_t20_app_fn.sql`) |
 
 Os testes de integração (`*IT`) usam o **sandbox Postgres** (`habitafrance_pg_db`) como o papel `app_api` — o mesmo de produção, **sem DML em tabelas**. Cada teste cria usuários com e-mail único e os apaga (`app_auth.user_delete`).
+
+**Fixtures da E4 (`src/test/.../support/World.java`):** os ITs das funções precisam de EDL, recettes, visitas, super_admin e vínculos de entreprise, que `app_api` não pode criar. O `World` conecta como **`postgres`** (só em `src/test`; a senha chega por NOME em `DB_ADMIN_PASSWORD`, que `scripts/api/mvn.sh` lê de `POSTGRES_PASSWORD` do `.env` — nunca versionada), cria atores com **sessão e JWT reais** (`app_auth.session_create` + `AccessTokenIssuer`) e apaga tudo no `close()`. O código de produção continua só com `app_api`.
 
 ## 2. Estrutura (pacote por funcionalidade; `shared/` = usado por 2+)
 ```
@@ -43,7 +47,40 @@ fr.habitafrance
     ├── service/    InvitationService, DefaultInvitationService, InvitationMailComposer
     └── model/      InviteCommand, ResendCommand, InviteResult
 ```
-Futuras (E4+): `notification/`, `fichier/`, `temps_reel/`, `planification/` — cada uma com `controller|service|repository|model|dto`. Domínio em **francês** como o banco (`Immeuble`, `Chambre`, `EtatDesLieux`, `Recette`), técnico em inglês, **comentários em português**.
+### Funcionalidades acrescentadas na E4 (as 10 edge functions Deno, portadas)
+```
+├── compte/            # perfis de negócio (Users_Client) e administração de contas
+│   ├── model/         TypeCompte (enum: gestionnaire / administrateur / plateforme), Profil, Appelant, AdminAction
+│   ├── repository/    ProfilRepository -> app_fn.profiles_get / profile_by_email
+│   ├── service/       CallerResolver (JWT + SESSÃO VÁLIDA agora -> Appelant), AccountAdminPolicy (pura), AccountAdminService (manage-user-auth), AccountDeletionService (delete-account)
+│   └── controller/    ManageUserAuthController, DeleteAccountController   (POST /functions/v1/...)
+├── edl/               # états des lieux: o acesso é SEMPRE decidido pela RLS do chamador
+│   ├── model/         EdlContext
+│   ├── repository/    EdlRepository (visibilidade = leitura com os direitos do chamador; contexto = app_fn.edl_context)
+│   └── service/       EdlAccess (visibleContext: 403 se a RLS não mostra a linha)
+├── audit/             # log-connection e record-signature-audit
+│   ├── model/         SignatureFingerprint (hash FORMATO-DENO, golden test), SignerRole, UserAgentInfo
+│   ├── service/       ConnectionLogService, SignatureAuditService, SignerRoleResolver (papel deduzido do EDL, nunca do corpo)
+│   └── repository/    ConnectionLogRepository, SignatureAuditRepository (só INSERT, por app_fn.*)
+├── notification/      # notify-edl, notify-activation, notify-proprietaire (pública), notify-rendezvous, send-quittance
+│   ├── service/       um serviço por função + um *MailComposer por e-mail (MailDocument: tudo escapado)
+│   ├── repository/    VisiteRepository, RecetteMailRepository (claim/release 24 h), PlatformSettingsRepository
+│   └── model/         NotifyResult, EdlEvent, EdlNotice, QuittanceDocument, ...
+└── invitation/        # + invite-locataire (create / resend / del / test)
+    ├── service/       InvitationPolicy (pura), InviteLocataireService (autorização + orquestração), InvitationService (cria conta + link + e-mail)
+    └── controller/    InviteLocataireController
+```
+`shared/` ganhou: `repository/` (`CallerRights`, `JdbcCallerRights`, `UuidArrays`), `mail/` (`DevMailOverride`, `MailSubject`, `MailDocument`), `ratelimit/Throttle`, `web/FunctionsPath`.
+Futuras: `fichier/` (E8), `temps_reel/` (E9), `planification/` (E10). Domínio em **francês** como o banco, técnico em inglês, **comentários em português**.
+
+## 2b. Como o backend fala com o banco (E4) — e por que NÃO existe `service_role`
+| Operação | Mecanismo | Garantia |
+|---|---|---|
+| Auth (E3) | `app_auth.*` (SECURITY DEFINER, só `app_api`) | `app_api` sem DML |
+| **Ler com os direitos do chamador** (« esse EDL é visível a ele? ») | `CallerRights.read(userId, db -> ...)`: `BEGIN READ ONLY; SET LOCAL ROLE authenticated; set_config('request.jwt.claims', ..., true)` — a mecânica do PostgREST | a **RLS decide**; transação somente-leitura; tudo `LOCAL` (nada vaza para a conexão do pool: IT prova `current_user='app_api'` e claims vazios depois de commit **e** de exceção) |
+| **Operações de serviço** (perfil de OUTRO usuário, gravar `connection_logs`/`signature_audit`, marcar convite, ler preneurs/Recettes/Platform_Settings) | **funções `app_fn.*`** (SECURITY DEFINER, `search_path=''`, dono `app_fn_owner` NOLOGIN com privilégios mínimos por coluna, EXECUTE só `app_api`), chamadas **sem claims** (os triggers de guarda confiam em `auth.uid() IS NULL`) | uma operação por função; `pg_t20_app_fn.sql` prova: `app_api` sem privilégio em nenhuma tabela, não é `service_role`, não herda `authenticated` |
+| Anti-spam de quittance | `public.claim_quittance_email / release_quittance_email` com EXECUTE concedido SÓ a `app_api` | reserva atômica 24 h |
+`app_api` é membro de `authenticated` **com `INHERIT FALSE, SET TRUE`** (só pode trocar de papel, não herda). Script: `infra/docker/pg/post/20-app-fn.sql` (idempotente; **não** vai ao Supabase). **Antes de toda leitura com direitos do chamador o serviço valida a SESSÃO** (`CallerResolver` -> `SessionGuard`): o hook `pre_request` do PostgREST não roda aqui.
 
 ## 3. Regras de camada (o build FALHA se violar — `ArchitectureTest`)
 - `controller → service → repository`, uma só direção. Controller **nunca** chama repository; **sem regra de negócio** no controller (só validação, mapeamento DTO e status).
@@ -55,6 +92,11 @@ Futuras (E4+): `notification/`, `fichier/`, `temps_reel/`, `planification/` — 
 - **`@Transactional` PROIBIDO em `fr.habitafrance.auth..`** (§ 16.1 do contrato): `refresh_rotate` (REUSE) e `login_failed` só valem se a transação **comitar**; cada chamada a uma função de `app_auth` é autocommit e o `status` vira HTTP **depois**.
 - Objetos-valor `record` imutáveis, com `toString` **mascarado** para segredos (`ClearPassword`, `PasswordHash`, `RefreshToken`, `OneTimeToken`, `AccessToken`, `Email`).
 
+### Regras da E4 (também no `ArchitectureTest`)
+- `shared` não depende de `compte/edl/audit/notification/invitation`; sem ciclos (`invitation → compte,edl,auth`; `notification → compte,edl,auth`; `audit → compte,edl`; `compte → edl,auth`).
+- **JDBC só em `..repository..`/`..config..`** — também `shared.repository`.
+- **Migrations futuras: novas tabelas devem referenciar `public."Users_Client"(id)`, NUNCA `auth.users`** (decisão 30/11/2026): `auth.users` virou `app_auth.users`, privada, e some de vez no corte (E11); `Users_Client.id` é o mesmo UUID (FK em cascata já existente) e é o que as políticas RLS e o PostgREST enxergam. Código novo também não deve citar `auth.users` em SQL/funções.
+
 ## 4. Como adicionar um endpoint com TDD (vermelho → verde → refatorar)
 1. **Vermelho (comportamento):** escreva o teste do serviço (`*ServiceTest`, Mockito, sem Spring) que descreve a regra e **rode-o** — falha (não compila ou não passa). Guarde a saída.
 2. **Vermelho (HTTP):** escreva/estenda o `*IT` (MockMvc + sandbox) com o contrato JSON e os códigos de erro; rode — falha.
@@ -63,11 +105,15 @@ Futuras (E4+): `notification/`, `fichier/`, `temps_reel/`, `planification/` — 
 5. Atualize este arquivo e `docs/infra/BACKEND_SPRING.md`.
 Pirâmide: unitários (serviços/domínio) > fatia (`@WebMvcTest`: `TokenControllerTest`) > integração (`*IT` no sandbox) > smoke/contrato (curl, `gotrue-dart`).
 
+### 4b. Rotas `/functions/v1/<nome>` (substitutas das edge functions)
+Compatibilidade com o `functions_client` 2.7.1 (lido em `~/.pub-cache`): (1) só decodifica o corpo se `Content-Type == application/json` → nestas rotas **o erro é `application/json`** (não `problem+json`) com a chave **`error`** (o app faz `data['error'] as String`) + as chaves RFC 9457 de sempre; (2) o `Jackson` global é **snake_case**, as funções são **camelCase** → todo DTO de função usa `@JsonProperty("camelCase")` e os ITs afirmam as chaves exatas (`emailSent`, `documentHash`, `activationLinkIsPlaceholder`...); (3) `smtpError` nunca traz o texto cru do SMTP: mensagem fixa. Segurança: rota exige o NOSSO JWT (401 sem ele) **e** sessão válida; a única pública é `notify-proprietaire` (limite por IP e por e-mail). Cada `controller` só faz parse/validação de entrada/mapeamento; a decisão (quem pode) está em classes **puras** (`AccountAdminPolicy`, `InvitationPolicy`, `SignerRoleResolver`) com 100 % de cobertura.
+
 ## 5. Modelo de erro
 `@RestControllerAdvice` (`GlobalExceptionHandler`) devolve **`ProblemDetail` (RFC 9457)** com as chaves extras que o `gotrue-dart` lê: `code`, `error_code`, `msg`, `message` (+ `weak_password.reasons` quando for o caso), mais `x-supabase-api-version: 2024-01-01` em **toda** resposta (inclusive erro, inclusive 401/429 escritos por filtros via `ProblemWriter`). Regras: nunca stack trace, nunca texto de exceção interna, nunca dado pessoal; o log leva só a **classe** da exceção. **5xx = retentável pelo cliente** (não desloga); qualquer 4xx num refresh desloga → falha interna **nunca** vira 4xx.
 
 ## 6. Segurança (resumo; detalhes no relatório da E3)
-argon2id (`m=19456 KiB, t=4, p=1`, ~31 ms medidos) + bcrypt legado só para verificar; semáforo de 2 hashes (`HashingGate`) e **hash fictício** para igualar o tempo; JWT HS256 (chave do `.env`, ≥ 64 bytes; só HS256; `aud`, `role`, `session_id` obrigatórios) **e** checagem de sessão em toda rota (`SessionGuard`); tokens opacos de 32 bytes, só o SHA-256 vai ao banco; rotação de refresh com detecção de reuso; rate limit por IP (filtro) e por e-mail (serviço); CORS por lista (`ALLOWED_ORIGINS`), sem credenciais; cabeçalhos (nosniff, frame DENY, CSP `default-src 'none'`, HSTS, no-referrer, no-store); corpo ≤ 16 KiB; e-mail de recovery em segundo plano + piso de latência de 40 ms; **o link do e-mail nunca aparece em resposta nem em log**; `redirect_to` só de origem permitida (`LinkFactory`).
+argon2id (`m=19456 KiB, t=4, p=1`, ~31 ms medidos) + bcrypt legado só para verificar; semáforo de 2 hashes (`HashingGate`) e **hash fictício** para igualar o tempo; **atraso progressivo no login por (IP + conta)** (1 s, 2 s, 4 s... teto 300 s; `ProgressiveLoginDelay`) em vez de bloquear a conta — o dono entra de outro IP; **`/signup` neutro** (200 idêntico para e-mail novo/existente, piso de latência 120 ms, 429 por e-mail) com **confirmação de e-mail obrigatória** (link de uso único; `email_not_confirmed` só depois da senha CERTA); JWT HS256 (chave do `.env`, ≥ 64 bytes; só HS256; `aud`, `role`, `session_id` obrigatórios) **e** checagem de sessão em toda rota (`SessionGuard`); tokens opacos de 32 bytes, só o SHA-256 vai ao banco; rotação de refresh com detecção de reuso; rate limit por IP (filtro) e por e-mail (serviço); CORS por lista (`ALLOWED_ORIGINS`), sem credenciais; cabeçalhos (nosniff, frame DENY, CSP `default-src 'none'`, HSTS, no-referrer, no-store); corpo ≤ 16 KiB; e-mail de recovery em segundo plano + piso de latência de 40 ms; **o link do e-mail nunca aparece em resposta nem em log**; `redirect_to` só de origem permitida (`LinkFactory`).
 
 ## 7. Configuração
 Tudo por ambiente (`.env` → compose → `application.yml`); **nenhum segredo versionado**. Chaves em `.env.example`. Obrigatórias: `APP_API_PASSWORD`, `AUTH_JWT_SECRET` (≥ 64 bytes; é a mesma do `PGRST_JWT_SECRET`). O serviço **recusa subir** com segredo fraco ou ausente.
+E4/E4b: `FORM_NEW_PROPRIETAIRE` (destino do aviso de novo proprietaire, vazio = super admin), `AUTH_LOGIN_DELAY_BASE_SECONDS` (1) e `AUTH_LOGIN_DELAY_MAX_SECONDS` (300) — **substituem** `AUTH_LOGIN_MAX_ATTEMPTS`/`AUTH_LOGIN_LOCK_SECONDS` (o bloqueio de 15 min deixou de existir); `api.auth.signup-min-millis` (120). Só nos testes: `DB_ADMIN_PASSWORD` (= `POSTGRES_PASSWORD`, passado por nome pelo `mvn.sh`).

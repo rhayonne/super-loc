@@ -166,13 +166,13 @@ Leitura honesta: (a) o ganho vem de **GC série + heap curto + só C1 + lazy-ini
 `scripts/api/legacy_login_gate.sh`: cria um Postgres **descartável** (`habitafrance_pg_scratch`, sem porta no host) com as 150 migrations + `app_auth` + os `auth.users` do dump (**9/9 hashes `$2a$10$`**), roda `LegacyBcryptLoginIT` e destrói tudo. Resultado: **as 4 contas QA entram com HTTP 200** (login, `GET /user`, refresh) e a senha errada é recusada. As senhas vêm de um arquivo temporário (`chmod 600` em diretório `700`, apagado ao final; o contêiner roda com o mesmo uid); só status/contagens foram impressos, **nunca hash nem senha**. (Uma primeira versão do script deixava o arquivo em 644 — corrigido e o gate **re-executado** com 600/700: mesmo resultado.)
 
 ### 8.8 Decisões que dependem de você
-1. **Enumeração no `/signup` (T19):** hoje `422 user_already_exists` (é o que o app trata). Neutralizar (200 igual + e-mail « vous avez déjà un compte ») exige **confirmação de e-mail ligada** e mudar o app — recomendo manter até a E6 e decidir lá.
+1. **Enumeração no `/signup` (T19) — RESOLVIDO em 30/11 (E4b, § 9.6): resposta neutra + confirmação de e-mail.** (texto original da E3:) hoje `422 user_already_exists` (é o que o app trata). Neutralizar (200 igual + e-mail « vous avez déjà un compte ») exige **confirmação de e-mail ligada** e mudar o app — recomendo manter até a E6 e decidir lá.
 2. **Janela de reuso do refresh = 10 s:** dentro dela dois refresh tokens válidos coexistem (só guardamos hashes) até a próxima rotação. Pode-se reduzir (ex.: 3 s) se o cliente não tiver corridas.
 3. **Rate limit em memória, instância única:** reiniciar zera os contadores; acima de 50 000 chaves rastreadas ele deixa passar (fail-open consciente). Redis só se houver 2+ instâncias.
 4. **`AUTH_REHASH_ON_LOGIN`:** a chave existe no `.env.example`, mas **não está implementada** (comportamento = falso, correto para o *soak* de 2 semanas). Implementar na E11 (cuidado: `password_set` revoga as outras sessões; precisa de uma função própria de rehash).
 5. **`apikey` não é validado** (a anon key é pública; o Kong fazia isso no Supabase). Se quiser, comparar com `AUTH_ANON_KEY` custa 5 linhas e não protege nada de verdade.
 6. **Argon2 `t = 4`** (contrato dizia 2): aceita? Reavaliar com o tempo medido no VPS.
-7. **Bloqueio de conta por falhas (5 → 15 min)** permite a um terceiro **travar a conta de outro** de propósito (DoS de conta). Mitigação possível: bloquear por (conta, IP). Mantive o contrato.
+7. **RESOLVIDO em 30/11 (E4b, § 9.7): atraso progressivo por IP + conta no lugar do bloqueio.** (texto original da E3:) **Bloqueio de conta por falhas (5 → 15 min)** permite a um terceiro **travar a conta de outro** de propósito (DoS de conta). Mitigação possível: bloquear por (conta, IP). Mantive o contrato.
 8. **Boot 4.2.0 vs 4.1.3** (§ 8.1) e **JVM enxuta vs nativo** (§ 8.5).
 9. **Rate limit por IP atrás de proxy / pela porta publicada:** medido — pela porta `127.0.0.1:54430` do Docker **todo cliente do host chega como o gateway da rede (`172.19.0.1`)**, ou seja, **um balde só** (30 logins/signups por 5 min). Em QA no navegador (E7) e no app (E6) isso gera 429: o compose expõe `API_RATELIMIT_AUTHPER5MIN`/`_REFRESHPER5MIN`/`_REDEEMPER5MIN` para elevar **só em dev**. Em produção atrás de proxy (Traefik/nginx) o proxy **tem de** acrescentar `X-Forwarded-For` e o backend subir com **`TRUST_PROXY=true`** (usa o último elemento); sem isso o site inteiro divide 30 logins por 5 min.
 
@@ -186,7 +186,10 @@ Leitura honesta: (a) o ganho vem de **GC série + heap curto + só C1 + lazy-ini
 | `/health` | « 200, sem dados » | `{"status":"ok"}`, **sem** consultar o banco (liveness) | — |
 | 429 do hash | — | `HashingGate` responde 429 após 2 s de espera por vaga | o app deve tratar 429 como « réessayez » |
 | HSTS | — | o app só emite HSTS em requisição segura; atrás de proxy TLS **o proxy** deve emitir (o backend não confia em `X-Forwarded-Proto`) | configurar no proxy (E11) |
-| Realtime/Storage/funções (`/functions/v1`) | — | **não existem ainda** (E4/E8/E9) | — |
+| Realtime/Storage | — | **não existem ainda** (E8/E9) | — |
+| `/functions/v1/*` | — | **existem desde a E4** (§ 9) | o app só troca a base URL |
+| `/signup` | `200 sessão` | **E4b: `200` neutro SEM sessão** + confirmação de e-mail (§ 9.6) | E6: tela « vérifiez votre e-mail »; `/redeem` com `k=confirmation` |
+| Bloqueio de conta | 5 falhas → 15 min | **E4b: atraso progressivo (IP + conta)** → `429` com `Retry-After` (§ 9.7) | E6: tratar 429 do login como « réessayez dans N s » |
 
 ### 8.10 Riscos restantes
 - **Banco fora do ar:** devolve 500 genérico (retentável pelo cliente); **não testado** com o Postgres parado.
@@ -195,3 +198,82 @@ Leitura honesta: (a) o ganho vem de **GC série + heap curto + só C1 + lazy-ini
 - Antivírus/prefetch: o resgate é `POST` (não consome o token num GET), como previsto no § 3.7; **não** exercitado com um cliente de e-mail real.
 - O nativo (§ 8.5) e a imagem JVM usam `lazy-initialization`: erros de configuração fora das beans de segurança só aparecem na **primeira requisição** (o healthcheck a provoca logo na partida).
 - `TRUST_PROXY=true` é OBRIGATÓRIO atrás de proxy (item 9 de § 8.8) e só atrás do **nosso** proxy: o backend usa o **último** elemento de `X-Forwarded-For`.
+
+---
+
+## 9. Relatório da E4 — as 10 edge functions portadas + decisões de 30/11 (E4b) — 30/11/2026
+
+> **Nada commitado, nenhum push.** Nenhum contêiner/volume `supabase_*`, nem `frontend/`, nem Coolify/cloud tocados. Sandbox: sobe com `app_fn` aplicado (`infra/docker/pg/post/20-app-fn.sql`); as linhas de teste são apagadas ao fim de cada IT (0 `w-*`/`inv-*` restantes).
+
+### 9.1 Decisão de arquitetura que pede o seu aval: como o backend lê/escreve `public` SEM `service_role`
+As edge functions usavam `service_role` (BYPASSRLS + DML em tudo). O Java **não** o recebe (isso seria o « `app_api` com DML amplo »). Escolhi (e provei por testes):
+1. **« Com os direitos do chamador »** (notify-edl, notify-rendezvous, send-quittance, record-signature-audit): `app_api` é membro de `authenticated` **`WITH INHERIT FALSE, SET TRUE`**. `JdbcCallerRights` abre `BEGIN READ ONLY; SET LOCAL ROLE authenticated; set_config('request.jwt.claims', …, true)` — a mecânica do PostgREST (contrato § 3.2). A **RLS decide**; a transação é somente-leitura; tudo é `LOCAL`. IT: depois de commit **e** de exceção (12 voltas, cobrindo o pool) `current_user='app_api'` e claims vazios.
+2. **Operações de serviço** (ler o perfil de OUTRO usuário, gravar `connection_logs`/`signature_audit`, marcar convite, ler preneurs/Recettes/`Platform_Settings`): **14 funções `app_fn.*`** `SECURITY DEFINER`, `search_path=''`, dono `app_fn_owner` (NOLOGIN, privilégios mínimos **por coluna**), `EXECUTE` só para `app_api`, chamadas sem claims. `claim_/release_quittance_email` ganharam `EXECUTE` só para `app_api`.
+3. **Prova:** `scripts/pg/tests/pg_t20_app_fn.sql` (`PASS`): `app_api` sem **nenhum** privilégio de tabela em `public`; não é `service_role`; não herda `authenticated`; toda função de `app_fn` é DEFINER + `search_path` fixo + dono certo; `app_fn_owner` sem INSERT/UPDATE/DELETE em Notifications/Recettes/EDL/Immeubles/Chambres/Messages/Documents/Archives. `pg_t2_t15` (T2i) ajustado: `app_api` pode **trocar** para `authenticated`, nunca herdar. Os 9 testes SQL passam.
+**Risco assumido:** quem controla `app_api` (o próprio backend, que já guarda o segredo do JWT) pode agir **como qualquer usuário, somente leitura**, via `SET ROLE`. É o mesmo poder que o PostgREST tem com o `authenticator`. A alternativa (reescrever cada RLS como função com `uid` explícito) não foi feita.
+
+### 9.2 Tabela: função → rota → testes → diferenças
+Todas em `POST /functions/v1/<nome>` (mesmo caminho do `functions.invoke`), mesmo JSON de entrada/saída (camelCase, chaves afirmadas nos ITs) e mesmos códigos HTTP, **salvo** as diferenças da última coluna. Autenticação: o JWT **do próprio backend** + **sessão válida agora** (logout/ban/delete derrubam o JWT na hora: IT `jwt_forjado_ou_de_sessao_revogada_e_401`). Erro = `application/json` + chave `error` + campos RFC 9457 (§ PATTERNS 4b).
+| Função | Testes (unit / IT adversos) | Diferenças de comportamento |
+|---|---|---|
+| `delete-account` | 2 (+ 6 de `AccountCommandsTest`) / 2: sem contrato apaga e o JWT morre; **com contrato → 400** e a conta fica | contagem de contratos por função de serviço (não por leitura RLS: mesmo resultado, imune a RLS); apagar = hard delete em cascata (como o GoTrue) |
+| `log-connection` | 3 + `UserAgentInfo` / 2: nome e tipo vêm do **perfil**, nunca do corpo (corpo hostil `user_type=super_admin` ignorado) | IP pelo `ClientIpResolver` (`TRUST_PROXY`), não por `cf-connecting-ip`; **novo** limite 30/min/usuário; JSON de corpo inválido → 400 (Deno ignorava) |
+| `manage-user-auth` | 7 (policy) + 3 (serviço) + 6 (comandos) / 6: locataire/proprietaire → 403; admin_groupe só locataire/proprietaire **da própria entreprise**, nunca outro admin; conta inativa → 403; auto-alvo → 403; ban derruba as sessões na hora | alvo inexistente → **404** (Deno: 500); `set_password` **revoga todas as sessões e links pendentes** (GoTrue não revogava); senha ≥ 8 como antes |
+| `invite-locataire` | 7 (policy) + 10 (orquestração) + 4 (reset/telefone) + 8 + 2 (convite/e-mail) / 7 + smoke: só gestor ATIVO; `proprietaireId` do corpo só vale para super_admin; **`mailTo` fora de `DEV_TEST_EMAIL` ignorado**; resend só pelo bailleur que convidou (conta pendente) / super_admin / admin_groupe da entreprise; e-mail de destino do resend = o REAL da conta (corpo ignorado); link antigo morre; link só por e-mail (nunca na resposta); `del` só convite pendente sem contrato; `test` só super_admin e sem criar conta | o convite grava `invited_by_proprietaire_id` (a E3 não gravava), telefone e nascimento; duplicado → **400** « Un compte avec cet e-mail existe déjà. » (como o Deno; a E3 dava 422); resend de conta **já ativada** → e-mail de redefinição (link `recovery`); **sem rotação de senha** no resend (não existem links legados `?temp=`); `invited_by_name` de contas antigas **não é completado**; `del` checa a autoridade **antes** de revelar « ativada/com contratos »; e-mail diz « Date de l'état des lieux » (não « d'entrée prévue »); `redirectTo` só de `ALLOWED_ORIGINS`/`APP_URL` (o Deno aceitava qualquer `localhost` e um domínio fixo do GitHub Pages) |
+| `notify-activation` | 5 / 1: só super_admin/admin_systeme; conta inativa → 400; conteúdo 100 % do servidor | exige também chamador **ativo**; limite 30/min |
+| `notify-edl` | 14 / 4: **EDL lido com os direitos do chamador → 403 se a RLS não o mostra**; `a_signer` vetado ao locataire; um envio por destinatário (sem expor colocatários); conta `needs_completion` → aviso **sem link e sem gerar token**; `mailTo` fora do gate ignorado; HTML escapado; limite 30/min → 429 | evento desconhecido → **400** (Deno tratava como `accepte`); nome do remetente vem do **perfil** (o do corpo só se o perfil não tem nome); `accepte`/`addition` continuam aceitos de qualquer pessoa que veja o EDL (igual ao Deno — ver § 9.8) |
+| `notify-proprietaire` (**pública**) | 7 / 1: nome/telefone relidos da conta; só conta proprietaire inativa criada < 15 min; tudo o mais → `no_recent_signup` idêntico; nota ≤ 2000 e escapada | **novo** limite 10/h por IP e 3/15 min por e-mail (→ 429); sem o « 2º tentativa após 600 ms » (o trigger agora é síncrono) |
+| `notify-rendezvous` | 8 / 1: só o dono (RLS de `Visites`); `notified_at` só se enviou | horários em **Europe/Paris** (o Deno usava o fuso do servidor, UTC); limite 30/min |
+| `record-signature-audit` | 5 + 5 (modelo/golden) / 3: papel **deduzido** do EDL (locataire declarando « proprietaire » → 403 e nada gravado); EDL alheio → 403; preneur de EDL `commune` assina como locataire; membro da entreprise assina como bailleur | hash **idêntico** ao do Deno (golden test calculado fora do Java: `ccd67c6f…c64e`); mesma impressão digital para os mesmos dados |
+| `send-quittance` | 7 / 2: só o dono da linha ou super_admin ativo; linha lida pela RLS; destinatário derivado da linha; **1 envio/24 h** por (linha, documento) com reserva atômica **devolvida se o SMTP falha**; e-mail **sem montante nem IBAN**; conta pendente sem link | limite 30/min |
+Comuns: e-mails por um único `MailDocument` (todo texto dinâmico escapado; assunto sem quebra de linha nem `<>`; botão só com `http(s)`) — o **layout HTML mudou** (casca `MailLayout`), o conteúdo e as regras não. `smtpError` é sempre a frase fixa « L'e-mail n'a pas pu être envoyé. » (o Deno devolvia o texto do SMTP).
+
+### 9.3 TDD: vermelho → verde nesta etapa
+| Lote | Vermelho (antes do código) | Verde |
+|---|---|---|
+| `notification/*` (5 serviços + composers + `ActivationStatus` + `MailDocument`) | testes escritos primeiro: **196 erros de compilação** (« cannot find symbol »); depois 2 falhas de comportamento reais (assunto com `<script>`; `Mockito.never` contaminado) corrigidas | 5 + 14 + 7 + 8 + 7 + 4 + 1 testes |
+| `invitation` (policy + orquestração + reset + telefone) | idem (compilação) e 1 falha (`doThrow` vs `when`) | 7 + 10 + 4 (+ os da E3 ajustados) |
+| Atraso progressivo (`ProgressiveLoginDelay`) | teste antes: 8 erros de compilação | 7 testes de unidade + 2 ITs |
+| `/signup` neutro | teste reescrito antes: 54 erros de compilação | 11 testes + 6 ITs + `HardeningIT` T19 (tempo) |
+| **Honestidade:** o lote 1 (`shared`, `compte`, `edl`, `audit`: delete-account, log-connection, manage-user-auth, record-signature-audit) teve o **código escrito antes dos testes** (eu o escrevi na sequência, sem rodar um vermelho). Os testes dele são adversos e rodaram verdes; o vermelho verdadeiro não foi capturado. |
+
+### 9.4 Números (medidos; `scripts/api/verify.sh` verde, Docker)
+| Medida | E3 | **E4 + E4b** |
+|---|---|---|
+| Testes unitários/fatia/ArchUnit (surefire) | 156 | **290**, 0 falhas |
+| Testes de integração no sandbox (failsafe) | 47 (+1 desabilitado) | **88** (+1 desabilitado), 0 falhas |
+| Testes SQL (`run_pg_tests.sh`) | 8 | **9** (`pg_t20_app_fn`), todos PASS |
+| Cobertura de linhas (JaCoCo, bloqueante ≥ 80 %) | 96,4 % | **97,8 %** (2919/2984) |
+| 100 % de linhas (regra bloqueante) | 30 classes de auth/segurança | + `compte.service`, `compte.model`, `audit.service`, `edl.service`, `invitation.service`, `shared.repository`, `notification.service.Default*` |
+| Código | 132 arquivos / 4 386 linhas main | **244 arquivos / 9 210 linhas main**; 9 776 de teste |
+| ArchUnit | 17 regras | 17 (lista de `shared` estendida a `compte/edl/audit`) |
+Contrato com o **`gotrue-dart` 2.27.3 real**: **18/18** nos fluxos PKCE e implicit (o script foi reescrito para o signup neutro: lê o link no Mailpit, faz `/redeem`). Smoke (`smoke.sh`, `smoke_functions.sh`): OK.
+
+### 9.5 RAM do `api` depois da E4 (`docker stats`; JVM enxuta, `mem_limit 256m`, **nativo NÃO adotado** — decisão sua de 30/11)
+| Momento | RAM | E3 |
+|---|---|---|
+| ocioso (compose, depois do healthcheck) | **145,5 MiB** (RSS 178) | 143 MiB |
+| depois dos 2 smokes (auth + 10 funções) | **181,7 MiB** (HWM 213; pico cgroup 187) | 186 (HWM 213) |
+| `measure_ram.sh 8` (30 s ocioso → 4 threads × 30 s de login+`GET /user`) | ocioso 144 · carga **195** · pico **200** MiB; 920 req/30 s | 113 · 191 · 195; 928 req |
+Conclusão medida: as 10 funções e o resto custaram **~2 MiB ociosos e ~4 MiB sob carga**; o teto de 256 MiB continua com folga. (A linha « ocioso 144 » do `measure_ram.sh` é maior que a da E3 (113) porque aquela medição era de um contêiner recém-iniciado sem requisição e esta já carrega o healthcheck/beans — a comparação justa é a do compose: 145,5 × 143.)
+
+### 9.6 E4b-1 — `/signup` neutro + confirmação de e-mail obrigatória (decisão de 30/11)
+- **Comportamento:** `POST /signup` devolve **sempre `200`** com um `user` de fachada (id **aleatório**, sem metadata, sem sessão) — igual para e-mail novo e já cadastrado. Conta nova nasce **sem `email_confirmed_at`** e recebe o e-mail de confirmação (link de uso único `?ott=…&k=confirmation`); e-mail já cadastrado recebe **outro** e-mail (« Vous avez déjà un compte », **sem token**). Conta existente mas **nunca confirmada**: o último cadastro redefine a senha e reenvia o link. Login: senha errada → `invalid_credentials` de sempre; senha **certa** em conta não confirmada → **`400 email_not_confirmed`** (só quem sabe a senha vê isso). `ott_redeem` agora também confirma o e-mail no `recovery` (quem recupera a senha provou a caixa).
+- **Anti-enumeração medida (T19):** corpo com as mesmas chaves; **tempo: conta nova 123,4 ms × e-mail existente 123,6 ms** (piso de latência de 120 ms; o hash é calculado nos dois caminhos). Anti-bombardeio da caixa alheia: **1 e-mail/60 s e 3/h por endereço → 429 idêntico** para existente ou não.
+- **Teste T19 ajustado** (antes exigia `422 user_already_exists`); contrato § 16.4 e `MIGRATION_POSTGRES.md § 16.9` atualizados.
+- **Impacto no cliente (E6, `frontend/lib/` — NÃO tocado):** (1) `signUp` devolve `AuthResponse.session == null`: mostrar « vérifiez votre e-mail » em vez de entrar; (2) ao abrir `…/?ott=…&k=confirmation` a SPA chama `POST /auth/v1/redeem` (já previsto) e inicia a sessão com o resultado; (3) `authErrorMessage`: mapear `email_not_confirmed`, e `over_email_send_rate_limit` no signup; **`user_already_exists` nunca mais volta do signup** (remover o tratamento); (4) o formulário « proprietaire » segue chamando `notify-proprietaire` logo após o `signUp` (funciona: a conta existe, não confirmada); (5) `emailRedirectTo` chega como `redirect_to` e só vale se a origem estiver em `ALLOWED_ORIGINS`.
+- **E5 (migração de dados) — ATENÇÃO:** as contas importadas do dump **têm de ter `email_confirmed_at` preenchido** (no GoTrue já têm); senão **ninguém consegue entrar**. As contas de convite (`create_user(... p_confirmed=true)`) já nascem confirmadas.
+- **Risco residual (decisão sua):** quem cadastra o e-mail de OUTRA pessoa pode fixar a senha até o dono confirmar (o último cadastro vence). Mitigações já presentes: o link só vai à caixa do dono, limite por e-mail. Se quiser fechar: pedir « choisir un mot de passe » **depois** da confirmação (como no convite).
+
+### 9.7 E4b-2 — atraso progressivo no lugar do bloqueio de 15 min (decisão de 30/11)
+- **Regra:** por par **(IP, conta)**: falhas consecutivas → próxima tentativa só após **1 s, 2 s, 4 s, 8 s… até 300 s** (`AUTH_LOGIN_DELAY_BASE_SECONDS`/`_MAX_SECONDS`); dentro da espera a requisição é recusada **antes** de gastar hash com `429 over_request_rate_limit` + `Retry-After` (igual para conta existente ou não); sucesso zera; 1 h sem falha esquece. A conta **nunca** fica travada (o dono entra de outro IP). O `/password/change` com senha atual errada usa o mesmo atraso (uma sessão roubada não vira oráculo).
+- **Provado:** `ProgressiveLoginDelayTest` (7: dobra, teto, janela, isolamento por IP/conta, esquecimento, memória limitada), IT `atacante_e_desacelerado_mas_o_dono_de_outro_ip_continua_entrando` e `a_espera_dobra_a_cada_falha…` (Retry-After 1 → 2 s medidos por HTTP). O teste da E3 « 5 erros → o 6º com a senha CERTA recusado » foi **invertido** de propósito.
+- **Limites honestos:** em memória (instância única; reiniciar zera); atacante com **muitos IPs** não é freado por este mecanismo (só pelo custo do argon2id e pelo limite de 30 logins/5 min/IP); usuários atrás do mesmo NAT que errem a MESMA conta se atrasam entre si; atrás de proxy exige `TRUST_PROXY=true`. As colunas `failed_attempts/locked_until` e a função `login_failed` ficam sem uso (podem sair na E11).
+
+### 9.8 Pontos que dependem de você
+1. **§ 9.1 — aceita o desenho `SET ROLE authenticated` (somente leitura) + `app_fn.*` no lugar do `service_role`?** (alternativa mais restritiva = reescrever as RLS como funções com `uid` explícito: dias de trabalho.)
+2. **Risco residual do signup (§ 9.6):** fixar senha antes do dono confirmar — fechar já (senha só **depois** da confirmação) ou aceitar como o GoTrue?
+3. **notify-edl `accepte`/`addition`:** qualquer pessoa que **veja** o EDL pode disparar o e-mail ao proprietário (igual ao Deno). Restringir ao locataire/preneur do EDL? (recomendo.)
+4. **Atraso por IP+conta** não cobre ataque distribuído: quer um segundo teto por **conta** (ex.: > 50 falhas/h de IPs distintos → exigir link de recuperação)? Hoje não existe, de propósito (reabriria o DoS de conta).
+5. **`GraalVM`:** mantido fora (decisão 30/11). **Boot 4.2.0 vs 4.1.3** e o `.env` de produção (`FORM_NEW_PROPRIETAIRE`, `AUTH_LOGIN_DELAY_*`) seguem na E11.
+6. **Não verificado:** rebuild do sandbox **do zero** com `20-app-fn.sql` (só reaplicado 3× por cima — idempotente); backend com o Postgres parado; concorrência de `claim_quittance_email` em Java (só no SQL); envio por SMTP real (só Mailpit).

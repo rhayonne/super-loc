@@ -1,5 +1,5 @@
 # MODE: IMPLEMENTATION
-HEARTBEAT: 2026-11-30T00:07:18+01:00
+HEARTBEAT: 2026-11-30T03:25:11+01:00
 Branche de travail : fix/e2e-colocation-2026-11 (aucun commit ; baseline des 272 fichiers déjà modifiés dans baseline_numstat.txt / baseline_files.txt)
 Plan et source de vérité : docs/tests/e2e-colocation-2026-11/plan.json (statut par item : todo/doing/done). Le gardien QA (qa-gardien) NE doit PAS agir tant que MODE = IMPLEMENTATION.
 
@@ -121,3 +121,15 @@ HEARTBEAT: 2026-11-20T20:01:54+01:00 — CONTINUE utilisateur : redémarrage Sup
 - DECISÕES DO USUÁRIO acumuladas (não bloqueiam E4) : (1) /signup duplicado devolve 422 user_already_exists (enumeração T19) ; (2) janela de reuso do refresh 10 s ; (3) rate limit em memória, instância única ; (4) AUTH_REHASH_ON_LOGIN não implementado ; (5) `apikey` não validado ; (6) argon2 t=4, reavaliar no VPS ; (7) bloqueio de conta 5 falhas/15 min permite DoS de conta ; (8) JVM enxuta vs nativo ; (9) porta publicada = um só balde de rate limit para o host (elevar API_RATELIMIT_* no .env em dev ; atrás de proxy TRUST_PROXY=true).
 - IMPACTO E6 : link de e-mail `<base>?ott=&k=` → app chama POST /auth/v1/redeem ; evento passwordRecovery do gotrue-dart deixa de existir ; /password/change devolve o objeto user (§ 8.9 de BACKEND_SPRING.md).
 - PRÓXIMO : E4 portar as 10 edge functions (backend-spring).
+
+## 2026-11-30T02:51:38+01:00 — LIMITE de uso (5 h) atingido na E4 ; DECISÕES DO USUÁRIO (30/11)
+- E4 (backend-spring) parou por LIMITE às ~02:xx (reset 02:50). Trabalho parcial salvo e revisado (0 segredo, 0 conteúdo suspeito). Retomada via SendMessage ao mesmo agente.
+- DECISÕES (AskUserQuestion) : (1) signup duplicado → resposta NEUTRA + confirmação de e-mail ; (2) bloqueio → ATRASO PROGRESSIVO por IP+conta ; (3) JVM enxuta (nativo depois) ; (4) migrations futuras referenciam Users_Client ; (5) CLOUD/main : PULAR a cloud, publicar só no novo backend (main continua segurado) ; (6) go_router (F1) DEPOIS da E6, ANTES da E7 ; (7) jurídico : CORRIGIR AGORA (A1 acte de caution em colocation, A2 solidariedade do bail único, A3 aviso de seguro/GLI), jurista valida depois ; (8) PRODUTO a implementar : « Tout marquer Bon état » no EDL, inventário da chambre no anúncio, endereço do locataire pedido mais cedo, prorata do dépôt e do 1º loyer.
+- FILA ATUALIZADA : E4 (+E4b: signup neutro, atraso progressivo) → E5 dados → E6 cliente Flutter → F1 go_router → JURÍDICO (A1–A3) → PRODUTO (4 itens) → E7 QA + relatório completo → E8/E9/E10 → E11 (PARA e avisa).
+
+## 2026-11-30T03:25:11+01:00 — E4 + E4b CONCLUÍDAS, REVERIFICADAS E COMMITADAS (4b2af11)
+- 10 funções em POST /functions/v1/<nome> ; sem service_role (SET LOCAL ROLE authenticated somente-leitura + 14 funções app_fn.*) ; /signup neutro + confirmação de e-mail ; atraso progressivo por IP+conta.
+- Reverificação do condutor : sandbox RECRIADO DO ZERO com 20-app-fn.sql (54 tabelas, RLS 54, 150 migrations) ; 9 testes SQL adversos PASS (inclui pg_t20_app_fn) ; mvn verify BUILD SUCCESS + coverage OK. Agente : 290 unit + 88 IT, cobertura 97,8 %, gotrue-dart 18/18, RAM api 145 MiB ocioso.
+- Honestidade TDD : o 1º lote (shared, compte, edl, audit) teve código antes dos testes (testes adversos verdes, vermelho não capturado) ; demais lotes com vermelho registrado.
+- PARA A E5 : contas importadas do dump precisam de email_confirmed_at preenchido, senão ninguém entra.
+- DECISÕES PENDENTES DO USUÁRIO (BACKEND_SPRING.md § 9.8) : SET ROLE+app_fn no lugar de service_role ; fixação de senha no signup ; notify-edl restrito a locatário/preneur ; teto por conta contra ataque distribuído ; diferenças de comportamento (404 em alvo inexistente, set_password revoga sessões, evento desconhecido 400, horários Europe/Paris).
