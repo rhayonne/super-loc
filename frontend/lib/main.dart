@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localization/flutter_localization.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:habitafrance/config/env_config.dart';
+import 'package:habitafrance/data/retry_after_tracker.dart';
 import 'package:habitafrance/presentation/my_app.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -30,6 +31,9 @@ void main() async {
   await Supabase.initialize(
     url: EnvConfig.supabaseUrl,
     publishableKey: EnvConfig.supabaseAnonKey,
+    // Nouveau backend : relève le `Retry-After` des 429 (gotrue-dart le perd)
+    // pour afficher « réessayez dans N s ». Rien de changé sur Supabase.
+    httpClient: EnvConfig.usesOwnBackend ? RetryAfterClient() : null,
   );
   await FlutterLocalization.instance.ensureInitialized();
 

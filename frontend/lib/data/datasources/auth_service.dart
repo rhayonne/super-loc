@@ -2,7 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:habitafrance/config/env_config.dart';
+import 'package:habitafrance/data/datasources/pg_auth_api.dart';
+import 'package:habitafrance/data/datasources/pg_auth_flow.dart';
+import 'package:habitafrance/data/models/auth_link.dart';
 import 'package:habitafrance/data/models/profile_visibility.dart';
+import 'package:habitafrance/data/pending_signup_note.dart';
 import 'package:habitafrance/data/models/theme_ref.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/theme/theme_controller.dart';
@@ -114,18 +119,50 @@ class AuthService {
     );
   }
 
-  /// Cadastro. O trigger `on_auth_user_created` (SECURITY DEFINER) cria a linha
-  /// em `Users_Client` automaticamente — não inserimos aqui para evitar conflito
-  /// de RLS (o cliente ainda é `anon` antes da confirmação de e-mail).
+  /// Cadastro.
+  ///
+  /// **Supabase (local/online/cloud)** : `gotrue signUp` com [password] (o
+  /// trigger `on_auth_user_created` cria a linha em `Users_Client`; não
+  /// inserimos aqui — o cliente ainda é `anon` antes da confirmação).
+  ///
+  /// **Novo backend (`pg`)** : POST HTTP direto a `/auth/v1/signup` SÓ com
+  /// e-mail + metadados da lista branca — a senha só nasce depois da
+  /// confirmação do e-mail (`password/set`, E4c). O `signUp` do gotrue-dart
+  /// exige uma senha e por isso nem é usado. A resposta é neutra (igual com
+  /// e-mail novo ou já cadastrado) e **sem sessão**: o retorno tem
+  /// `session == null`, e as telas mostram « vérifiez votre e-mail ».
+  /// [note] (proprietaire) espera aqui, no aparelho, até o `password/set`
+  /// (ver [PendingSignupNote]).
   static Future<AuthResponse> signUp({
     required String email,
-    required String password,
+    String? password,
     required UserType type,
     String? fullName,
     String? phone,
     int? age,
     DateTime? dateOfBirth,
-  }) {
+    String? note,
+  }) async {
+    if (EnvConfig.usesOwnBackend) {
+      await PgAuthApi.fromEnv.signUp(
+        email: email,
+        data: PgAuthApi.signupData(
+          fullName: fullName ?? '',
+          typeCode: type.raw,
+          phone: phone,
+          age: age,
+          dateOfBirth: dateOfBirth,
+        ),
+        redirectTo: _redirectTo,
+      );
+      if (type == UserType.proprietaire) {
+        await PendingSignupNote.save(email, note);
+      }
+      return AuthResponse();
+    }
+    if (password == null) {
+      throw ArgumentError.value(password, 'password', 'requis sur Supabase');
+    }
     final data = <String, dynamic>{
       'full_name': fullName,
       'type_code': type.raw,
@@ -143,6 +180,42 @@ class AuthService {
     );
   }
 
+  // ── Novo backend (`pg`) : links ?ott=&k= e primeira senha ──────────────────
+
+  static PgAuthFlow? _pgFlow;
+
+  /// Parcours d'auth du nouveau backend, câblé sur le client gotrue courant.
+  static PgAuthFlow get pgFlow => _pgFlow ??= PgAuthFlow(
+    api: PgAuthApi.fromEnv,
+    adoptSession: (refresh, access) async {
+      await _client.auth.setSession(refresh, accessToken: access);
+    },
+    currentAccessToken: () => _client.auth.currentSession?.accessToken,
+    afterFirstPassword: _afterFirstPassword,
+    refreshUser: () async {
+      await _client.auth.refreshSession();
+    },
+  );
+
+  /// Échange le jeton d'un lien e-mail (`POST /auth/v1/redeem`) — **une seule
+  /// fois** par jeton (un 2e POST répondrait `otp_expired` et afficherait à
+  /// tort « lien expiré »). Voir [PgAuthFlow.redeem].
+  static Future<RedeemOutcome> redeemLink(AuthLink link) =>
+      pgFlow.redeem(link);
+
+  /// Après `password/set` : la session finale est en place. Pour un
+  /// **proprietaire** seulement, prévient l'administrateur (e-mail
+  /// `notify-proprietaire`). À ce moment le profil existe (né à la confirmation)
+  /// et la règle « compte créé il y a < 15 min » est satisfaite ; **avant**
+  /// `password/set` l'appel n'aurait aucun effet (pas de profil) et n'est donc
+  /// pas fait. Best-effort : [PgAuthFlow] ignore toute erreur d'ici.
+  static Future<void> _afterFirstPassword() async {
+    final profile = await loadCurrentProfile();
+    if (profile?.typeUserRef?.userType != UserType.proprietaire) return;
+    final note = await PendingSignupNote.take(profile!.email);
+    await notifyProprietaireRegistration(email: profile.email, note: note);
+  }
+
   /// Desconecta em TODOS os dispositivos e invalida o refresh token no servidor.
   /// `SignOutScope.global` revoga a sessão server-side — mesmo que outra pessoa
   /// tenha copiado o refresh token, ele se torna inválido imediatamente.
@@ -153,6 +226,7 @@ class AuthService {
   /// pessoa à accueil sem explicação. Um logout voluntário nunca o ativa.
   static Future<void> signOut({bool timedOut = false}) {
     if (timedOut) _timedOutSignOut = true;
+    _pgFlow?.clearPendingSetup();
     return _client.auth.signOut(scope: SignOutScope.global);
   }
 

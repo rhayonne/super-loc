@@ -73,6 +73,7 @@ import 'package:habitafrance/data/parcours_logic.dart';
 import 'package:habitafrance/presentation/widgets/parcours_sections.dart';
 import 'package:habitafrance/presentation/widgets/map_mode_toggle.dart';
 import 'package:habitafrance/presentation/widgets/map_poi_filter_button.dart';
+import 'package:habitafrance/presentation/widgets/phone_missing_hint.dart';
 import 'package:habitafrance/utils/phone_field.dart';
 import 'package:habitafrance/presentation/widgets/profile_edit_guard.dart';
 import 'package:habitafrance/presentation/widgets/unsaved_changes_dialog.dart';
@@ -1853,6 +1854,13 @@ class _ProfilSectionState extends State<_ProfilSection> {
                           else
                             _staticField(
                               _displayPhone.isEmpty ? '—' : _displayPhone,
+                            ),
+                          // Téléphone vide (ex. écarté à la confirmation d'e-mail
+                          // car déjà utilisé) : on suggère de le renseigner.
+                          if (!_isEditing)
+                            PhoneMissingHint(
+                              phone: _displayPhone,
+                              onAdd: () => setState(() => _isEditing = true),
                             ),
                           const SizedBox(height: AppSpacing.lg),
 

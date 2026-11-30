@@ -10,6 +10,8 @@ void main() {
       expect(DbTarget.tryParse(' Online '), DbTarget.online);
       expect(DbTarget.tryParse('coolify'), DbTarget.online);
       expect(DbTarget.tryParse('CLOUD'), DbTarget.cloud);
+      expect(DbTarget.tryParse('pg'), DbTarget.pg);
+      expect(DbTarget.tryParse(' Postgres '), DbTarget.pg);
     });
     test('valeur absente ou inconnue → null', () {
       expect(DbTarget.tryParse(null), isNull);
@@ -88,6 +90,44 @@ SUPA_URL_LOCAL=http://127.0.0.1:54321
 SUP_ANNON_KEY_LOCAL=anon-local
 ''');
       expect(EnvConfig.dbTarget, DbTarget.local);
+    });
+  });
+
+  group('EnvConfig — cible pg (Postgres + PostgREST + backend Java, E6)', () {
+    test('DB_TARGET=pg → clés *_PG (URL du gateway)', () {
+      dotenv.loadFromString(envString: '''
+DB_TARGET=pg
+SUPA_URL_PG=http://127.0.0.1:54431
+SUP_ANNON_KEY_PG=anon-pg
+''');
+      expect(EnvConfig.dbTarget, DbTarget.pg);
+      expect(EnvConfig.supabaseUrl, 'http://127.0.0.1:54431');
+      expect(EnvConfig.supabaseAnonKey, 'anon-pg');
+    });
+
+    test('usesOwnBackend : vrai seulement pour pg', () {
+      dotenv.loadFromString(envString: 'DB_TARGET=pg');
+      expect(EnvConfig.usesOwnBackend, isTrue);
+      for (final t in ['local', 'online', 'cloud']) {
+        dotenv.loadFromString(envString: 'DB_TARGET=$t');
+        expect(EnvConfig.usesOwnBackend, isFalse, reason: t);
+      }
+    });
+
+    test('usesOwnBackend sans dotenv chargé → faux (pas d\'exception)', () {
+      dotenv.clean(); // non initialisé : `dotenv.env` lèverait NotInitializedError
+      expect(EnvConfig.usesOwnBackend, isFalse);
+      expect(EnvConfig.storageAvailable, isTrue);
+    });
+
+    test('Storage / Realtime / miniatures : indisponibles sur pg (E8/E9)', () {
+      dotenv.loadFromString(envString: 'DB_TARGET=pg');
+      expect(EnvConfig.storageAvailable, isFalse);
+      expect(EnvConfig.realtimeAvailable, isFalse);
+      expect(EnvConfig.imageTransformEnabled, isFalse);
+      dotenv.loadFromString(envString: 'DB_TARGET=local');
+      expect(EnvConfig.storageAvailable, isTrue);
+      expect(EnvConfig.realtimeAvailable, isTrue);
     });
   });
 }

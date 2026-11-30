@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:habitafrance/data/datasources/storage_service.dart'
+    show StorageUnavailableException;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Message **lisible en français** pour une erreur technique quelconque
@@ -52,6 +54,9 @@ String userMessage(Object error, {String? contexte}) {
     }
     return "L'opération n'a pas pu aboutir. Vérifiez les informations saisies et réessayez.";
   }
+
+  // Nouveau backend sans Storage (E8) : message dédié, pas une « erreur ».
+  if (error is StorageUnavailableException) return error.message;
 
   if (error is StorageException) {
     final sc = error.statusCode ?? '';

@@ -5,13 +5,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:habitafrance/data/cache/realtime_service.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/immeubles.dart';
+import 'package:habitafrance/config/env_config.dart';
+import 'package:habitafrance/data/datasources/pg_auth_flow.dart';
 import 'package:habitafrance/data/datasources/session_scope.dart';
+import 'package:habitafrance/data/models/auth_link.dart';
+import 'package:habitafrance/utils/browser_url.dart';
 import 'package:habitafrance/data/permissions/permissions_service.dart';
 import 'package:habitafrance/presentation/auth_gate.dart';
 import 'package:habitafrance/data/contact_intent.dart';
 import 'package:habitafrance/presentation/chambres/chambre_detail_page.dart';
 import 'package:habitafrance/presentation/home_page.dart';
 import 'package:habitafrance/presentation/login_dialog.dart';
+import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/presentation/reset_password_page.dart';
 import 'package:habitafrance/presentation/users/locataires/completer_inscription_page.dart';
 import 'package:habitafrance/presentation/users/locataires/confirmation_locataire_page.dart';
@@ -54,6 +59,103 @@ RecoveryRoute routeForRecoverySession({required bool needsCompletion}) =>
         ? RecoveryRoute.completerInscription
         : RecoveryRoute.resetPassword;
 
+/// Où mène un lien `?ott=&k=` du **nouveau backend** une fois échangé
+/// (`POST /auth/v1/redeem`). Remplace, sur la cible `pg`, l'événement
+/// `passwordRecovery` de gotrue-dart (qui venait du `/verify` de GoTrue et
+/// n'existe plus : c'est le client qui synthétise le parcours).
+enum RedeemRoute { choosePassword, resetPassword, completerInscription, profile }
+
+/// Décision pure (testable sans réseau) :
+///
+/// - `password_setup_required` (confirmation d'inscription → session
+///   **limitée**) → choisir le premier mot de passe, quel que soit le type ;
+/// - invitation → fin d'inscription ; récupération → comme
+///   [routeForRecoverySession] (un invité encore `needs_completion` finit son
+///   inscription, un compte actif choisit un nouveau mot de passe) ;
+/// - déblocage de connexion (ou type inconnu) → profil.
+RedeemRoute routeForRedeemedLink({
+  required AuthLinkKind? kind,
+  required bool needsCompletion,
+  required bool passwordSetupRequired,
+}) {
+  if (passwordSetupRequired) return RedeemRoute.choosePassword;
+  switch (kind) {
+    case AuthLinkKind.invite:
+      return RedeemRoute.completerInscription;
+    case AuthLinkKind.recovery:
+      return switch (routeForRecoverySession(needsCompletion: needsCompletion)) {
+        RecoveryRoute.completerInscription => RedeemRoute.completerInscription,
+        RecoveryRoute.resetPassword => RedeemRoute.resetPassword,
+      };
+    case AuthLinkKind.confirmation:
+    case AuthLinkKind.loginUnlock:
+    case null:
+      return needsCompletion
+          ? RedeemRoute.completerInscription
+          : RedeemRoute.profile;
+  }
+}
+
+/// Où l'écran va après l'échange d'un lien — plus, éventuellement, un mot à
+/// afficher une fois arrivé.
+class RedeemNavigation {
+  final String route;
+  final Object? arguments;
+
+  /// Message d'accompagnement (snackbar) ; `null` = aucun.
+  final String? notice;
+
+  const RedeemNavigation(this.route, {this.arguments, this.notice});
+}
+
+/// Décision pure (testable sans réseau) de la navigation qui suit
+/// `AuthService.redeemLink`. `null` pour un **échec** (réseau, 429…) : il n'y a
+/// pas d'écran à ouvrir, le message est affiché à part et le lien n'est pas
+/// forcément perdu.
+RedeemNavigation? navigationForRedeemOutcome(RedeemOutcome o) {
+  switch (o.status) {
+    case RedeemStatus.failed:
+      return null;
+    case RedeemStatus.setupRequired:
+      return const RedeemNavigation('/choisir-mot-de-passe');
+    case RedeemStatus.expired:
+      // Même page « lien expiré » que sur Supabase, adaptée à la nature du
+      // lien (invitation / confirmation / réinitialisation).
+      return switch (o.kind) {
+        AuthLinkKind.confirmation => const RedeemNavigation(
+          '/choisir-mot-de-passe',
+          arguments: 'expired',
+        ),
+        AuthLinkKind.invite => const RedeemNavigation(
+          '/reset-password',
+          arguments: 'expired-invitation',
+        ),
+        _ => const RedeemNavigation('/reset-password', arguments: 'expired'),
+      };
+    case RedeemStatus.signedIn:
+      return switch (routeForRedeemedLink(
+        kind: o.kind,
+        needsCompletion: o.needsCompletion,
+        passwordSetupRequired: false,
+      )) {
+        RedeemRoute.choosePassword => const RedeemNavigation(
+          '/choisir-mot-de-passe',
+        ),
+        RedeemRoute.resetPassword => const RedeemNavigation('/reset-password'),
+        RedeemRoute.completerInscription => const RedeemNavigation(
+          '/completer-inscription',
+        ),
+        RedeemRoute.profile => RedeemNavigation(
+          '/profile',
+          notice: o.kind == AuthLinkKind.loginUnlock
+              ? 'Connexion rétablie. Pensez à changer votre mot de passe '
+                    'depuis « Mon Profil ».'
+              : null,
+        ),
+      };
+  }
+}
+
 /// Un lien de récupération PKCE (`?code=…`) dont l'échange a échoué à
 /// l'arrivée ? Décision pure (testable sans Supabase).
 ///
@@ -84,6 +186,7 @@ const String kSessionExpiredMessage =
 /// parfois volontairement et doivent rester affichées).
 const Set<String> _kSelfManagedRoutes = {
   '/reset-password',
+  '/choisir-mot-de-passe',
   '/completer-inscription',
   '/confirmation-locataire',
   '/inscription-locataire',
@@ -197,6 +300,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           PermissionsService.instance.clear();
           ImmeublesDatasource.clearEntrepriseCache();
           SessionScope.clear();
+          if (EnvConfig.usesOwnBackend) AuthService.pgFlow.clearPendingSetup();
           // Le thème est une préférence personnelle : un visiteur déconnecté
           // retrouve le thème par défaut.
           ThemeController.instance.reset();
@@ -213,7 +317,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       if (error is AuthException) {
         // Échec de l'échange du code d'un lien de récupération : on l'explique
         // (page « Lien expiré ou déjà utilisé ») avant de nettoyer la session.
-        final failedRecovery = isFailedRecoveryCodeExchange(error, Uri.base);
+        // (Supabase seulement : le nouveau backend n'a pas de `?code=` PKCE.)
+        final failedRecovery =
+            !EnvConfig.usesOwnBackend &&
+            isFailedRecoveryCodeExchange(error, Uri.base);
         if (failedRecovery) {
           _openPasswordRecovery(expired: true);
         }
@@ -234,6 +341,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         SessionScope.clear();
       }
     });
+    _handleOttLink();
     _handleActivationLink();
     _handleRecoveryLinkError();
     _handleTourLink();
@@ -369,6 +477,80 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       // La page vit seule dans la pile ; on autorise une nouvelle ouverture
       // si la personne revient plus tard avec un autre lien.
       _recoveryOpen = false;
+    });
+  }
+
+  /// Lien e-mail du **nouveau backend** (`?ott=<jeton>&k=<type>`, cible `pg`).
+  ///
+  /// Ordre voulu : (1) lire le jeton, (2) **retirer `ott`/`k` de l'URL et de
+  /// l'historique AVANT** tout appel réseau (un jeton à usage unique ne doit ni
+  /// rester dans la barre d'adresse ni être rejoué par un rechargement),
+  /// (3) l'échanger **une seule fois** ([AuthLink.once] : un 2e POST répondrait
+  /// `otp_expired` et ferait afficher à tort « lien expiré »), (4) naviguer
+  /// selon [navigationForRedeemOutcome]. Sur Supabase ce chemin ne fait rien
+  /// (GoTrue émet `passwordRecovery` / `signedIn` tout seul).
+  Future<void> _handleOttLink() async {
+    if (!EnvConfig.usesOwnBackend) return;
+    final outcome = await consumeAuthLink(
+      Uri.base,
+      replaceUrl: replaceBrowserUrl,
+      redeem: AuthService.redeemLink,
+    );
+    if (outcome == null || !mounted) return;
+    _applyRedeemOutcome(outcome);
+  }
+
+  void _applyRedeemOutcome(RedeemOutcome outcome) {
+    final nav = navigationForRedeemOutcome(outcome);
+    // Après la frame : le Navigator peut ne pas encore exister.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final navigator = _navigatorKey.currentState;
+      if (navigator == null) return;
+      if (nav == null) {
+        final ctx = navigator.overlay?.context;
+        if (ctx != null && ctx.mounted) {
+          showDialog<void>(
+            context: ctx,
+            builder: (c) => AlertDialog(
+              title: const Text('Lien non traité'),
+              content: Text(
+                '${outcome.message ?? 'Une erreur est survenue.'}\n\n'
+                'Ouvrez à nouveau le lien reçu par e-mail.',
+              ),
+              actions: [
+                AppButton.cancel(
+                  label: 'Fermer',
+                  onPressed: () => Navigator.of(c).pop(),
+                ),
+              ],
+            ),
+          );
+        }
+        return;
+      }
+      // `/completer-inscription` et `/reset-password` (hors expiré) passent par
+      // leurs ouvreurs dédiés : ils fusionnent les doublons avec l'événement
+      // `signedIn` (qui pousse aussi `/completer-inscription`).
+      if (nav.route == '/completer-inscription') {
+        _openCompletion();
+      } else if (nav.route == '/reset-password' && nav.arguments == null) {
+        _openPasswordRecovery();
+      } else {
+        navigator.pushNamedAndRemoveUntil(
+          nav.route,
+          (r) => false,
+          arguments: nav.arguments,
+        );
+      }
+      final notice = nav.notice;
+      if (notice != null) {
+        final ctx = _navigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          ScaffoldMessenger.maybeOf(
+            ctx,
+          )?.showSnackBar(SnackBar(content: Text(notice)));
+        }
+      }
     });
   }
 
@@ -531,7 +713,18 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             const CrierCompteProprietairePage(),
         '/completer-inscription': (context) =>
             const CompleterInscriptionPage(),
-        '/reset-password': (context) => ResetPasswordPage(
+        '/reset-password': (context) {
+          final a = ModalRoute.of(context)?.settings.arguments;
+          return ResetPasswordPage(
+            expired: a == 'expired' || a == 'expired-invitation',
+            // Invitation périmée : texte dédié (« demandez de la renvoyer »).
+            invitation: a == 'expired-invitation' ? true : null,
+          );
+        },
+        // Nouveau backend : premier mot de passe après confirmation d'e-mail
+        // (session limitée gardée en mémoire par `AuthService.pgFlow`).
+        '/choisir-mot-de-passe': (context) => ResetPasswordPage(
+          firstPassword: true,
           expired: ModalRoute.of(context)?.settings.arguments == 'expired',
         ),
         '/confirmation-locataire': (context) =>

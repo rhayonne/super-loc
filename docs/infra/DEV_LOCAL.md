@@ -24,6 +24,7 @@
 | `local` | Docker sur la machine (`supabase start`) | **Développement — cible par défaut en dev** |
 | `online` | Supabase self-hosted sur **Coolify** (projet « Super Loc », env `prod`) | Base en ligne, rarement |
 | `cloud` | Supabase cloud historique (`la_coloc`) | Cible du build **prod** tant que Coolify n'a pas de HTTPS |
+| `pg` | **Nouveau backend** (Postgres + PostgREST + backend Java) derrière le gateway `infra/docker/gateway` | Migration E6+ — voir `docs/infra/FRONT_ARQUITETURA.md` § « E6 » (Storage/Realtime pas encore là) |
 
 Priorité : `--dart-define=DB_TARGET=…` › clé `DB_TARGET` du `.env.dev`/`.env.prod` › défaut (`local` en dev, `cloud` en prod).
 Les URL/clés **publiques** (anon) des trois cibles sont dans `.env.dev` / `.env.prod` (non versionnés).
@@ -32,7 +33,10 @@ Les URL/clés **publiques** (anon) des trois cibles sont dans `.env.dev` / `.env
 ```bash
 fvm flutter run -d chrome --web-port 44785                          # base locale
 fvm flutter run -d chrome --web-port 44785 --dart-define=DB_TARGET=online   # Coolify
+fvm flutter run -d chrome --web-port 44785 --dart-define=DB_TARGET=pg       # nouveau backend (sandbox)
 ```
+
+Alvo `pg` : levantar o sandbox + `api` + Mailpit + gateway (`sg docker -c "docker compose --env-file .env -f infra/docker-compose.pg.yml --profile mail --profile gateway up -d mailpit api gateway"`), URL do app = `http://127.0.0.1:${GATEWAY_PORT:-54431}`. Contrato do cliente: `scripts/api/e6_contract.sh`.
 
 ## Base locale (Docker)
 

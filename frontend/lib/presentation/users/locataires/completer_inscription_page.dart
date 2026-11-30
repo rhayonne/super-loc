@@ -12,7 +12,6 @@ import 'package:habitafrance/theme/app_colors.dart';
 import 'package:habitafrance/theme/app_radius.dart';
 import 'package:habitafrance/theme/app_spacing.dart';
 import 'package:habitafrance/theme/app_typography.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:habitafrance/utils/auth_error.dart';
 
 final _dateFmt = DateFormat('dd/MM/yyyy');
@@ -130,13 +129,24 @@ class _CompleterInscriptionPageState extends State<CompleterInscriptionPage> {
       final phone = (rawPhone?.isEmpty ?? true) ? null : rawPhone;
       final dob = _selectedDob;
 
-      // Définit le mot de passe et retire le flag needs_completion
-      await Supabase.instance.client.auth.updateUser(
-        UserAttributes(
-          password: password,
-          data: {'needs_completion': false},
-        ),
+      // Définit le mot de passe et retire le flag needs_completion.
+      // Supabase : `updateUser(password + data)` ; nouveau backend :
+      // `POST /password/change` (session issue du lien, ≤ 15 min) — le flag
+      // retombe côté serveur. Voir `PasswordService.updatePassword`.
+      final res = await PasswordService.updatePassword(
+        password,
+        completeInvitation: true,
       );
+      if (!res.ok) {
+        _showError(
+          res.sessionExpired
+              ? 'Votre lien a expiré. Demandez à la personne qui vous a '
+                    'invité de vous renvoyer l\'invitation, ou utilisez '
+                    '« Mot de passe oublié ».'
+              : res.message,
+        );
+        return;
+      }
 
       // Met à jour le profil Users_Client
       await AuthService.updateProfile(

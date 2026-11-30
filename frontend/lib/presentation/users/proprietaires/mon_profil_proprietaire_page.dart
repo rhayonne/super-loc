@@ -13,6 +13,7 @@ import 'package:habitafrance/presentation/widgets/unsaved_changes_dialog.dart';
 import 'package:habitafrance/presentation/widgets/profile_visibility_section.dart';
 import 'package:habitafrance/presentation/widgets/relances_auto_section.dart';
 import 'package:habitafrance/presentation/widgets/theme_picker.dart';
+import 'package:habitafrance/presentation/widgets/phone_missing_hint.dart';
 import 'package:habitafrance/utils/phone_field.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:habitafrance/theme/app_colors.dart';
@@ -299,6 +300,13 @@ class _ProfilFormState extends State<_ProfilForm> {
                           else
                             _staticField(
                               _displayPhone.isEmpty ? '—' : _displayPhone,
+                            ),
+                          // Téléphone vide (ex. écarté à la confirmation d'e-mail
+                          // car déjà utilisé) : on suggère de le renseigner.
+                          if (!_isEditing)
+                            PhoneMissingHint(
+                              phone: _displayPhone,
+                              onAdd: () => setState(() => _isEditing = true),
                             ),
                           const SizedBox(height: AppSpacing.lg),
                           _fieldLabel('TYPE DE COMPTE'),

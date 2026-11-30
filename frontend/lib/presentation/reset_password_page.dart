@@ -1,4 +1,5 @@
 import 'package:flutter_form_builder/flutter_form_builder.dart';
+import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/datasources/password_service.dart';
 import 'package:habitafrance/presentation/login_dialog.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
@@ -33,7 +34,17 @@ const String _kOuvrirVite =
 /// `null` = on ne sait pas (cas actuel de la route `/reset-password`, GoTrue ne
 /// distingue pas les deux dans l'URL d'erreur) → texte neutre qui couvre les deux.
 @visibleForTesting
-String expiredLinkText({bool? invitation}) {
+String expiredLinkText({bool? invitation, bool firstPassword = false}) {
+  // Lien de CONFIRMATION d'inscription (nouveau backend) : la session limitée
+  // de 30 min a vieilli, ou le lien a déjà servi. « Mot de passe oublié » est
+  // la sortie : sur un compte sans mot de passe il confirme l'e-mail ET
+  // permet de le choisir.
+  if (firstPassword) {
+    return 'Ce lien de confirmation a expiré ou a déjà été utilisé.\n\n'
+        'Pas de panique : utilisez « Mot de passe oublié » avec votre adresse '
+        'e-mail, vous recevrez un nouveau lien pour choisir votre mot de '
+        'passe. Ouvrez-le rapidement, il est à usage unique.';
+  }
   switch (invitation) {
     case true:
       return 'Votre invitation a expiré : demandez à la personne qui vous a '
@@ -61,6 +72,11 @@ class ResetPasswordPage extends StatefulWidget {
   /// Nature du lien expiré (voir [expiredLinkText]) : `null` = inconnue.
   final bool? invitation;
 
+  /// Mode « premier mot de passe » : l'e-mail vient d'être confirmé (lien de
+  /// confirmation d'inscription, session limitée) et la personne choisit le
+  /// mot de passe de son nouveau compte — pas un « nouveau » mot de passe.
+  final bool firstPassword;
+
   /// Session de récupération présente ? Injectable pour les tests.
   final bool Function()? hasSession;
 
@@ -81,6 +97,7 @@ class ResetPasswordPage extends StatefulWidget {
     super.key,
     this.expired = false,
     this.invitation,
+    this.firstPassword = false,
     this.hasSession,
     this.updater,
     this.onDone,
@@ -104,7 +121,11 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
   @override
   void initState() {
     super.initState();
-    final has = (widget.hasSession ?? () => PasswordService.hasSession)();
+    final has =
+        (widget.hasSession ??
+            (widget.firstPassword
+                ? () => AuthService.pgFlow.hasPendingSetup
+                : () => PasswordService.hasSession))();
     _expired = widget.expired || !has;
   }
 
@@ -116,7 +137,11 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
       _busy = true;
       _error = null;
     });
-    final update = widget.updater ?? PasswordService.updatePassword;
+    final update =
+        widget.updater ??
+        (widget.firstPassword
+            ? AuthService.pgFlow.completeFirstPassword
+            : (String p) => PasswordService.updatePassword(p));
     PasswordResult result;
     try {
       result = await update(password);
@@ -210,7 +235,10 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
         _title('Lien expiré ou déjà utilisé'),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          expiredLinkText(invitation: widget.invitation),
+          expiredLinkText(
+            invitation: widget.invitation,
+            firstPassword: widget.firstPassword,
+          ),
           textAlign: TextAlign.center,
           style: AppTypography.bodyMd.copyWith(
             color: AppColors.onSurfaceVariant,
@@ -242,10 +270,14 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
       children: [
         Icon(Icons.check_circle_outline, size: 40, color: AppColors.success),
         const SizedBox(height: AppSpacing.md),
-        _title('Mot de passe modifié'),
+        _title(
+          widget.firstPassword ? 'Votre compte est prêt' : 'Mot de passe modifié',
+        ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Votre nouveau mot de passe est enregistré. Vous êtes connecté(e).',
+          widget.firstPassword
+              ? 'Votre mot de passe est enregistré. Vous êtes connecté(e).'
+              : 'Votre nouveau mot de passe est enregistré. Vous êtes connecté(e).',
           textAlign: TextAlign.center,
           style: AppTypography.bodyMd.copyWith(
             color: AppColors.onSurfaceVariant,
@@ -275,8 +307,23 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _title('Choisir un nouveau mot de passe'),
+          _title(
+            widget.firstPassword
+                ? 'Choisir mon mot de passe'
+                : 'Choisir un nouveau mot de passe',
+          ),
           const SizedBox(height: AppSpacing.sm),
+          if (widget.firstPassword) ...[
+            Text(
+              'Votre adresse e-mail est confirmée. Choisissez maintenant le '
+              'mot de passe de votre compte.',
+              textAlign: TextAlign.center,
+              style: AppTypography.bodyMd.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           // La règle est annoncée AVANT la saisie.
           Text(
             PasswordRules.hint,
@@ -301,7 +348,9 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
               }
             },
             decoration: InputDecoration(
-              labelText: 'Nouveau mot de passe',
+              labelText: widget.firstPassword
+                  ? 'Mot de passe'
+                  : 'Nouveau mot de passe',
               suffixIcon: IconButton(
                 tooltip: _obscure ? 'Afficher' : 'Masquer',
                 icon: Icon(

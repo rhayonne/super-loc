@@ -1,6 +1,14 @@
 import 'dart:async';
 
+import 'package:habitafrance/data/datasources/pg_auth_api.dart';
+import 'package:habitafrance/data/retry_after_tracker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// « Trop de tentatives, réessayez dans N s. » — ou le texte générique quand
+/// la durée n'est pas connue. [seconds] vient de l'en-tête `Retry-After`.
+String _tooManyAttempts(int? seconds) => seconds != null && seconds > 0
+    ? 'Trop de tentatives, réessayez dans $seconds s.'
+    : 'Trop de tentatives. Réessayez dans quelques minutes.';
 
 /// Traduit une erreur d'authentification (gotrue) ou réseau en message clair
 /// en français. Réutilisable partout où l'on appelle l'auth.
@@ -28,6 +36,19 @@ String authErrorMessage(Object error) {
     if (code == 'email_not_confirmed') {
       return "Votre e-mail n'a pas encore été confirmé. Consultez votre boîte mail.";
     }
+    // Nouveau backend (E4c) : trop d'échecs répartis sur plusieurs IP → la
+    // connexion est suspendue jusqu'à confirmation PAR E-MAIL (même réponse
+    // que le compte existe ou non — pas d'oracle). Pas « mot de passe
+    // incorrect » : la bonne saisie serait refusée aussi.
+    if (code == 'login_verification_required') {
+      return 'Par sécurité, la connexion est suspendue. Si ce compte existe, '
+          'un e-mail de confirmation vient de lui être envoyé : confirmez-y '
+          "qu'il s'agit de vous pour continuer (vérifiez aussi vos courriers "
+          'indésirables).';
+    }
+    if (code == 'otp_expired') {
+      return 'Ce lien a expiré ou a déjà été utilisé. Demandez-en un nouveau.';
+    }
     if (code == 'user_not_found') {
       return "Aucun compte n'existe avec cet e-mail.";
     }
@@ -37,7 +58,7 @@ String authErrorMessage(Object error) {
     if (code == 'over_email_send_rate_limit' ||
         code == 'over_request_rate_limit' ||
         code == 'email_rate_limit_exceeded') {
-      return 'Trop de tentatives. Réessayez dans quelques minutes.';
+      return _tooManyAttempts(_retryAfterOf(error));
     }
     if (code == 'weak_password') {
       return 'Mot de passe trop faible. Choisissez un mot de passe plus sécurisé.';
@@ -60,26 +81,10 @@ String authErrorMessage(Object error) {
       return 'Un compte existe déjà avec cet e-mail.';
     }
     if (msg.contains('rate limit') || error.statusCode == '429') {
-      return 'Trop de tentatives. Réessayez dans quelques minutes.';
+      return _tooManyAttempts(_retryAfterOf(error));
     }
     if (msg.contains('password')) {
       return 'Mot de passe invalide ou incorrect.';
-    }
-
-    // ── Le trigger a refusé la ligne pendant l'inscription ──────────────
-    // Quand un trigger sur `Users_Client` refuse l'insertion, GoTrue renvoie
-    // un message générique (« Database error saving new user ») **sans** le
-    // détail Postgres : impossible de reconnaître la contrainte. Or
-    // l'inscription publique ne peut pas vérifier le numéro au préalable — la
-    // RPC `phone_exists` est réservée aux gestionnaires, et l'ouvrir à `anon`
-    // créerait un oracle d'énumération. On oriente donc vers la seule cause
-    // probable et vers une sortie concrète, plutôt qu'une erreur opaque.
-    if (msg.contains('database error saving new user') ||
-        (msg.contains('unexpected_failure') &&
-            msg.contains('saving new user'))) {
-      return 'Impossible de créer le compte. Si vous avez renseigné un numéro '
-          'de téléphone, il est peut-être déjà utilisé : réessayez en laissant '
-          'le champ vide, vous pourrez l\'ajouter ensuite dans « Mon Profil ».';
     }
 
     // Message gotrue brut en dernier recours (déjà lisible).
@@ -127,4 +132,14 @@ String authErrorMessage(Object error) {
   }
 
   return 'Une erreur est survenue. Veuillez réessayer.';
+}
+
+/// `Retry-After` d'une erreur 429 : celui du POST direct ([PgAuthException]) ou,
+/// pour `gotrue-dart` (qui jette les en-têtes), celui relevé par
+/// [RetryAfterClient]. Lu **une seule fois** (voir [RetryAfterTracker.take]).
+int? _retryAfterOf(AuthException e) {
+  if (e is PgAuthException && e.retryAfterSeconds != null) {
+    return e.retryAfterSeconds;
+  }
+  return RetryAfterTracker.take();
 }

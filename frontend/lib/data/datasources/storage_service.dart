@@ -7,6 +7,19 @@ import 'package:habitafrance/data/datasources/auth_service.dart';
 import 'package:habitafrance/data/thumbnail_url.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// Le Storage n'existe pas sur la cible courante (nouveau backend `pg`, en
+/// attendant l'E8). Message prêt à afficher : `userMessage` le reprend tel quel.
+class StorageUnavailableException implements Exception {
+  const StorageUnavailableException();
+
+  String get message => 'Les photos et documents seront disponibles bientôt';
+
+  /// Seulement le message : un appelant qui interpole `$e` affiche ainsi la
+  /// phrase française, jamais un nom de classe.
+  @override
+  String toString() => message;
+}
+
 /// Upload/lecture/suppression d'images dans le Storage Supabase.
 ///
 /// Deux buckets :
@@ -28,6 +41,12 @@ class StorageService {
 
   static final SupabaseClient _client = Supabase.instance.client;
   static const String publicBucket = 'photos';
+
+  /// Lève [StorageUnavailableException] si la cible n'a pas de Storage (pg).
+  static void assertAvailable() {
+    if (!EnvConfig.storageAvailable) throw const StorageUnavailableException();
+  }
+
   static const String privateBucket = 'documents';
 
   /// Au-delà de cette taille, une photo est recompressée avant l'envoi
@@ -102,6 +121,7 @@ class StorageService {
     required String filename,
     required String folder,
   }) async {
+    assertAvailable();
     final ownerId = AuthService.currentUser!.id;
     var uploadBytes = bytes;
     var ext = filename.contains('.')
@@ -166,6 +186,7 @@ class StorageService {
     required String path,
     String contentType = 'image/png',
   }) async {
+    assertAvailable();
     await _client.storage.from(privateBucket).uploadBinary(
           path,
           bytes,
@@ -193,6 +214,7 @@ class StorageService {
   /// quand même : URL valable 60 s et **jamais** gardée en cache mémoire.
   static Future<String> resolveUrl(String ref) async {
     if (!isPrivateRef(ref)) return ref;
+    assertAvailable();
     final path = pathOfRef(ref);
     if (isSignatureRef(ref) || isCoffreRef(ref)) {
       return _client.storage.from(privateBucket).createSignedUrl(path, 60);
@@ -214,6 +236,9 @@ class StorageService {
   /// Télécharge les octets d'un fichier, qu'il soit privé (`doc:`) ou public.
   /// Pour un fichier privé, passe par `download` (RLS) ; sinon par HTTP.
   static Future<Uint8List?> downloadBytes(String ref) async {
+    // Sans Storage, un fichier privé n'a pas d'octets à lire (→ icône
+    // « image cassée » dans PrivateImage, jamais une exception).
+    if (isPrivateRef(ref) && !EnvConfig.storageAvailable) return null;
     try {
       if (isPrivateRef(ref)) {
         return await _client.storage.from(privateBucket).download(pathOfRef(ref));
@@ -228,6 +253,8 @@ class StorageService {
   // ── Suppression ─────────────────────────────────────────────────────────--
 
   static Future<void> delete(String ref) async {
+    // Rien à supprimer là où il n'y a pas de Storage (pg) : sans effet.
+    if (!EnvConfig.storageAvailable) return;
     if (isPrivateRef(ref)) {
       await _client.storage.from(privateBucket).remove([pathOfRef(ref)]);
       _signedCache.remove(pathOfRef(ref));

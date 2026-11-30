@@ -1,5 +1,5 @@
 # MODE: IMPLEMENTATION
-HEARTBEAT: 2026-11-30T08:22:59+01:00
+HEARTBEAT: 2026-11-30T09:17:39+01:00
 Branche de travail : fix/e2e-colocation-2026-11 (aucun commit ; baseline des 272 fichiers déjà modifiés dans baseline_numstat.txt / baseline_files.txt)
 Plan et source de vérité : docs/tests/e2e-colocation-2026-11/plan.json (statut par item : todo/doing/done). Le gardien QA (qa-gardien) NE doit PAS agir tant que MODE = IMPLEMENTATION.
 
@@ -151,3 +151,8 @@ HEARTBEAT: 2026-11-20T20:01:54+01:00 — CONTINUE utilisateur : redémarrage Sup
 - (5) Contas pendentes : CRIAR Users_Client SÓ DEPOIS DA CONFIRMAÇÃO DO E-MAIL + LIMPEZA AUTOMÁTICA de contas nunca confirmadas. → etapa E4d (backend-spring + SQL) ANTES da E6 ; o agendador da purga entra na E10.
 - Decididos por omissão (recomendação do agente) : MIN_IPS=3 ; login_unlock abre sessão por prova de caixa ; estado do desafio em memória.
 - FILA : E4d → E6 → F1 go_router → JURÍDICO → PRODUTO → E7 + relatório completo → E8/E9/E10 → E11.
+
+## 2026-11-30T08:43:52+01:00 — E4d CONCLUÍDA, REVERIFICADA E COMMITADA (34af6de) ; E6 LANÇADA
+- E4d : Users_Client só na confirmação do e-mail (trigger em email_confirmed_at NULL→NOT NULL, idempotente, importados intactos) ; purge_unconfirmed_accounts (7 dias padrão, lote ≤ 1000) + UnconfirmedAccountPurgeTask (agendar na E10). Reverificação do condutor : 13 suítes SQL PASS (inclui t22, t23, t23b), mvn verify BUILD SUCCESS, dados recarregados TUDO OK. Agente : 331 unit + 110 IT, JaCoCo 97,9 %, gotrue-dart 24/24, 20 000 contas pendentes purgadas em 1,07 s.
+- INCIDENTE DE PROCESSO (resolvido) : o verificador de segredos acusou um « hash bcrypt » em pg_t23_purge_nao_confirmadas.sql mas o commit seguiu (a varredura não era uma TRAVA). Conferido : é um valor SINTÉTICO (sequência alfabética) e 0 dos 9 hashes reais coincidem → nada vazou. A partir de agora a varredura BARRA o commit (abortar se houver alerta, salvo fixtures sintéticas conhecidas).
+- FILA REORDENADA (E7 precisa de fotos e tempo real funcionando para testar o sistema completo) : E6 → E8 arquivos Garage → E9 realtime → E10 agendador (+ purga) → F1 go_router → JURÍDICO (A1–A3) → PRODUTO (4 itens) → E7 QA + RELATÓRIO COMPLETO → E11 (PARA e avisa).

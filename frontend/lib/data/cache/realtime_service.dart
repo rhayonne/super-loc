@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:habitafrance/config/env_config.dart';
 import 'package:habitafrance/data/cache/data_cache.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -50,8 +51,13 @@ class RealtimeService {
   ValueNotifier<int> entityRevision(String entity) =>
       _byEntity.putIfAbsent(entity, () => ValueNotifier<int>(0));
 
+  /// Le Realtime existe-t-il ET est-il activé ? Faux sur la cible `pg`
+  /// (le nouveau backend n'a pas encore d'équivalent — E9) : les écrans
+  /// retombent sur le cache + le rechargement à l'action/navigation.
+  static bool get available => enabled && EnvConfig.realtimeAvailable;
+
   void start() {
-    if (!enabled) return; // realtime désactivé (voir [enabled])
+    if (!available) return; // realtime désactivé (voir [enabled]) ou absent (pg)
     if (_started) return;
     _started = true;
     for (final entry in _tables.entries) {

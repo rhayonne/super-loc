@@ -266,6 +266,96 @@ void main() {
     });
   });
 
+  group('ResetPasswordPage — premier mot de passe après confirmation (E6)', () {
+    Future<void> pumpFirst(
+      WidgetTester tester, {
+      bool hasSession = true,
+      bool expired = false,
+      Future<PasswordResult> Function(String)? updater,
+      VoidCallback? onDone,
+    }) async {
+      tester.view.physicalSize = const Size(700, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResetPasswordPage(
+            firstPassword: true,
+            expired: expired,
+            hasSession: () => hasSession,
+            updater: updater,
+            onDone: onDone,
+          ),
+        ),
+      );
+    }
+
+    testWidgets('titre « Choisir mon mot de passe » + règle avant la saisie',
+        (tester) async {
+      await pumpFirst(tester);
+      expect(find.text('Choisir mon mot de passe'), findsOneWidget);
+      expect(find.text('Choisir un nouveau mot de passe'), findsNothing);
+      expect(find.text(PasswordRules.hint), findsOneWidget);
+      expect(find.textContaining('e-mail est confirmée'), findsOneWidget);
+      expect(_field('Mot de passe'), findsOneWidget);
+    });
+
+    testWidgets('succès : « Votre compte est prêt » puis Continuer',
+        (tester) async {
+      String? sent;
+      var done = false;
+      await pumpFirst(
+        tester,
+        updater: (p) async {
+          sent = p;
+          return const PasswordResult.success('ok');
+        },
+        onDone: () => done = true,
+      );
+      await tester.enterText(_field('Mot de passe'), 'longenough1');
+      await tester.enterText(_field('Confirmer le mot de passe'), 'longenough1');
+      await tester.tap(find.text('Enregistrer le mot de passe'));
+      await tester.pump();
+      await tester.pump();
+      expect(sent, 'longenough1');
+      expect(find.text('Votre compte est prêt'), findsOneWidget);
+      expect(find.text('Mot de passe modifié'), findsNothing);
+      await tester.tap(find.text('Continuer'));
+      expect(done, isTrue);
+    });
+
+    testWidgets('la même règle de 8 caractères s\'applique', (tester) async {
+      var calls = 0;
+      await pumpFirst(tester, updater: (p) async {
+        calls++;
+        return const PasswordResult.success('ok');
+      });
+      await tester.enterText(_field('Mot de passe'), 'court');
+      await tester.enterText(_field('Confirmer le mot de passe'), 'court');
+      await tester.tap(find.text('Enregistrer le mot de passe'));
+      await tester.pump();
+      expect(find.textContaining('au moins 8 caractères'), findsWidgets);
+      expect(calls, 0);
+    });
+
+    testWidgets('sans session limitée : expiré, avec la sortie « Mot de passe '
+        'oublié » expliquée', (tester) async {
+      await pumpFirst(tester, hasSession: false);
+      expect(find.text('Lien expiré ou déjà utilisé'), findsOneWidget);
+      expect(find.textContaining('Mot de passe oublié'), findsWidgets);
+      expect(find.textContaining('confirmation'), findsWidgets);
+    });
+  });
+
+  group('expiredLinkText — lien de confirmation', () {
+    test('ne parle ni d\'invitation ni de réinitialisation', () {
+      final t = expiredLinkText(firstPassword: true);
+      expect(t, contains('confirmation'));
+      expect(t, contains('Mot de passe oublié'));
+      expect(t, isNot(contains('invité')));
+    });
+  });
+
   group('ChangePasswordSection', () {
     testWidgets('validations puis appel avec ancien + nouveau', (tester) async {
       final calls = <(String, String)>[];

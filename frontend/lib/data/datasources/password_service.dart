@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import 'package:habitafrance/config/env_config.dart';
+import 'package:habitafrance/data/datasources/auth_service.dart';
+import 'package:habitafrance/data/datasources/pg_auth_flow.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Règles de mot de passe **partagées** par tous les écrans qui en demandent un
@@ -206,6 +208,12 @@ class PasswordService {
 
   static GoTrueClient get _auth => Supabase.instance.client.auth;
 
+  /// Parcours du nouveau backend (cible `pg`) — remplaçable en test.
+  @visibleForTesting
+  static PgAuthFlow Function()? pgFlowOverride;
+
+  static PgAuthFlow get _pgFlow => (pgFlowOverride ?? () => AuthService.pgFlow)();
+
   /// Session active ? (à la réception d'un lien de récupération valide,
   /// supabase_flutter ouvre une session temporaire.)
   static bool get hasSession => _auth.currentSession != null;
@@ -261,7 +269,20 @@ class PasswordService {
 
   /// Définit un nouveau mot de passe pour la session courante (récupération
   /// ou changement).
-  static Future<PasswordResult> updatePassword(String newPassword) async {
+  ///
+  /// [completeInvitation] : fin d'inscription d'un locataire invité — sur
+  /// Supabase on baisse aussi le drapeau `needs_completion` ; sur le nouveau
+  /// backend c'est `POST /password/change` qui le fait (session de lien).
+  static Future<PasswordResult> updatePassword(
+    String newPassword, {
+    bool completeInvitation = false,
+  }) async {
+    // Nouveau backend : `PUT /user` refuse la senha (422) — c'est
+    // `POST /auth/v1/password/change` (session issue d'un lien, sans ancien
+    // mot de passe pendant 15 min).
+    if (EnvConfig.usesOwnBackend) {
+      return _pgFlow.changePassword(newPassword: newPassword);
+    }
     if (!hasSession) {
       return const PasswordResult.failure(
         'Lien expiré ou déjà utilisé.',
@@ -270,7 +291,12 @@ class PasswordService {
     }
     try {
       await _auth
-          .updateUser(UserAttributes(password: newPassword))
+          .updateUser(
+            UserAttributes(
+              password: newPassword,
+              data: completeInvitation ? {'needs_completion': false} : null,
+            ),
+          )
           .timeout(const Duration(seconds: 20));
       return const PasswordResult.success(changedMessage);
     } on AuthRetryableFetchException {
@@ -379,6 +405,11 @@ class PasswordService {
     required String current,
     required String next,
   }) async {
+    // Nouveau backend : une seule requête (l'ancien mot de passe est vérifié
+    // côté serveur, sans passer par `/token` : pas de double délai progressif).
+    if (EnvConfig.usesOwnBackend) {
+      return _pgFlow.changePassword(newPassword: next, currentPassword: current);
+    }
     final email = _auth.currentUser?.email;
     if (email == null || email.isEmpty) {
       return const PasswordResult.failure(

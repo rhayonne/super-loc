@@ -3,7 +3,9 @@ import 'package:habitafrance/presentation/widgets/app_date_picker.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
 import 'package:intl/intl.dart';
+import 'package:habitafrance/config/env_config.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
+import 'package:habitafrance/presentation/users/signup_messages.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/utils/email_field.dart';
 import 'package:habitafrance/utils/phone_field.dart';
@@ -17,7 +19,13 @@ import 'package:habitafrance/presentation/login_dialog.dart' show resumeContactI
 import 'package:habitafrance/presentation/widgets/app_button.dart';
 
 class CrierCompteLocatairePage extends StatefulWidget {
-  const CrierCompteLocatairePage({super.key});
+  /// Demande-t-on un mot de passe à l'inscription ? `null` = selon la cible :
+  /// **oui** sur Supabase (GoTrue l'exige), **non** sur le nouveau backend, où
+  /// le mot de passe n'est choisi qu'**après** la confirmation de l'e-mail
+  /// (E4c). Injectable pour les tests.
+  final bool? askPassword;
+
+  const CrierCompteLocatairePage({super.key, this.askPassword});
 
   @override
   State<CrierCompteLocatairePage> createState() =>
@@ -30,6 +38,8 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
   bool _obscurePwd = true;
   bool _obscureConfirm = true;
   int? _previewAge;
+
+  bool get _askPassword => widget.askPassword ?? !EnvConfig.usesOwnBackend;
 
   static int? _computeAge(DateTime dob) {
     final now = DateTime.now();
@@ -60,7 +70,7 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
     try {
       final fullName = (values['full_name'] as String).trim();
       final email = (values['email'] as String).trim();
-      final password = values['password'] as String;
+      final password = _askPassword ? values['password'] as String : null;
       final phone = (values['phone'] as String?)?.trim();
       final dob = values['date_of_birth'] as DateTime?;
       final age = dob != null ? _computeAge(dob) : null;
@@ -103,21 +113,24 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
   }
 
   void _showSuccessDialog({bool retourAnnonce = false}) {
+    final own = !_askPassword;
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
         title: const Text('Vérifiez vos e-mails'),
         content: Text(
-          'Un e-mail de confirmation a été envoyé à votre adresse.\n\n'
-          'Cliquez sur le lien pour activer votre compte, '
-          'puis revenez vous connecter.'
-          '${retourAnnonce ? '\n\nAprès votre connexion, nous vous ramènerons '
-              'à l\'annonce que vous vouliez contacter.' : ''}',
+          signupSuccessContent(
+            ownBackend: own,
+            proprietaire: false,
+            retourAnnonce: retourAnnonce,
+          ),
         ),
         actions: [
           AppButton.primary(
-            label: 'Se connecter',
+            // Nouveau backend : pas encore de mot de passe → « se connecter »
+            // serait trompeur ; on revient à l'accueil en attendant l'e-mail.
+            label: own ? "Retour à l'accueil" : 'Se connecter',
             onPressed: () {
               Navigator.of(context).pop();
               Navigator.of(context).pushReplacementNamed('/');
@@ -166,7 +179,11 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
                     Text('Créez votre compte', style: AppTypography.headlineMd),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'Remplissez le formulaire ci-dessous pour créer votre compte locataire.',
+                      _askPassword
+                          ? 'Remplissez le formulaire ci-dessous pour créer votre compte locataire.'
+                          : 'Remplissez le formulaire ci-dessous. Vous choisirez '
+                                'votre mot de passe après avoir confirmé votre '
+                                'adresse e-mail.',
                       style: AppTypography.bodyMd.copyWith(
                         color: AppColors.onSurfaceVariant,
                       ),
@@ -253,6 +270,7 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
                     ],
                     const SizedBox(height: AppSpacing.md),
 
+                    if (_askPassword) ...[
                     // ── Mot de passe ─────────────────────────────────────
                     FormBuilderTextField(
                       name: 'password',
@@ -328,7 +346,7 @@ class _CrierCompteLocatairePageState extends State<CrierCompteLocatairePage> {
                       },
                     ),
                     const SizedBox(height: AppSpacing.xl),
-
+                    ],
                     AppButton.primary(
                       label: 'Créer mon compte',
                       fullWidth: true,

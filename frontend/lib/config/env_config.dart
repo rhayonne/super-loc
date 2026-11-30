@@ -9,15 +9,21 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 /// - [cloud]  : projet Supabase cloud historique (`la_coloc`). Reste la cible
 ///   par défaut du build **prod** tant que l'instance Coolify n'est servie
 ///   qu'en HTTP (une page HTTPS ne peut pas appeler une API HTTP).
+/// - [pg]     : **nouveau backend** (E6) — Postgres « pur » + PostgREST +
+///   backend Java/Spring, derrière un gateway unique (`infra/docker/gateway`).
+///   L'auth n'est plus GoTrue (voir `PgAuthApi`) ; Storage et Realtime n'existent
+///   pas encore (E8/E9) : `EnvConfig.storageAvailable`/`realtimeAvailable` = faux.
 enum DbTarget {
   local,
   online,
-  cloud;
+  cloud,
+  pg;
 
   static DbTarget? tryParse(String? raw) => switch (raw?.trim().toLowerCase()) {
     'local' => DbTarget.local,
     'online' || 'coolify' => DbTarget.online,
     'cloud' => DbTarget.cloud,
+    'pg' || 'postgres' => DbTarget.pg,
     _ => null,
   };
 }
@@ -28,21 +34,23 @@ enum DbTarget {
 ///
 /// 1. **ENV** (`dev` | `prod`, défaut `dev`) — choisit le fichier `.env.dev` /
 ///    `.env.prod` (URL de confirmation d'e-mail, override d'adresse de test…).
-/// 2. **DB_TARGET** (`local` | `online` | `cloud`) — choisit la base Supabase.
+/// 2. **DB_TARGET** (`local` | `online` | `cloud` | `pg`) — choisit la base.
 ///    Ordre de priorité :
 ///    `--dart-define=DB_TARGET=…` › clé `DB_TARGET` du fichier `.env` ›
 ///    défaut (`local` en dev, `cloud` en prod).
 ///
 /// Chaque cible a son couple URL/clé dans le `.env` :
 /// `SUPA_URL_LOCAL`/`SUP_ANNON_KEY_LOCAL`,
-/// `SUPA_URL_ONLINE`/`SUP_ANNON_KEY_ONLINE` (Coolify) et
-/// `SUPA_URL_CLOUD`/`SUP_ANNON_KEY_CLOUD`. Les anciennes clés
+/// `SUPA_URL_ONLINE`/`SUP_ANNON_KEY_ONLINE` (Coolify),
+/// `SUPA_URL_CLOUD`/`SUP_ANNON_KEY_CLOUD` et `SUPA_URL_PG`/`SUP_ANNON_KEY_PG`
+/// (URL du gateway + jeton `anon` JWT, public par conception). Les anciennes clés
 /// `SUPA_URL`/`SUP_ANNON_KEY` restent lues en repli (cible cloud).
 ///
 /// Exemples :
 /// ```
 /// fvm flutter run                                   # dev + base locale (défaut)
 /// fvm flutter run --dart-define=DB_TARGET=online    # dev + Supabase Coolify
+/// fvm flutter run --dart-define=DB_TARGET=pg        # dev + nouveau backend
 /// fvm flutter build web --dart-define=ENV=prod      # prod (DB_TARGET du .env.prod)
 /// ```
 ///
@@ -74,10 +82,33 @@ class EnvConfig {
 
   static bool get isLocalDb => dbTarget == DbTarget.local;
 
+  /// La cible courante est-elle le **nouveau backend** (Postgres + backend
+  /// Java) plutôt qu'un Supabase ? Pilote tout ce qui diffère côté client :
+  /// inscription sans mot de passe, liens `?ott=&k=`, `/password/change`…
+  ///
+  /// **Ne lève jamais** : `.env` non chargé (tests) → faux, comportement
+  /// Supabase historique.
+  static bool get usesOwnBackend {
+    try {
+      return dbTarget == DbTarget.pg;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Le Storage (photos/documents, E8) existe-t-il sur la cible courante ?
+  /// Faux sur [DbTarget.pg] tant que l'E8 n'est pas livrée.
+  static bool get storageAvailable => !usesOwnBackend;
+
+  /// Le Realtime (E9) existe-t-il sur la cible courante ? Faux sur
+  /// [DbTarget.pg] : les écrans retombent sur cache + rechargement.
+  static bool get realtimeAvailable => !usesOwnBackend;
+
   /// URL de l'API Supabase de la cible courante.
   static String get supabaseUrl => switch (dbTarget) {
     DbTarget.local => dotenv.get('SUPA_URL_LOCAL'),
     DbTarget.online => dotenv.get('SUPA_URL_ONLINE'),
+    DbTarget.pg => dotenv.get('SUPA_URL_PG'),
     // `maybeGet ?? get` : un `fallback:` serait évalué même quand la clé
     // principale existe (et lèverait si l'ancienne clé est absente).
     DbTarget.cloud =>
@@ -92,6 +123,8 @@ class EnvConfig {
   /// Pro). Défaut : **activé en local et sur Coolify** (imgproxy tourne),
   /// **désactivé sur le cloud** (plan Free → `403 FeatureNotEnabled`).
   static bool get imageTransformEnabled {
+    // Pas de Storage (donc pas d'imgproxy) sur le nouveau backend.
+    if (usesOwnBackend) return false;
     final raw = dotenv.maybeGet(
       'IMAGE_TRANSFORM_${dbTarget.name.toUpperCase()}',
     );
@@ -103,6 +136,7 @@ class EnvConfig {
   static String get supabaseAnonKey => switch (dbTarget) {
     DbTarget.local => dotenv.get('SUP_ANNON_KEY_LOCAL'),
     DbTarget.online => dotenv.get('SUP_ANNON_KEY_ONLINE'),
+    DbTarget.pg => dotenv.get('SUP_ANNON_KEY_PG'),
     DbTarget.cloud =>
       dotenv.maybeGet('SUP_ANNON_KEY_CLOUD') ?? dotenv.get('SUP_ANNON_KEY'),
   };

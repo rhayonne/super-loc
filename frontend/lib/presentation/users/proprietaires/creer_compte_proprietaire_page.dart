@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
+import 'package:habitafrance/config/env_config.dart';
 import 'package:habitafrance/data/datasources/auth_service.dart';
+import 'package:habitafrance/presentation/users/signup_messages.dart';
 import 'package:habitafrance/data/models/users_client.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/utils/email_field.dart';
@@ -14,7 +16,10 @@ import 'package:habitafrance/utils/auth_error.dart';
 import 'package:habitafrance/utils/responsive_form_wrapper.dart';
 
 class CrierCompteProprietairePage extends StatefulWidget {
-  const CrierCompteProprietairePage({super.key});
+  /// Voir `CrierCompteLocatairePage.askPassword`.
+  final bool? askPassword;
+
+  const CrierCompteProprietairePage({super.key, this.askPassword});
 
   @override
   State<CrierCompteProprietairePage> createState() =>
@@ -27,6 +32,8 @@ class _CrierCompteProprietairePageState
   bool _isLoading = false;
   bool _obscurePwd = true;
   bool _obscureConfirm = true;
+
+  bool get _askPassword => widget.askPassword ?? !EnvConfig.usesOwnBackend;
 
   /// Une erreur déjà affichée est ré-évaluée à chaque frappe : elle disparaît
   /// dès que la valeur devient correcte (sinon elle restait rouge jusqu'au
@@ -49,7 +56,7 @@ class _CrierCompteProprietairePageState
       final email = (values['email'] as String).trim();
       final phone = values['phone'] as String?;
       final note = (values['note'] as String?)?.trim();
-      final password = values['password'] as String;
+      final password = _askPassword ? values['password'] as String : null;
 
       await AuthService.signUp(
         email: email,
@@ -57,10 +64,17 @@ class _CrierCompteProprietairePageState
         type: UserType.proprietaire,
         fullName: fullName,
         phone: phone,
+        note: note,
       );
 
-      // Notificação ao admin — best-effort, não bloqueia
-      AuthService.notifyProprietaireRegistration(email: email, note: note);
+      // Notificação ao admin — best-effort, não bloqueia.
+      // Supabase: logo agora (a conta já existe). Novo backend: o perfil só
+      // nasce na confirmação do e-mail, então `notify-proprietaire` responderia
+      // `no_recent_signup` — a chamada é feita depois do `password/set`
+      // (AuthService.pgFlow.afterFirstPassword), com a [note] guardada.
+      if (_askPassword) {
+        AuthService.notifyProprietaireRegistration(email: email, note: note);
+      }
 
       if (!mounted) return;
       _showSuccessDialog();
@@ -79,19 +93,18 @@ class _CrierCompteProprietairePageState
   }
 
   void _showSuccessDialog() {
+    final own = !_askPassword;
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
-        title: const Text('Demande enregistrée'),
-        content: const Text(
-          'Votre dossier a bien été transmis.\n\n'
-          'Consultez vos e-mails pour confirmer votre adresse, '
-          'puis attendez l\'activation de votre compte par un administrateur.',
+        title: Text(own ? 'Vérifiez vos e-mails' : 'Demande enregistrée'),
+        content: Text(
+          signupSuccessContent(ownBackend: own, proprietaire: true),
         ),
         actions: [
           AppButton.primary(
-            label: 'Se connecter',
+            label: own ? "Retour à l'accueil" : 'Se connecter',
             onPressed: () {
               Navigator.of(context).pop();
               Navigator.of(context).pushReplacementNamed('/');
@@ -145,7 +158,10 @@ class _CrierCompteProprietairePageState
                         'est transmise à un administrateur de la plateforme, '
                         'qui activera votre compte. Vous recevrez alors un '
                         'e-mail avec les détails de l\'activation et le lien '
-                        'pour accéder à votre espace.',
+                        'pour accéder à votre espace.'
+                        '${_askPassword ? '' : ' Vous choisirez votre mot de '
+                              'passe après avoir confirmé votre adresse '
+                              'e-mail.'}',
                         style: AppTypography.bodyMd.copyWith(
                           color: AppColors.onSurfaceVariant,
                         ),
@@ -177,6 +193,7 @@ class _CrierCompteProprietairePageState
                       PhoneField(name: 'phone', labelText: 'Téléphone (facultatif)'),
                       const SizedBox(height: AppSpacing.md),
 
+                      if (_askPassword) ...[
                       FormBuilderTextField(
                         name: 'password',
                         autofillHints: const [AutofillHints.newPassword],
@@ -244,7 +261,7 @@ class _CrierCompteProprietairePageState
                         },
                       ),
                       const SizedBox(height: AppSpacing.md),
-
+                      ],
                       FormBuilderTextField(
                         name: 'note',
                         maxLines: 3,
