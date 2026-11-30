@@ -39,9 +39,14 @@ mixin RealtimeRefreshMixin<T extends StatefulWidget> on State<T> {
     }
     _listener = () {
       if (!mounted) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) onRealtimeChange();
-      });
+      // `addPostFrameCallback` NÃO agenda um quadro : numa tela ociosa (o
+      // usuário só olha a conversa) o rafraîchissement ficaria preso até o
+      // próximo gesto. `scheduleFrame()` garante que o callback rode já.
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (mounted) onRealtimeChange();
+        })
+        ..scheduleFrame();
     };
     _source!.addListener(_listener);
   }

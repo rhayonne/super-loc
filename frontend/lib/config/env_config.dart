@@ -12,8 +12,8 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 /// - [pg]     : **nouveau backend** (E6) — Postgres « pur » + PostgREST +
 ///   backend Java/Spring, derrière un gateway unique (`infra/docker/gateway`).
 ///   L'auth n'est plus GoTrue (voir `PgAuthApi`) ; les fichiers passent par
-///   `PgStorageApi` (E8b, Garage S3 via le gateway) ; le Realtime n'existe pas
-///   encore (E9) : `EnvConfig.realtimeAvailable` = faux.
+///   `PgStorageApi` (E8b, Garage S3 via le gateway) ; le temps réel passe par le
+///   flux SSE du backend (E9a/E9b, `RealtimeSseClient`).
 enum DbTarget {
   local,
   online,
@@ -97,9 +97,10 @@ class EnvConfig {
     }
   }
 
-  /// Le Realtime (E9) existe-t-il sur la cible courante ? Faux sur
-  /// [DbTarget.pg] : les écrans retombent sur cache + rechargement.
-  static bool get realtimeAvailable => !usesOwnBackend;
+  /// Le Realtime existe-t-il sur la cible courante ? **Vrai partout** depuis la
+  /// E9b : Supabase Realtime sur `local`/`online`/`cloud`, flux SSE du backend
+  /// (`/realtime/v1/stream`) sur [DbTarget.pg].
+  static bool get realtimeAvailable => true;
 
   /// URL de l'API Supabase de la cible courante.
   static String get supabaseUrl => switch (dbTarget) {

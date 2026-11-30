@@ -1,5 +1,5 @@
 # MODE: IMPLEMENTATION
-HEARTBEAT: 2026-11-30T16:56:19+01:00
+HEARTBEAT: 2026-11-30T18:26:39+01:00
 Branche de travail : fix/e2e-colocation-2026-11 (aucun commit ; baseline des 272 fichiers déjà modifiés dans baseline_numstat.txt / baseline_files.txt)
 Plan et source de vérité : docs/tests/e2e-colocation-2026-11/plan.json (statut par item : todo/doing/done). Le gardien QA (qa-gardien) NE doit PAS agir tant que MODE = IMPLEMENTATION.
 
@@ -195,3 +195,12 @@ HEARTBEAT: 2026-11-20T20:01:54+01:00 — CONTINUE utilisateur : redémarrage Sup
 - DECISÃO adotada (recomendação do agente) : -Xmx 96m→160m e mem_limit 256m→352m (API_JAVA_OPTS/API_MEM_LIMIT) — com 96m dava OOM com ≤ 100 streams. Total do api ≈ 163–220 MiB (< 810 MiB do Supabase antigo).
 - Pendências E9b : reabrir o stream com o token atual a cada ~15 min ; não verificados : fetch real do Flutter web em streaming, buffering do proxy do Coolify, build nativo GraalVM.
 - Reverificação do condutor (sandbox vazio → run_pg_tests → verify.sh → restore → verify_restore) INICIADA ~16:5x ; ao passar : commit + push dev + lançar E9b.
+
+## 2026-11-30T16:59:29+01:00 — E9a REVERIFICADA E COMMITADA (be7e78d) ; E9b LANÇADA
+- Reverificação do condutor : sandbox vazio → 15 suítes SQL PASS (T24, T24b novos) → mvn verify BUILD SUCCESS → dados recarregados TUDO OK. Push dev OK (327de8a..be7e78d).
+- E9b (general-purpose) : RealtimeService do app no alvo pg via SSE (package:http streaming), resync, reabrir stream a cada ~15 min com token atual, 401/429/sessão limitada, alvos Supabase intactos, contrato real e9b_contract.sh.
+- FILA : E9b → RGPD delete-account → E10 → F1 → JURÍDICO → PRODUTO → E7 + relatório → E11.
+
+## 2026-11-30T18:26:39+01:00 — LIMITE (5 h) na E9b ; RETOMADA após o reset 18:10
+- E9b (general-purpose) parou por rate_limit (reset 18:10) com pouco avanço : realtime_protocol.dart, sse_frame_parser.dart e testes do parser. Trabalho parcial revisado (0 segredo, 0 conteúdo suspeito). Retomada via SendMessage ao MESMO agente às ~18:30.
+- Ambiente sadio : docker natif, qemu 0, RAM 7,2 Go, supabase 54/54, sandbox 54/54 (9 usuários), backup OK, 0 órfão, 0 secret suivi.

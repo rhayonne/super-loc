@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:habitafrance/config/env_config.dart';
 import 'package:habitafrance/data/cache/realtime_service.dart';
 import 'package:habitafrance/data/datasources/pg_storage_api.dart';
 import 'package:habitafrance/data/datasources/storage_service.dart';
@@ -335,8 +336,12 @@ void main() {
       }
     });
 
-    test('le Realtime reste indisponible (E9)', () {
-      expect(RealtimeService.available, isFalse);
+    test('o Realtime passa a existir em pg desde a E9b (fluxo SSE)', () {
+      expect(RealtimeService.available, isTrue);
+      expect(
+        RealtimeService.transportFor(DbTarget.pg),
+        RealtimeTransport.sse,
+      );
     });
   });
 

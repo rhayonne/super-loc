@@ -138,7 +138,7 @@ Novo widget **`PhotoUnavailable`** (`presentation/widgets/photo_unavailable.dart
 | Assinaturas (gravação, cópia para o EDL, leitura sem cache, PDFs) | ✅ |
 | Referências antigas quebradas | placeholder « indisponível » ✅ (as 28 continuam sem arquivo; ver decisão 1) |
 | Miniaturas | ❌ não existem (Garage sem imgproxy): original servido (limite 20 Mo por foto, mas o app comprime a ≤ 4 MB) |
-| **Realtime** | ❌ continua desligado — **E9** |
+| **Realtime** | ✅ desde a **E9b** (SSE, ver seção abaixo) *(estado da E8b: desligado)* |
 | **UI no navegador** | ⚠️ **não verificada** (regra: sem agente de navegador). CORS provado por preflight com os cabeçalhos exatos do app, **não** por um `fetch` real do Flutter web |
 
 ### E8b.6 Diferenças de contrato, riscos e decisões que dependem de você
@@ -150,3 +150,50 @@ Novo widget **`PhotoUnavailable`** (`presentation/widgets/photo_unavailable.dart
 6. **Não verificado**: fetch real do Flutter web (CORS), PUT atrás de um proxy de produção que reescreva o corpo, fotos > 10 Mo de EDL vindas de câmeras que a compressão não consiga ler, `Retry-After` real do 429 em UI.
 7. Dívida preexistente (RGPD, F1): `delete-account` continua sem apagar os arquivos do cofre — agora em Garage (o backend de E8a não cobre).
 
+
+---
+
+## E9b — tempo real no alvo `DB_TARGET=pg` (SSE do backend, E9a) — 30/11/2026
+
+> **Nada commitado, nenhum push.** `backend/`, migrations, contêineres `supabase_*` e Coolify não foram tocados. Só `frontend/`, `scripts/api/e9b_contract.sh` e esta documentação. Os alvos `local`/`online`/`cloud` mantêm **exatamente** o caminho Supabase (`_tables`, canais `postgres_changes`, `enabled`).
+
+### E9b.1 O que mudou
+| Peça | Onde | Notas |
+|---|---|---|
+| Parser SSE **puro** | `lib/data/cache/sse_frame_parser.dart` (`parseSse`) | `\n`/`\r\n`/`\r`, `data:` multilinha, `id:`/`retry:`, comentários (`: hb`), BOM, UTF-8 multi-byte cortado entre chunks. **Sem `async*`** de propósito: cancelar um gerador suspenso num `await` só propagaria o cancelamento no próximo `yield` (nunca, num fluxo silencioso) |
+| Sinais + decisões puras + backoff | `lib/data/cache/realtime_protocol.dart` | quadro → `RealtimeChange/Resync/Ready/Bye`; `prefixesToInvalidate(signal, tables)`; `RealtimeBackoff` 1→30 s, jitter equilibrado (½–1×); 429: piso 30 s, até 5 min, respeita `Retry-After`, jitter só para cima |
+| Cliente do fluxo | `lib/data/cache/realtime_sse_client.dart` (`RealtimeSseClient`) | `package:http` (fetch/ReadableStream no web), `Authorization: Bearer`, `Accept: text/event-stream`, `Last-Event-ID`. Um `http.Client` novo por conexão; geração (`_gen`) invalida callbacks de conexões substituídas; `runZonedGuarded` por conexão (AbortError do navegador não vira erro não capturado). Tudo temporal é injetável |
+| Serviço | `lib/data/cache/realtime_service.dart` | `transportFor(DbTarget)`: `pg` → SSE, resto → Supabase. `change` → `_invalidate({prefixo})` (mesmo comportamento de antes); `resync`/`ready resumed:false` → os 3 prefixos com **uma** subida da revisão global + uma por entidade (uma tela que observa várias entidades não recarrega 3×). Singleton agora substituível em teste (`debugInstance`, `RealtimeService.custom`) e `Supabase.instance` só é tocado nos caminhos Supabase/token |
+| `EnvConfig.realtimeAvailable` | `config/env_config.dart` | verdadeiro em **todos** os alvos |
+| **Correção de um defeito latente do mixin** | `realtime_refresh_mixin.dart` | `addPostFrameCallback` **não agenda quadro**: numa tela ociosa o refresh ficava preso até o próximo gesto. Agora também chama `scheduleFrame()` (o teste de fluxo ficou vermelho sem isso). Vale também para os alvos Supabase (só melhora) |
+
+### E9b.2 Comportamento resiliente (decisões)
+- **Jeton**: sempre o **atual** (`currentSession`; renovado se expira em < 30 s). Reabertura **proativa 20 s antes do `exp`** (de `ready.expires_at`), reabertura imediata em `tokenRefreshed` (`onAuthStateChange`) e **imediata** em `bye token_expired` (fluxo normal a cada ~15 min). Com `Last-Event-ID` o servidor rejoga o que faltou.
+- **`ready resumed:true` NÃO invalida o cache** (interpretação do contrato § 13.2: o servidor já reenviou; invalidar a cada rotação do jeito anularia o anel de replay). Invalida: `resync`, `ready resumed:false` (conexão nova ou cursor não retomado) e `change` ilegível. `resync` também zera o cursor local.
+- **Backoff só zera após conexão estável** (≥ 5 s depois do `ready`), não no `ready` em si — desvio deliberado do texto « zerar depois de um ready », para que um servidor que aceita e fecha na hora não seja chamado a cada 1 s.
+- **401**: uma renovação de sessão (`refreshSession`) e nova tentativa na hora; 2º 401 seguido ou renovação falha → **para** (`unauthorized`; o fluxo `onAuthStateChange`/« session expirée » existente cuida do resto — não há `signOut` aqui). **429**: espera longa (≥ 30 s + jitter, `Retry-After`), crescente. **404/501**: para (`unsupported`). **5xx/rede**: backoff.
+- **Sessão limitada** (« définir mot de passe »): `PgAuthFlow` nunca a entrega ao `setSession`, logo `currentSession == null` → o provedor devolve `null` → **nenhuma requisição**. Provado também no contrato real (token limitado → 401 → para).
+- **Veilador de silêncio**: 45 s sem nenhum byte (heartbeat é de 15 s) → derruba e reconecta (conexão meio-aberta / proxy que tampona). Timeout de conexão (20 s) só nos cabeçalhos, nunca no corpo.
+- **Logout/`stop()`**: cancela assinatura, fecha o cliente, limpa timers e curso (o próximo `start()` pode ser de outra conta), `DataCache.clear()`. Parada interna (sem sessão/401/501) devolve o serviço a « parado »: um novo `start()` tenta de novo.
+- Nenhum jeton em log, em mensagem de erro ou em URL.
+
+### E9b.3 Verificação (números medidos em 30/11/2026)
+| | |
+|---|---|
+| Testes novos | parser 16 · protocolo 17 · cliente SSE 30 (relógio e servidor falsos) · serviço 13 · fluxo ponta a ponta com a sonda de messagerie 1 · env/storage atualizados. Mutação: remover a trava « 1 renovação por 401 » derrubou o teste de 401 |
+| `fvm flutter analyze` | **No issues found** |
+| Suíte completa (`--concurrency=2`) | **1882 verdes, 7 ignorados** (era ≥ 1805) |
+| Contrato REAL (`scripts/api/e9b_contract.sh`, gateway + api + PostgREST + Mailpit + sandbox, 3 testes) | **3/3** : A (o app, `RealtimeService.instance` com o fio padrão e a sessão do `Supabase.instance`) recebe o `Messages` inserido por Camille via PostgREST sob RLS (cache `messages:` invalidado, `notifications:` intacto, revisão global +1); **C só recebe o seu** (1º `change` de C = a Notification dele; A e Camille não recebem o de C); `Demandes_Contact` UPDATE → A e Camille, não C; `reconnectNow()` → `ready resumed:true`; `stop()` → nada mais chega; sessão limitada e token ruim → 401 e para; sem sessão → nenhuma requisição; 6ª conexão do usuário → 429 e espera longa |
+| `build web --dart-define=DB_TARGET=pg --no-wasm-dry-run` | **OK**, 41,6 s |
+| Estado final | `api`, gateway e Mailpit **parados**; Garage e PostgREST de pé; sandbox **com os dados** : `verify_restore.sh` → « TUDO OK » |
+
+### E9b.4 O que passa a funcionar ao vivo no alvo `pg` × o que não está provado
+- ✅ Messagerie (fil de discussão e pastilhas), notificações do dashboard e demandes se atualizam sozinhas, só para quem a RLS deixa ler (os eventos chegam por destinatário; o conteúdo continua vindo do PostgREST).
+- ⚠️ **Não verificado**: `fetch`/`ReadableStream` real do Flutter **web** contra este servidor (sem agente de navegador; o contrato roda no Dart VM com `IOClient`; o build web só prova que compila); proxy do Coolify/Traefik com *buffering* de SSE ou *idle timeout* < 15 s; reconexão sob queda real da rede (o teste usa relógio falso; o `docker restart` do Postgres da E9a prova o lado do servidor).
+- A `MessagerieView` real não monta num teste sem Supabase: a cadeia SSE → serviço → cache → `RealtimeRefreshMixin` → tela é provada com uma **sonda** que replica o contrato dela (`watchedEntities {'demandes','messages'}`, leitura via `DataCache`); o contrato real cobre o serviço com o fio padrão.
+
+### E9b.5 Riscos e decisões que dependem de você
+1. **Hot restart do Flutter** em < 15 s pode dar 429 (teto 5 conexões/usuário, `Retry-After` 10 s no servidor; o cliente espera ≥ 30 s). Mudar para « expulsa a mais antiga » é no backend (§ 13.8.7).
+2. `ready resumed:false` na 1ª conexão invalida os 3 prefixos → **uma releitura extra** logo após o login (inofensiva; cobre o intervalo entre a carga inicial e o stream).
+3. Um `tokenRefreshed` reabre o fluxo (mesma conta, cursor mantido); abas múltiplas somam conexões (cada aba conta nas 5 do usuário).
+4. Backoff « zera após estável » (§ E9b.2) e « `resumed:true` não invalida » interpretam o contrato § 13.2/13.7 — me diga se prefere a leitura literal.

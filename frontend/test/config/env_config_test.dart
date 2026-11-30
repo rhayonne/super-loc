@@ -119,10 +119,10 @@ SUP_ANNON_KEY_PG=anon-pg
       expect(EnvConfig.usesOwnBackend, isFalse);
     });
 
-    test('Realtime / miniatures : indisponibles sur pg (E9 ; Garage sans imgproxy)',
-        () {
+    test('Realtime disponible sur pg depuis la E9b (SSE) ; miniatures non '
+        '(Garage sans imgproxy)', () {
       dotenv.loadFromString(envString: 'DB_TARGET=pg');
-      expect(EnvConfig.realtimeAvailable, isFalse);
+      expect(EnvConfig.realtimeAvailable, isTrue);
       expect(EnvConfig.imageTransformEnabled, isFalse);
       dotenv.loadFromString(envString: 'DB_TARGET=local');
       expect(EnvConfig.realtimeAvailable, isTrue);
