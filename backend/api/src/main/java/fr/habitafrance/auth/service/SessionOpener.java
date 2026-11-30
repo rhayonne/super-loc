@@ -1,6 +1,7 @@
 package fr.habitafrance.auth.service;
 
 import fr.habitafrance.auth.config.AuthProperties;
+import fr.habitafrance.auth.config.ProtectionProperties;
 import fr.habitafrance.auth.model.AuthUser;
 import fr.habitafrance.auth.model.ClientContext;
 import fr.habitafrance.auth.model.IssuedAccess;
@@ -18,22 +19,29 @@ public class SessionOpener {
   private final TokenGenerator tokens;
   private final AccessTokenIssuer issuer;
   private final long sessionTtlSeconds;
+  private final long setupSessionTtlSeconds;
 
   public SessionOpener(
       SessionRepository sessions,
       TokenGenerator tokens,
       AccessTokenIssuer issuer,
-      AuthProperties props) {
+      AuthProperties props,
+      ProtectionProperties protection) {
     this.sessions = sessions;
     this.tokens = tokens;
     this.issuer = issuer;
     this.sessionTtlSeconds = props.refreshTtlSeconds();
+    this.setupSessionTtlSeconds = protection.setupSessionTtlSeconds();
   }
 
-  /** Vida ABSOLUTA da sessão = refresh TTL (30 d), não a validade do access token. */
+  /**
+   * Vida ABSOLUTA da sessão = refresh TTL (30 d), não a validade do access token. A sessão LIMITADA
+   * do link de confirmação (só define a primeira senha) vive pouco: 30 min.
+   */
   public IssuedSession open(AuthUser user, SessionOrigin origin, ClientContext ctx) {
     RefreshToken refresh = tokens.newRefreshToken();
-    SessionId sid = sessions.create(user.id(), origin, sessionTtlSeconds, refresh.digest(), ctx);
+    long ttl = origin.isSetupOnly() ? setupSessionTtlSeconds : sessionTtlSeconds;
+    SessionId sid = sessions.create(user.id(), origin, ttl, refresh.digest(), ctx);
     return assemble(user, sid, origin, refresh);
   }
 

@@ -8,6 +8,9 @@ import fr.habitafrance.edl.model.EdlContext;
  * ver este EDL? » é SEMPRE da RLS (nunca reimplementada em Java).
  */
 public interface EdlAccess {
+  /** Mensagem ÚNICA de recusa: « não vejo » e « vejo mas não sou parte » não se distinguem. */
+  String DENIED_MESSAGE = "Accès refusé à cet état des lieux.";
+
   /**
    * Contexto do EDL se o chamador o vê (RLS); senão 403 (e 404 se o EDL sumiu entre as duas
    * leituras).

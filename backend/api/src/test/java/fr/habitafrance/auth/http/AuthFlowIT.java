@@ -34,9 +34,10 @@ class AuthFlowIT extends AuthHttpSupport {
 
   // ---------- signup / sessão / user
   @Test
-  void signup_e_neutro_sem_sessao_e_o_login_so_depois_de_confirmar_o_email() throws Exception {
+  void signup_so_com_email_e_neutro_sem_sessao_e_a_senha_so_nasce_depois_de_confirmar()
+      throws Exception {
     String email = email();
-    Api.Resp r = api().signup(email, SENHA, Map.of("full_name", "Jean Test"));
+    Api.Resp r = api().signupEmailOnly(email, Map.of("full_name", "Jean Test"));
     registra(email);
     assertThat(r.status()).isEqualTo(200);
     assertThat(r.header("x-supabase-api-version")).isEqualTo("2024-01-01");
@@ -47,26 +48,39 @@ class AuthFlowIT extends AuthHttpSupport {
     assertThat(r.body().path("identities").isArray()).isTrue();
     assertThat(r.body().path("user_metadata").size()).as("não ecoa metadata").isZero();
 
-    // antes de confirmar: senha CERTA => email_not_confirmed; senha ERRADA => genérico
-    Api.Resp antes = api().login(email, SENHA);
-    assertThat(antes.status()).isEqualTo(400);
-    assertThat(antes.code()).isEqualTo("email_not_confirmed");
+    // antes de confirmar NÃO existe senha: nenhuma tentativa entra e o erro é sempre o genérico
+    // (email_not_confirmed deixou de existir: ninguém tem senha antes de confirmar)
+    assertThat(api().login(email, SENHA).code()).isEqualTo("invalid_credentials");
+    loginDelay.reset();
     assertThat(api().login(email, "senhaErrada123").code()).isEqualTo("invalid_credentials");
 
-    // o link do e-mail (uso único) confirma e abre a sessão
+    // o link do e-mail (uso único) confirma o e-mail e abre uma sessão LIMITADA (definir a senha)
     String[] t = ottDoTexto(ultimoEmail(backgroundMock, email));
     assertThat(t[1]).isEqualTo("confirmation");
     Api.Resp red = api().post("/auth/v1/redeem", Map.of("token", t[0], "kind", t[1]));
     assertThat(red.status()).isEqualTo(200);
     assertThat(red.body().path("token_type").asString()).isEqualTo("bearer");
     assertThat(red.body().path("refresh_token").asString()).hasSize(43);
+    assertThat(red.body().path("kind").asString()).isEqualTo("confirmation");
+    assertThat(red.body().path("password_setup_required").asBoolean()).isTrue();
     assertThat(red.body().path("user").path("email").asString()).isEqualTo(email);
     assertThat(red.body().path("user").path("user_metadata").path("full_name").asString())
         .isEqualTo("Jean Test");
     assertThat(red.body().path("user").path("email_confirmed_at").isNull()).isFalse();
     assertThat(api().post("/auth/v1/redeem", Map.of("token", t[0])).code())
         .isEqualTo("otp_expired");
-    loginDelay.reset(); // a falha de senha errada acima atrasou o par (IP, conta) por 1 s
+    loginDelay.reset();
+    assertThat(api().login(email, SENHA).code())
+        .as("confirmou o e-mail mas ainda NÃO tem senha")
+        .isEqualTo("invalid_credentials");
+
+    // a primeira senha: devolve uma sessão NORMAL e só então o login com senha funciona
+    String limitado = red.body().path("access_token").asString();
+    Api.Resp def = api().setPassword(limitado, SENHA);
+    assertThat(def.status()).isEqualTo(200);
+    assertThat(def.body().path("access_token").asString()).isNotEqualTo(limitado);
+    assertThat(def.body().path("refresh_token").asString()).hasSize(43);
+    loginDelay.reset();
     assertThat(api().login(email, SENHA).status()).isEqualTo(200);
   }
 
@@ -74,14 +88,13 @@ class AuthFlowIT extends AuthHttpSupport {
   @Test
   void signup_de_email_existente_e_neutro_mesmo_formato_e_outro_email_sem_token() throws Exception {
     String existente = email();
-    cadastra(existente); // confirmada
+    cadastra(existente); // confirmada, com senha
     String novo = email();
     loginDelay.reset();
     limiter.reset();
-    Api.Resp a = api().signup(novo, SENHA, Map.of("full_name", "Novo"));
+    Api.Resp a = api().signupEmailOnly(novo, Map.of("full_name", "Novo"));
     registra(novo);
-    Api.Resp b =
-        api().signup(existente.toUpperCase(), "OutraSenha#99", Map.of("full_name", "Intruso"));
+    Api.Resp b = api().signupEmailOnly(existente.toUpperCase(), Map.of("full_name", "Intruso"));
     assertThat(a.status()).isEqualTo(200);
     assertThat(b.status()).isEqualTo(200);
     assertThat(b.body().propertyNames()).isEqualTo(a.body().propertyNames());
@@ -101,17 +114,16 @@ class AuthFlowIT extends AuthHttpSupport {
     assertThat(aviso.subject()).contains("déjà un compte");
     assertThat(aviso.text()).doesNotContain("ott=");
     assertThat(api().login(existente, SENHA).status()).isEqualTo(200);
-    assertThat(api().login(existente, "OutraSenha#99").code()).isEqualTo("invalid_credentials");
   }
 
   @Test
-  void signup_senha_fraca_e_email_invalido_continuam_422() throws Exception {
-    Api.Resp fraca = api().signup(email(), "curta", Map.of());
-    assertThat(fraca.status()).isEqualTo(422);
-    assertThat(fraca.code()).isEqualTo("weak_password");
-    assertThat(fraca.body().path("weak_password").path("reasons").get(0).asString())
-        .isEqualTo("length");
-    assertThat(api().signup("nao-e-email", SENHA, Map.of()).code())
+  void signup_ignora_qualquer_senha_enviada_e_email_invalido_continua_422() throws Exception {
+    // o app antigo (gotrue-dart) manda `password`: é descartada; senha fraca NÃO dá 422 aqui
+    String email = email();
+    Api.Resp fraca = api().signup(email, "curta", Map.of());
+    registra(email);
+    assertThat(fraca.status()).isEqualTo(200);
+    assertThat(api().signupEmailOnly("nao-e-email", Map.of()).code())
         .isEqualTo("email_address_invalid");
   }
 
@@ -121,11 +133,11 @@ class AuthFlowIT extends AuthHttpSupport {
     cadastra(existente);
     limiter.reset();
     String fantasma = email();
-    api().signup(existente, SENHA, Map.of());
-    api().signup(fantasma, SENHA, Map.of());
+    api().signupEmailOnly(existente, Map.of());
+    api().signupEmailOnly(fantasma, Map.of());
     registra(fantasma);
-    Api.Resp a = api().signup(existente, SENHA, Map.of());
-    Api.Resp b = api().signup(fantasma, SENHA, Map.of());
+    Api.Resp a = api().signupEmailOnly(existente, Map.of());
+    Api.Resp b = api().signupEmailOnly(fantasma, Map.of());
     assertThat(a.status()).isEqualTo(429);
     assertThat(b.status()).isEqualTo(429);
     assertThat(a.code()).isEqualTo("over_email_send_rate_limit");
@@ -133,30 +145,49 @@ class AuthFlowIT extends AuthHttpSupport {
   }
 
   @Test
-  void signup_de_conta_ainda_nao_confirmada_reenvia_o_link_e_o_ultimo_cadastro_define_a_senha()
-      throws Exception {
+  void signup_de_conta_ainda_sem_senha_reenvia_o_link_e_o_anterior_morre() throws Exception {
     String email = email();
-    api().signup(email, SENHA, Map.of());
+    api().signupEmailOnly(email, Map.of());
     registra(email);
+    String[] primeiro = ottDoTexto(ultimoEmail(backgroundMock, email));
     limiter.reset();
-    api().signup(email, "NovaSenha#2026", Map.of());
-    String[] t = ottDoTexto(ultimoEmail(backgroundMock, email));
-    assertThat(api().post("/auth/v1/redeem", Map.of("token", t[0], "kind", t[1])).status())
+    api().signupEmailOnly(email, Map.of());
+    String[] segundo = ottDoTexto(ultimoEmail(backgroundMock, email));
+    assertThat(segundo[0]).isNotEqualTo(primeiro[0]);
+    assertThat(api().post("/auth/v1/redeem", Map.of("token", primeiro[0])).code())
+        .as("o link antigo morreu")
+        .isEqualTo("otp_expired");
+    Api.Resp red = api().post("/auth/v1/redeem", Map.of("token", segundo[0], "kind", segundo[1]));
+    assertThat(red.status()).isEqualTo(200);
+    assertThat(api().setPassword(red.body().path("access_token").asString(), SENHA).status())
         .isEqualTo(200);
-    assertThat(api().login(email, "NovaSenha#2026").status()).isEqualTo(200);
-    assertThat(api().login(email, SENHA).code()).isEqualTo("invalid_credentials");
+    loginDelay.reset();
+    assertThat(api().login(email, SENHA).status()).isEqualTo(200);
   }
 
   @Test
-  void recuperar_a_senha_de_conta_nao_confirmada_tambem_confirma_o_email() throws Exception {
+  void recuperar_a_senha_de_conta_nao_confirmada_tambem_confirma_o_email_e_deixa_definir_a_senha()
+      throws Exception {
     String email = email();
-    api().signup(email, SENHA, Map.of());
+    api().signupEmailOnly(email, Map.of());
     registra(email);
     api().post("/auth/v1/recover", Map.of("email", email));
     String[] t = ottDoTexto(ultimoEmail(backgroundMock, email));
     assertThat(t[1]).isEqualTo("recovery");
     Api.Resp red = api().post("/auth/v1/redeem", Map.of("token", t[0], "kind", t[1]));
     assertThat(red.status()).isEqualTo(200);
+    assertThat(red.body().path("password_setup_required").asBoolean()).isFalse();
+    // quem provou a caixa define a senha pelo caminho de sempre (sessão de recovery, sem senha
+    // atual)
+    assertThat(
+            api()
+                .post(
+                    "/auth/v1/password/change",
+                    Map.of("new_password", SENHA),
+                    red.body().path("access_token").asString())
+                .status())
+        .isEqualTo(200);
+    loginDelay.reset();
     assertThat(api().login(email, SENHA).status()).isEqualTo(200);
   }
 

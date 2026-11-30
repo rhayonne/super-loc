@@ -30,9 +30,10 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 /**
- * O EDL é lido pela RLS do chamador ({@link EdlAccess#visibleContext}): sem direito, 403. Um envio
- * por destinatário (nunca um {@code To:} com todos os colocatários). Conta não ativada: o aviso sai
- * SEM link (gerar outro link de ativação invalidaria o do convite).
+ * O EDL é lido pela RLS do chamador ({@link EdlAccess#visibleContext}): sem direito, 403. Os
+ * eventos accepte/addition exigem ainda que o chamador seja locatário/preneur do EDL (mesmo 403).
+ * Um envio por destinatário (nunca um {@code To:} com todos os colocatários). Conta não ativada: o
+ * aviso sai SEM link (gerar outro link de ativação invalidaria o do convite).
  */
 @Service
 public class DefaultEdlNoticeService implements EdlNoticeService {
@@ -75,7 +76,17 @@ public class DefaultEdlNoticeService implements EdlNoticeService {
     Appelant caller = callers.resolve(who);
     throttle.check("fn-notify-edl", caller.id().toString(), perUser);
     EdlContext edl = edls.visibleContext(caller.id(), n.edlId());
-    return n.event().isBailOrSignRequest() ? toParty(caller, edl, n) : toOwner(caller, edl, n);
+    if (n.event().isBailOrSignRequest()) {
+      return toParty(caller, edl, n);
+    }
+    // accepte / addition: ato DO locatário (ou preneur) deste EDL. Quem apenas VÊ o EDL (bailleur,
+    // admin,
+    // membro da entreprise, outro locatário com leitura) recebe a MESMA recusa de « a RLS não o
+    // mostra ».
+    if (!edl.tenantIds().contains(caller.id())) {
+      throw new ApiException(ErrorCode.FORBIDDEN, EdlAccess.DENIED_MESSAGE);
+    }
+    return toOwner(caller, edl, n);
   }
 
   private NotifyResult toOwner(Appelant caller, EdlContext edl, EdlNotice n) {

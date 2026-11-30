@@ -25,7 +25,7 @@ class UserController {
 
   @GetMapping
   UserResponse get(@AuthenticationPrincipal AuthenticatedPrincipal who) {
-    return AuthMapper.user(service.current(who));
+    return AuthMapper.user(service.currentOrSetup(who));
   }
 
   @PutMapping

@@ -34,6 +34,9 @@ $P -c "set role app_api; select app_auth.user_ban('$UID_', null)" >/dev/null
 SID3=$($P -c "set role app_api; select app_auth.session_create('$UID_','password',900,sha256('c'::bytea),null,null)")
 TOK3=$(mint "{\"sub\":\"$UID_\",\"role\":\"authenticated\",\"session_id\":\"$SID3\",\"aud\":\"authenticated\",\"iat\":$now,\"exp\":$exp}")
 expect "apos desbanir, sessao nova -> 200" 200 "$(code "$TOK3")"
+SID4=$($P -c "set role app_api; select app_auth.session_create('$UID_','confirmation',1800,sha256('d'::bytea),null,null)")
+TOK4=$(mint "{\"sub\":\"$UID_\",\"role\":\"authenticated\",\"session_id\":\"$SID4\",\"aud\":\"authenticated\",\"iat\":$now,\"exp\":$exp}")
+expect "E4c: sessao LIMITADA (confirmation) NAO acessa a API de dados -> 401" 401 "$(code "$TOK4")"
 echo "T8 apagado:"
 $P -c "set role app_api; select app_auth.user_delete('$UID_')" >/dev/null
 expect "usuario apagado -> 401 NA HORA" 401 "$(code "$TOK3")"

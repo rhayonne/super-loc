@@ -17,7 +17,7 @@ public class SignupMailComposer {
     String validade = DurationFr.format(ttlSeconds);
     String texto =
         "Bonjour,\n\nPour terminer la création de votre compte HabitaFrance, confirmez votre adresse"
-            + " e-mail en ouvrant ce lien :\n"
+            + " e-mail en ouvrant ce lien, puis choisissez votre mot de passe :\n"
             + link
             + "\n\nCe lien est valable "
             + validade
@@ -27,8 +27,8 @@ public class SignupMailComposer {
         MailLayout.wrap(
             "Confirmez votre adresse e-mail",
             "<p>Bonjour,</p><p>Pour terminer la création de votre compte HabitaFrance, confirmez votre"
-                + " adresse e-mail.</p>"
-                + MailLayout.button(link, "Confirmer mon adresse e-mail")
+                + " adresse e-mail, puis choisissez votre mot de passe.</p>"
+                + MailLayout.button(link, "Confirmer et choisir mon mot de passe")
                 + "<p>Ce lien est valable "
                 + MailLayout.esc(validade)
                 + " et ne peut être utilisé qu'une seule fois.</p>"

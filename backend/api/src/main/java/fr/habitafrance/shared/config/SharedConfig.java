@@ -9,6 +9,7 @@ import fr.habitafrance.shared.ratelimit.InMemoryRateLimiter;
 import fr.habitafrance.shared.ratelimit.RateLimiter;
 import fr.habitafrance.shared.web.ClientIpResolver;
 import java.time.Clock;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
@@ -50,9 +51,17 @@ public class SharedConfig {
     return new SmtpMailSender(java, props);
   }
 
+  /** Trabalho de segundo plano em threads virtuais (e-mails, link de desbloqueio). */
+  @Bean("backgroundExecutor")
+  Executor backgroundExecutor() {
+    return Executors.newVirtualThreadPerTaskExecutor();
+  }
+
   /** Envio em thread virtual (recovery: o tempo de resposta não depende do SMTP). */
   @Bean("backgroundMailSender")
-  MailSender backgroundMailSender(@Qualifier("smtpMailSender") MailSender smtp) {
-    return new BackgroundMailSender(smtp, Executors.newVirtualThreadPerTaskExecutor());
+  MailSender backgroundMailSender(
+      @Qualifier("smtpMailSender") MailSender smtp,
+      @Qualifier("backgroundExecutor") Executor executor) {
+    return new BackgroundMailSender(smtp, executor);
   }
 }

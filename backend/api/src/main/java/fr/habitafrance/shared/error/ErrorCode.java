@@ -17,6 +17,11 @@ public enum ErrorCode {
   REFRESH_TOKEN_ALREADY_USED(
       "refresh_token_already_used", 400, "Invalid Refresh Token: Already Used"),
   EMAIL_NOT_CONFIRMED("email_not_confirmed", 400, "Email not confirmed"),
+  LOGIN_VERIFICATION_REQUIRED(
+      "login_verification_required",
+      403,
+      "Pour votre sécurité, la connexion à ce compte est suspendue. Si ce compte existe, un e-mail"
+          + " de confirmation lui a été envoyé (vérifiez aussi vos courriers indésirables)."),
   OTP_EXPIRED("otp_expired", 400, "Lien expiré ou déjà utilisé"),
   OVER_REQUEST_RATE_LIMIT("over_request_rate_limit", 429, "Too many requests"),
   OVER_EMAIL_SEND_RATE_LIMIT("over_email_send_rate_limit", 429, "Too many e-mails requested"),

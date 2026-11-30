@@ -28,6 +28,15 @@ public enum SessionOrigin {
     return this == INVITE || this == RECOVERY;
   }
 
+  /**
+   * Sessão LIMITADA ao escopo « definir a senha »: só prova que o dono do e-mail abriu o link. Não
+   * vale para o PostgREST nem para as rotas do backend (session_valid a recusa); vale para GET
+   * /user, logout e POST /password/set.
+   */
+  public boolean isSetupOnly() {
+    return this == CONFIRMATION;
+  }
+
   public static Optional<SessionOrigin> fromCode(String code) {
     for (SessionOrigin o : values()) {
       if (o.code.equals(code)) {
@@ -42,6 +51,7 @@ public enum SessionOrigin {
       case INVITE -> INVITE;
       case RECOVERY -> RECOVERY;
       case CONFIRMATION -> CONFIRMATION;
+      case LOGIN_UNLOCK -> PASSWORD; // link da caixa de e-mail desfaz o desafio: sessão normal
     };
   }
 }

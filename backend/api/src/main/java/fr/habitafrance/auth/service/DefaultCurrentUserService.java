@@ -21,7 +21,17 @@ public class DefaultCurrentUserService implements CurrentUserService {
 
   @Override
   public AuthUser current(AuthenticatedPrincipal who) {
-    guard.requireValid(who);
+    guard.requireValid(who); // base de TODAS as rotas /functions/v1: a sessão limitada não passa
+    return load(who);
+  }
+
+  @Override
+  public AuthUser currentOrSetup(AuthenticatedPrincipal who) {
+    guard.requireValidForSetup(who);
+    return load(who);
+  }
+
+  private AuthUser load(AuthenticatedPrincipal who) {
     return users
         .findById(new UserId(who.userId()))
         .orElseThrow(() -> new ApiException(ErrorCode.SESSION_NOT_FOUND));
@@ -37,6 +47,6 @@ public class DefaultCurrentUserService implements CurrentUserService {
       throw new ApiException(ErrorCode.VALIDATION_FAILED, "Email change is not supported");
     }
     users.updateProfile(new UserId(who.userId()), update.data());
-    return current(who);
+    return load(who);
   }
 }

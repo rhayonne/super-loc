@@ -56,17 +56,26 @@ abstract class AuthHttpSupport {
   }
 
   /**
-   * Cadastra COM confirmação: faz o /signup neutro, lê o link do e-mail (mock) e o resgata. Devolve
-   * a resposta do /redeem (tem access_token, refresh_token e user, como a sessão do antigo signup).
+   * Cadastra pelo fluxo REAL de 3 passos (E4c): /signup só com o e-mail, link do e-mail (mock) em
+   * /redeem (sessão LIMITADA) e /password/set com a senha {@link #SENHA}. Devolve a resposta do
+   * /password/set: a sessão normal (access_token, refresh_token, user).
    */
   Api.Resp cadastra(String email) throws Exception {
-    Api.Resp s = api().signup(email, SENHA, java.util.Map.of("full_name", "Jean Test"));
+    return cadastra(email, java.util.Map.of("full_name", "Jean Test"));
+  }
+
+  Api.Resp cadastra(String email, java.util.Map<String, Object> data) throws Exception {
+    Api.Resp s = api().signupEmailOnly(email, data);
     if (s.status() != 200) {
       return s;
     }
     registra(email);
     String[] t = ottDoTexto(ultimoEmail(backgroundMock, email));
-    return api().post("/auth/v1/redeem", java.util.Map.of("token", t[0], "kind", t[1]));
+    Api.Resp red = api().post("/auth/v1/redeem", java.util.Map.of("token", t[0], "kind", t[1]));
+    if (red.status() != 200) {
+      return red;
+    }
+    return api().setPassword(red.body().path("access_token").asString(), SENHA);
   }
 
   /** Marca o usuário (já criado por um /signup direto) para limpeza. */
@@ -90,7 +99,7 @@ abstract class AuthHttpSupport {
   }
 
   static String[] ottDoTexto(MailMessage m) {
-    Matcher mt = Pattern.compile("ott=([A-Za-z0-9_-]+)&k=([a-z]+)").matcher(m.text());
+    Matcher mt = Pattern.compile("ott=([A-Za-z0-9_-]+)&k=([a-z_]+)").matcher(m.text());
     if (!mt.find()) {
       throw new AssertionError("link sem ott no e-mail");
     }

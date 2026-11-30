@@ -1,8 +1,10 @@
 package fr.habitafrance.auth.config;
 
 import fr.habitafrance.auth.security.ArgonBcryptPasswordHasher;
+import fr.habitafrance.auth.security.InMemoryAccountFailureCap;
 import fr.habitafrance.auth.security.JwtAccessTokenService;
 import fr.habitafrance.auth.security.ProgressiveLoginDelay;
+import fr.habitafrance.auth.service.AccountFailureCap;
 import fr.habitafrance.auth.service.LoginDelay;
 import fr.habitafrance.auth.service.PasswordHasher;
 import fr.habitafrance.shared.security.MinimumLatency;
@@ -37,6 +39,15 @@ public class AuthConfig {
   LoginDelay loginDelay(AuthProperties props, Clock clock) {
     return new ProgressiveLoginDelay(
         clock, props.loginDelayBaseSeconds(), props.loginDelayMaxSeconds(), 50_000);
+  }
+
+  /**
+   * Teto de falhas por conta (ataque distribuído). Memória limitada: 20 000 contas rastreadas;
+   * acima disso, fail-open consciente (ver a classe).
+   */
+  @Bean
+  AccountFailureCap accountFailureCap(Clock clock, ProtectionProperties props) {
+    return new InMemoryAccountFailureCap(clock, props, 20_000);
   }
 
   /** Piso de latência do /recover (padrão 40 ms: acima do custo do caminho "conta existe"). */

@@ -23,7 +23,11 @@ public interface SessionRepository {
 
   Optional<SessionInfo> info(SessionId session);
 
+  /** Sessão NORMAL (a limitada, origin = confirmation, não vale). */
   boolean isValid(SessionId session, UserId user);
+
+  /** Também a sessão limitada: só para GET /user e POST /password/set. */
+  boolean isValidForSetup(SessionId session, UserId user);
 
   int revoke(UserId user, Optional<SessionId> session, RevokeScope scope, String reason);
 }

@@ -2,7 +2,6 @@ package fr.habitafrance.auth.controller;
 
 import fr.habitafrance.auth.dto.SignupRequest;
 import fr.habitafrance.auth.dto.UserResponse;
-import fr.habitafrance.auth.model.ClearPassword;
 import fr.habitafrance.auth.service.SignupService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -50,12 +49,7 @@ class SignupController {
                 }
               });
     }
-    service.signup(
-        body.email(),
-        new ClearPassword(body.password()),
-        meta,
-        Optional.ofNullable(redirectTo),
-        contexts.of(request));
+    service.signup(body.email(), meta, Optional.ofNullable(redirectTo), contexts.of(request));
     return AuthMapper.pendingSignup(body.email());
   }
 }

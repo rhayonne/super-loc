@@ -285,6 +285,56 @@ class EdlNoticeServiceTest {
     assertThat(t.sent().getFirst().subject()).startsWith("État des lieux accepté");
   }
 
+  /**
+   * E4c / decisão 2: accepte e addition SÓ do locatário ou preneur DO EDL (ver o EDL não basta).
+   */
+  @Test
+  void accepte_e_addition_so_de_locatario_ou_preneur_do_edl_quem_apenas_ve_recebe_403_sem_envio() {
+    UserId outro = Pessoas.novoId();
+    UserId membroEntreprise = Pessoas.novoId();
+    for (EdlEvent evento : new EdlEvent[] {EdlEvent.ACCEPTE, EdlEvent.ADDITION}) {
+      for (UserId quem : new UserId[] {bailleurId, outro, membroEntreprise}) {
+        Appelant a =
+            new Appelant(
+                quem,
+                "q@example.fr",
+                Optional.of(Pessoas.profil(quem, TypeCompte.PROPRIETAIRE, true, null)));
+        NoticeSupport s = new NoticeSupport(a);
+        // a RLS MOSTRA o EDL a este chamador (proprietário, outro locatário com acesso de leitura,
+        // admin)
+        when(edls.visibleContext(quem, 42))
+            .thenReturn(edl(false, false, "privative", List.of(loc1), "R", "B"));
+        assertThatThrownBy(() -> service(s).notifyEdl(s.who, cmd(evento)))
+            .as("%s por %s", evento, quem)
+            .isInstanceOfSatisfying(
+                ApiException.class,
+                e -> {
+                  assertThat(e.status()).isEqualTo(403);
+                  assertThat(e.code()).isEqualTo(ErrorCode.FORBIDDEN);
+                  // mesmíssima mensagem de « a RLS não mostra o EDL »: nada distingue os dois casos
+                  assertThat(e.getMessage()).isEqualTo(EdlAccess.DENIED_MESSAGE);
+                });
+        assertThat(s.sent()).as("nenhum e-mail para %s", evento).isEmpty();
+      }
+    }
+  }
+
+  @Test
+  void accepte_e_addition_de_preneur_do_edl_commune_continuam_funcionando() {
+    Appelant preneur =
+        new Appelant(
+            loc2,
+            "p@example.fr",
+            Optional.of(Pessoas.profil(loc2, TypeCompte.LOCATAIRE, true, null)));
+    for (EdlEvent evento : new EdlEvent[] {EdlEvent.ACCEPTE, EdlEvent.ADDITION}) {
+      NoticeSupport s = new NoticeSupport(preneur);
+      when(edls.visibleContext(loc2, 42))
+          .thenReturn(edl(false, false, "commune", List.of(loc1, loc2), "R", "B"));
+      assertThat(service(s).notifyEdl(s.who, cmd(evento)).sent()).isTrue();
+      assertThat(s.sent().getFirst().to().value()).isEqualTo("bailleur@example.fr");
+    }
+  }
+
   @Test
   void sem_nome_no_perfil_usa_o_nome_enviado_pelo_cliente_escapado() {
     Appelant semPerfil = new Appelant(loc1, "l@example.fr", Optional.empty());

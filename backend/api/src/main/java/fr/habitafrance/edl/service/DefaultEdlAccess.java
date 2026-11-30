@@ -18,7 +18,7 @@ public class DefaultEdlAccess implements EdlAccess {
   @Override
   public EdlContext visibleContext(UserId caller, long edlId) {
     if (!edls.isVisibleTo(caller, edlId)) {
-      throw new ApiException(ErrorCode.FORBIDDEN, "Accès refusé à cet état des lieux.");
+      throw new ApiException(ErrorCode.FORBIDDEN, DENIED_MESSAGE);
     }
     return edls.context(edlId)
         .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "EDL introuvable."));

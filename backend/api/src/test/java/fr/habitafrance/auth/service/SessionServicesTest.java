@@ -51,14 +51,58 @@ class SessionServicesTest {
     assertCode(() -> guard.requireValid(quem), ErrorCode.SESSION_NOT_FOUND);
   }
 
+  /** E4c: a sessão LIMITADA só passa na checagem « de setup »; a checagem normal a recusa. */
+  @Test
+  void guard_de_setup_aceita_a_sessao_limitada_e_o_guard_normal_nao() {
+    SessionGuard guard = new SessionGuard(sessions);
+    when(sessions.isValid(sid, uid))
+        .thenReturn(false); // origin = confirmation: session_valid recusa
+    when(sessions.isValidForSetup(sid, uid)).thenReturn(true, false);
+    guard.requireValidForSetup(quem);
+    assertCode(() -> guard.requireValid(quem), ErrorCode.SESSION_NOT_FOUND);
+    assertCode(() -> guard.requireValidForSetup(quem), ErrorCode.SESSION_NOT_FOUND);
+  }
+
+  /**
+   * O leak que o IT adverso apanhou: a sessão limitada NÃO pode virar « chamador » das rotas de
+   * função.
+   */
+  @Test
+  void current_recusa_a_sessao_limitada_e_currentOrSetup_a_aceita() {
+    DefaultCurrentUserService svc =
+        new DefaultCurrentUserService(new SessionGuard(sessions), users);
+    AuthUser u = Fx.user(uid);
+    when(sessions.isValid(sid, uid)).thenReturn(false);
+    when(sessions.isValidForSetup(sid, uid)).thenReturn(true);
+    when(users.findById(uid)).thenReturn(Optional.of(u));
+    assertCode(() -> svc.current(quem), ErrorCode.SESSION_NOT_FOUND);
+    assertThat(svc.currentOrSetup(quem)).isEqualTo(u);
+    when(users.findById(uid)).thenReturn(Optional.empty());
+    assertCode(() -> svc.currentOrSetup(quem), ErrorCode.SESSION_NOT_FOUND);
+  }
+
+  @Test
+  void put_user_com_sessao_limitada_e_recusado_mesmo_a_sessao_sendo_valida_para_o_setup() {
+    DefaultCurrentUserService svc =
+        new DefaultCurrentUserService(new SessionGuard(sessions), users);
+    when(sessions.isValid(sid, uid)).thenReturn(false);
+    assertCode(
+        () -> svc.update(quem, new ProfileUpdate(Map.of("full_name", "X"), false, false)),
+        ErrorCode.SESSION_NOT_FOUND);
+    verify(users, never()).updateProfile(any(), any());
+  }
+
   // --- CurrentUserService
   @Test
   void get_user_devolve_o_usuario_da_sessao_valida() {
     AuthUser u = Fx.user(uid);
     when(sessions.isValid(sid, uid)).thenReturn(true);
+    when(sessions.isValidForSetup(sid, uid)).thenReturn(true);
     when(users.findById(uid)).thenReturn(Optional.of(u));
-    assertThat(new DefaultCurrentUserService(new SessionGuard(sessions), users).current(quem))
-        .isEqualTo(u);
+    DefaultCurrentUserService svc =
+        new DefaultCurrentUserService(new SessionGuard(sessions), users);
+    assertThat(svc.current(quem)).isEqualTo(u);
+    assertThat(svc.currentOrSetup(quem)).isEqualTo(u);
   }
 
   @Test

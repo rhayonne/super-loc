@@ -81,7 +81,11 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.GET, "/auth/v1/health")
                     .permitAll()
-                    .requestMatchers("/auth/v1/logout", "/auth/v1/user", "/auth/v1/password/change")
+                    .requestMatchers(
+                        "/auth/v1/logout",
+                        "/auth/v1/user",
+                        "/auth/v1/password/change",
+                        "/auth/v1/password/set")
                     .authenticated()
                     // notify-proprietaire é pública de propósito: roda logo após o signup, antes de
                     // existir sessão (as proteções estão no serviço). As demais exigem o nosso JWT.

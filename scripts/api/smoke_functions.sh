@@ -17,11 +17,13 @@ psqlc() { docker exec -i habitafrance_pg_db psql -U postgres -d postgres -X -q -
 
 novo_usuario() {   # $1 = prefixo ; imprime "email token"
   local e="$1-$(date +%s%N)@example.fr"
-  curl -s -o /dev/null "${H[@]}" -X POST "$A/auth/v1/signup" -d "{\"email\":\"$e\",\"password\":\"$P\"}"
+  curl -s -o /dev/null "${H[@]}" -X POST "$A/auth/v1/signup" -d "{\"email\":\"$e\"}"
   sleep 1.5
   local id=$(curl -s "$M/search?query=to:$e" | python3 -c "import json,sys; m=json.load(sys.stdin)['messages']; print(m[0]['ID'] if m else '')")
-  local l=$(curl -s "$M/message/$id" | python3 -c "import json,sys,re; t=json.load(sys.stdin)['Text']; m=re.search(r'ott=([A-Za-z0-9_-]+)&k=([a-z]+)',t); print(m.group(1)+' '+m.group(2)) if m else None")
-  curl -s "${H[@]}" -X POST "$A/auth/v1/redeem" -d "{\"token\":\"${l% *}\",\"kind\":\"${l#* }\"}" | python3 -c "import json,sys; print(json.load(sys.stdin)['access_token'])" > /tmp/smokef.tok
+  local l=$(curl -s "$M/message/$id" | python3 -c "import json,sys,re; t=json.load(sys.stdin)['Text']; m=re.search(r'ott=([A-Za-z0-9_-]+)&k=([a-z_]+)',t); print(m.group(1)+' '+m.group(2)) if m else None")
+  # E4c: o link abre a sessão LIMITADA; a 1ª senha (POST /password/set) devolve a sessão normal
+  local lim=$(curl -s "${H[@]}" -X POST "$A/auth/v1/redeem" -d "{\"token\":\"${l% *}\",\"kind\":\"${l#* }\"}" | python3 -c "import json,sys; print(json.load(sys.stdin)['access_token'])")
+  curl -s "${H[@]}" -H "Authorization: Bearer $lim" -X POST "$A/auth/v1/password/set" -d "{\"password\":\"$P\"}" | python3 -c "import json,sys; print(json.load(sys.stdin)['access_token'])" > /tmp/smokef.tok
   echo "$e $(cat /tmp/smokef.tok)"
 }
 

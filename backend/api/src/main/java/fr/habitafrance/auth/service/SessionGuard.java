@@ -20,8 +20,16 @@ public class SessionGuard {
     this.sessions = sessions;
   }
 
+  /** Sessão NORMAL: a sessão limitada (link de confirmação) NÃO passa (403 session_not_found). */
   public void requireValid(AuthenticatedPrincipal who) {
     if (!sessions.isValid(new SessionId(who.sessionId()), new UserId(who.userId()))) {
+      throw new ApiException(ErrorCode.SESSION_NOT_FOUND);
+    }
+  }
+
+  /** Aceita também a sessão limitada: só GET /user, logout e POST /password/set a usam. */
+  public void requireValidForSetup(AuthenticatedPrincipal who) {
+    if (!sessions.isValidForSetup(new SessionId(who.sessionId()), new UserId(who.userId()))) {
       throw new ApiException(ErrorCode.SESSION_NOT_FOUND);
     }
   }

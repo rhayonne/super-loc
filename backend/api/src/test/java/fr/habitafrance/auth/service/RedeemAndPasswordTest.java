@@ -43,6 +43,7 @@ class RedeemAndPasswordTest {
   @Mock PasswordHasher hasher;
   @Mock AuditTrail audit;
   @Mock LoginDelay delay;
+  @Mock AccountFailureCap cap;
 
   private final AuthenticatedPrincipal quem =
       new AuthenticatedPrincipal(UUID.randomUUID(), UUID.randomUUID());
@@ -68,7 +69,7 @@ class RedeemAndPasswordTest {
     when(opener.open(u, SessionOrigin.INVITE, Fx.CTX)).thenReturn(s);
 
     RedeemResult r =
-        new DefaultRedeemService(ott, users, opener, audit)
+        new DefaultRedeemService(ott, users, opener, audit, cap)
             .redeem(t, Optional.of(TokenKind.INVITE), Fx.CTX);
 
     assertThat(r.session()).isSameAs(s);
@@ -83,7 +84,8 @@ class RedeemAndPasswordTest {
     when(ott.redeem(t.digest(), Optional.empty())).thenReturn(Optional.empty());
     assertCode(
         () ->
-            new DefaultRedeemService(ott, users, opener, audit).redeem(t, Optional.empty(), Fx.CTX),
+            new DefaultRedeemService(ott, users, opener, audit, cap)
+                .redeem(t, Optional.empty(), Fx.CTX),
         ErrorCode.OTP_EXPIRED);
   }
 
@@ -96,8 +98,90 @@ class RedeemAndPasswordTest {
     when(users.findById(x)).thenReturn(Optional.empty());
     assertCode(
         () ->
-            new DefaultRedeemService(ott, users, opener, audit).redeem(t, Optional.empty(), Fx.CTX),
+            new DefaultRedeemService(ott, users, opener, audit, cap)
+                .redeem(t, Optional.empty(), Fx.CTX),
         ErrorCode.OTP_EXPIRED);
+  }
+
+  // --- E4c: confirmação (sessão limitada), desbloqueio e limpeza do teto
+  @Test
+  void link_de_confirmacao_de_conta_sem_senha_abre_a_sessao_LIMITADA() {
+    OneTimeToken t = new OneTimeToken("ott");
+    AuthUser u = semSenha(Fx.user());
+    IssuedSession s = org.mockito.Mockito.mock(IssuedSession.class);
+    when(ott.redeem(t.digest(), Optional.of(TokenKind.CONFIRMATION)))
+        .thenReturn(Optional.of(new OttRedemption(u.id(), TokenKind.CONFIRMATION, false)));
+    when(users.findById(u.id())).thenReturn(Optional.of(u));
+    when(opener.open(u, SessionOrigin.CONFIRMATION, Fx.CTX)).thenReturn(s);
+
+    RedeemResult r =
+        new DefaultRedeemService(ott, users, opener, audit, cap)
+            .redeem(t, Optional.of(TokenKind.CONFIRMATION), Fx.CTX);
+
+    assertThat(r.session()).isSameAs(s);
+    assertThat(r.kind()).isEqualTo(TokenKind.CONFIRMATION);
+    verify(cap, never()).clear(any());
+  }
+
+  @Test
+  void link_de_confirmacao_velho_de_conta_que_ja_tem_senha_e_recusado_sem_abrir_sessao() {
+    OneTimeToken t = new OneTimeToken("ott");
+    AuthUser u = Fx.user(); // já tem senha
+    when(ott.redeem(t.digest(), Optional.empty()))
+        .thenReturn(Optional.of(new OttRedemption(u.id(), TokenKind.CONFIRMATION, false)));
+    when(users.findById(u.id())).thenReturn(Optional.of(u));
+    assertCode(
+        () ->
+            new DefaultRedeemService(ott, users, opener, audit, cap)
+                .redeem(t, Optional.empty(), Fx.CTX),
+        ErrorCode.OTP_EXPIRED);
+    verify(opener, never()).open(any(), any(), any());
+  }
+
+  @Test
+  void link_de_desbloqueio_abre_sessao_normal_e_limpa_o_teto_da_conta() {
+    OneTimeToken t = new OneTimeToken("ott");
+    AuthUser u = Fx.user();
+    IssuedSession s = org.mockito.Mockito.mock(IssuedSession.class);
+    when(ott.redeem(t.digest(), Optional.of(TokenKind.LOGIN_UNLOCK)))
+        .thenReturn(Optional.of(new OttRedemption(u.id(), TokenKind.LOGIN_UNLOCK, false)));
+    when(users.findById(u.id())).thenReturn(Optional.of(u));
+    when(opener.open(u, SessionOrigin.PASSWORD, Fx.CTX)).thenReturn(s);
+
+    new DefaultRedeemService(ott, users, opener, audit, cap)
+        .redeem(t, Optional.of(TokenKind.LOGIN_UNLOCK), Fx.CTX);
+
+    verify(cap).clear("jean@example.fr");
+    verify(audit).record("redeem", Optional.of(u.id()), Fx.CTX, Map.of("kind", "login_unlock"));
+  }
+
+  @Test
+  void link_de_recuperacao_tambem_prova_a_caixa_e_limpa_o_teto() {
+    OneTimeToken t = new OneTimeToken("ott");
+    AuthUser u = Fx.user();
+    IssuedSession s = org.mockito.Mockito.mock(IssuedSession.class);
+    when(ott.redeem(t.digest(), Optional.empty()))
+        .thenReturn(Optional.of(new OttRedemption(u.id(), TokenKind.RECOVERY, false)));
+    when(users.findById(u.id())).thenReturn(Optional.of(u));
+    when(opener.open(u, SessionOrigin.RECOVERY, Fx.CTX)).thenReturn(s);
+    new DefaultRedeemService(ott, users, opener, audit, cap).redeem(t, Optional.empty(), Fx.CTX);
+    verify(cap).clear("jean@example.fr");
+  }
+
+  private static AuthUser semSenha(AuthUser b) {
+    return new AuthUser(
+        b.id(),
+        b.email(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        false,
+        Optional.of(Fx.AGORA),
+        b.displayMeta(),
+        b.createdAt(),
+        b.updatedAt(),
+        b.lastSignInAt());
   }
 
   // --- PasswordChange

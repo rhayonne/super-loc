@@ -90,6 +90,16 @@ public final class Api {
     return post("/auth/v1/signup", Map.of("email", email, "password", password, "data", data));
   }
 
+  /** E4c: o cadastro real só leva o e-mail (+ metadata); nenhuma senha. */
+  public Resp signupEmailOnly(String email, Map<String, Object> data) throws Exception {
+    return post("/auth/v1/signup", Map.of("email", email, "data", data));
+  }
+
+  /** E4c: a primeira senha, com o access token da sessão LIMITADA do link de confirmação. */
+  public Resp setPassword(String bearer, String password) throws Exception {
+    return post("/auth/v1/password/set", Map.of("password", password), bearer);
+  }
+
   public Resp login(String email, String password) throws Exception {
     return post("/auth/v1/token?grant_type=password", Map.of("email", email, "password", password));
   }

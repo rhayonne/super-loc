@@ -79,7 +79,8 @@ final class AuthMapper {
         s.refreshToken().value(),
         user(s.user()),
         r.kind().code(),
-        r.needsCompletion());
+        r.needsCompletion(),
+        s.origin().isSetupOnly());
   }
 
   private static String iso(Optional<Instant> t) {

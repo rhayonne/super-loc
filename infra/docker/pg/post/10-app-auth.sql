@@ -130,6 +130,23 @@ end $$;
 -- Convencao de retorno: status em texto; erros « duros » com errcode explicito para o backend mapear:
 --   23505 unique_violation (e-mail repetido / telefone) · 22023 dado invalido · 42501 usuario nao autorizado.
 
+-- LISTA BRANCA de metadata de inscricao (auditoria 11/2026): so locataire/proprietaire; qualquer outro valor vira
+-- locataire. Unica fonte: create_user (convite/admin) e signup_pending (cadastro publico) a usam.
+create or replace function app_auth.signup_meta(p_meta jsonb)
+returns jsonb language plpgsql immutable security definer set search_path = '' as $$
+declare v_type text; v_age text; v_dob text;
+begin
+  p_meta := coalesce(p_meta, '{}'::jsonb);
+  v_type := coalesce(p_meta ->> 'type_code', 'locataire');
+  if v_type not in ('locataire', 'proprietaire') then v_type := 'locataire'; end if;
+  begin v_age := ((p_meta ->> 'age')::int)::text; if v_age::int not between 0 and 150 then v_age := null; end if;
+  exception when others then v_age := null; end;
+  begin v_dob := ((p_meta ->> 'date_of_birth')::date)::text; exception when others then v_dob := null; end;
+  return jsonb_strip_nulls(jsonb_build_object(
+    'full_name', left(p_meta ->> 'full_name', 200), 'phone', left(p_meta ->> 'phone', 40),
+    'date_of_birth', v_dob, 'age', v_age, 'type_code', v_type));
+end $$;
+
 create or replace function app_auth.create_user(
   p_email text, p_password_hash text, p_meta jsonb default '{}'::jsonb,
   p_needs_completion boolean default false, p_confirmed boolean default true)
@@ -137,10 +154,6 @@ returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   v_id    uuid := gen_random_uuid();
   v_email text := lower(btrim(p_email));
-  v_type  text;
-  v_meta  jsonb;
-  v_age   text;
-  v_dob   text;
 begin
   if v_email is null or length(v_email) > 254 or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
     raise exception 'invalid_email' using errcode = '22023';
@@ -149,19 +162,10 @@ begin
     raise exception 'invalid_password_hash' using errcode = '22023';
   end if;
   p_meta := coalesce(p_meta, '{}'::jsonb);
-  -- LISTA BRANCA (auditoria 11/2026): so locataire/proprietaire; qualquer outro valor vira locataire.
-  v_type := coalesce(p_meta ->> 'type_code', 'locataire');
-  if v_type not in ('locataire', 'proprietaire') then v_type := 'locataire'; end if;
-  begin v_age := ((p_meta ->> 'age')::int)::text; if v_age::int not between 0 and 150 then v_age := null; end if;
-  exception when others then v_age := null; end;
-  begin v_dob := ((p_meta ->> 'date_of_birth')::date)::text; exception when others then v_dob := null; end;
-  v_meta := jsonb_strip_nulls(jsonb_build_object(
-    'full_name', left(p_meta ->> 'full_name', 200), 'phone', left(p_meta ->> 'phone', 40),
-    'date_of_birth', v_dob, 'age', v_age, 'type_code', v_type));
   insert into app_auth.users (id, email, password_hash, password_changed_at, email_confirmed_at,
                               needs_completion, raw_user_meta_data, display_meta)
   values (v_id, v_email, p_password_hash, now(), case when p_confirmed then now() end,
-          coalesce(p_needs_completion, false), v_meta,
+          coalesce(p_needs_completion, false), app_auth.signup_meta(p_meta),
           jsonb_strip_nulls(jsonb_build_object('full_name', left(p_meta ->> 'full_name', 200),
                             'invited_by_name', left(p_meta ->> 'invited_by_name', 200),
                             'invited_by_role', left(p_meta ->> 'invited_by_role', 40))));
@@ -263,10 +267,13 @@ language sql stable security definer set search_path = '' as $$
           and (u.banned_until is null or u.banned_until <= now()))
     from app_auth.sessions s join app_auth.users u on u.id = s.user_id where s.id = p_session $$;
 
+-- Sessao valida para PostgREST e para o backend. A sessao LIMITADA (origin = 'confirmation': so prova que o dono do
+-- e-mail clicou no link) NAO vale aqui: so serve para definir a primeira senha (session_valid_setup).
 create or replace function app_auth.session_valid(p_session uuid, p_user uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from app_auth.sessions s join app_auth.users u on u.id = s.user_id
                   where s.id = p_session and s.user_id = p_user and s.revoked_at is null and s.not_after > now()
+                    and s.origin <> 'confirmation'
                     and u.deleted_at is null and (u.banned_until is null or u.banned_until <= now())) $$;
 
 -- scope: global (todas) | local (so p_session) | others (todas menos p_session). Devolve nº de sessoes revogadas.
@@ -322,7 +329,7 @@ begin
   select t.uid, t.k, t.nc from t;
 end $$;
 
--- troca de senha: invalida links pendentes (invite/recovery) e as OUTRAS sessoes; zera needs_completion so se p_clear_needs
+-- troca de senha: invalida links pendentes (invite/recovery/confirmation) e as OUTRAS sessoes; zera needs_completion so se p_clear_needs
 create or replace function app_auth.password_set(p_user uuid, p_hash text, p_keep_session uuid, p_clear_needs boolean default false)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
@@ -333,7 +340,7 @@ begin
    where id = p_user and deleted_at is null;
   if not found then raise exception 'user_not_found' using errcode = '22023'; end if;
   update app_auth.one_time_tokens set superseded_at = now()
-   where user_id = p_user and consumed_at is null and superseded_at is null and kind in ('invite','recovery');
+   where user_id = p_user and consumed_at is null and superseded_at is null and kind in ('invite','recovery','confirmation');
   perform app_auth.revoke_sessions(p_user, p_keep_session, 'others', 'password_change');
   update app_auth.sessions set origin = 'password' where id = p_keep_session and user_id = p_user;
 end $$;

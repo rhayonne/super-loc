@@ -45,7 +45,7 @@ class SessionOpenerTest {
         .thenReturn(new IssuedAccess(new AccessToken("jwt"), 900, 1_800_000_000L));
 
     IssuedSession s =
-        new SessionOpener(sessions, tokens, issuer, Fx.PROPS)
+        new SessionOpener(sessions, tokens, issuer, Fx.PROPS, Fx.PROTECTION)
             .open(user, SessionOrigin.SIGNUP, Fx.CTX);
 
     verify(sessions).create(user.id(), SessionOrigin.SIGNUP, 2_592_000L, refresh.digest(), Fx.CTX);
@@ -56,6 +56,25 @@ class SessionOpenerTest {
     assertThat(s.origin()).isEqualTo(SessionOrigin.SIGNUP);
   }
 
+  /** E4c: a sessão do link de confirmação é CURTA (30 min), não os 30 dias de uma sessão normal. */
+  @Test
+  void sessao_limitada_de_confirmacao_tem_ttl_curto() {
+    AuthUser user = Fx.user();
+    RefreshToken refresh = new RefreshToken("refresh-em-claro");
+    SessionId sid = new SessionId(UUID.randomUUID());
+    when(tokens.newRefreshToken()).thenReturn(refresh);
+    when(sessions.create(user.id(), SessionOrigin.CONFIRMATION, 1_800L, refresh.digest(), Fx.CTX))
+        .thenReturn(sid);
+    when(issuer.issue(user.id(), sid, user.email()))
+        .thenReturn(new IssuedAccess(new AccessToken("jwt"), 900, 1_800_000_000L));
+    IssuedSession s =
+        new SessionOpener(sessions, tokens, issuer, Fx.PROPS, Fx.PROTECTION)
+            .open(user, SessionOrigin.CONFIRMATION, Fx.CTX);
+    assertThat(s.origin()).isEqualTo(SessionOrigin.CONFIRMATION);
+    verify(sessions)
+        .create(user.id(), SessionOrigin.CONFIRMATION, 1_800L, refresh.digest(), Fx.CTX);
+  }
+
   @Test
   void rotacao_reaproveita_a_sessao_e_emite_novo_access() {
     AuthUser user = Fx.user();
@@ -64,7 +83,7 @@ class SessionOpenerTest {
     when(issuer.issue(user.id(), sid, user.email()))
         .thenReturn(new IssuedAccess(new AccessToken("jwt2"), 900, 5L));
     IssuedSession s =
-        new SessionOpener(sessions, tokens, issuer, Fx.PROPS)
+        new SessionOpener(sessions, tokens, issuer, Fx.PROPS, Fx.PROTECTION)
             .continueSession(user, sid, SessionOrigin.PASSWORD, novo);
     assertThat(s.accessToken().value()).isEqualTo("jwt2");
     assertThat(s.refreshToken()).isEqualTo(novo);

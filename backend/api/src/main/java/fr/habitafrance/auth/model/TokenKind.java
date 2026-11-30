@@ -6,7 +6,9 @@ import java.util.Optional;
 public enum TokenKind {
   INVITE("invite"),
   RECOVERY("recovery"),
-  CONFIRMATION("confirmation");
+  CONFIRMATION("confirmation"),
+  /** Teto de falhas por conta: o dono prova a caixa de e-mail e o login volta a ser aceito. */
+  LOGIN_UNLOCK("login_unlock");
 
   private final String code;
 

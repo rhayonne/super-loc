@@ -31,6 +31,9 @@ public final class Fx {
           86_400,
           new AuthProperties.Password(19456, 4, 1, 2, 2000));
 
+  public static final fr.habitafrance.auth.config.ProtectionProperties PROTECTION =
+      new fr.habitafrance.auth.config.ProtectionProperties(1800, 20, 3, 86_400);
+
   private Fx() {}
 
   public static AuthUser user() {

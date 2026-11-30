@@ -112,6 +112,77 @@ class JdbcRepositoriesIT {
         .isInstanceOf(PhoneAlreadyUsedException.class);
   }
 
+  /** E4c: cadastro público = só e-mail; a conta nasce SEM senha e SEM confirmação. */
+  @Test
+  void registerPending_cria_sem_senha_reconhece_pendente_e_existente_e_traduz_telefone() {
+    String email = PostgresIT.emailUnico();
+    var criada =
+        users.registerPending(
+            Email.of(email), Map.of("full_name", "Novo", "type_code", "super_admin"));
+    UserId id = criada.userId().orElseThrow();
+    criados.add(id);
+    assertThat(criada.status()).isEqualTo(fr.habitafrance.auth.model.SignupStatus.CREATED);
+    AuthUser u = users.findById(id).orElseThrow();
+    assertThat(u.passwordHash()).isEmpty();
+    assertThat(u.emailConfirmedAt()).isEmpty();
+    assertThat(users.findForLogin(Email.of(email)).orElseThrow().passwordHash()).isEmpty();
+
+    var denovo = users.registerPending(Email.of(email.toUpperCase()), Map.of());
+    assertThat(denovo.status()).isEqualTo(fr.habitafrance.auth.model.SignupStatus.PENDING);
+    assertThat(denovo.userId()).contains(id);
+
+    // com senha: EXISTING
+    String outro = PostgresIT.emailUnico();
+    UserId comSenha = novo(outro);
+    var existente = users.registerPending(Email.of(outro), Map.of());
+    assertThat(existente.status()).isEqualTo(fr.habitafrance.auth.model.SignupStatus.EXISTING);
+    assertThat(existente.userId()).contains(comSenha);
+
+    // telefone já usado por um locataire ativo
+    String fone = "+3362" + (1000000 + (int) (Math.random() * 8999999));
+    criados.add(
+        users.create(
+            Email.of(PostgresIT.emailUnico()), PostgresIT.HASH, Map.of("phone", fone), false));
+    assertThatThrownBy(
+            () -> users.registerPending(Email.of(PostgresIT.emailUnico()), Map.of("phone", fone)))
+        .isInstanceOf(PhoneAlreadyUsedException.class);
+  }
+
+  @Test
+  void setFirstPassword_so_com_sessao_limitada_do_proprio_usuario_e_uma_unica_vez() {
+    String email = PostgresIT.emailUnico();
+    UserId id = users.registerPending(Email.of(email), Map.of()).userId().orElseThrow();
+    criados.add(id);
+    // sem e-mail confirmado (link ainda não aberto): recusado
+    SessionId limitada =
+        sessions.create(
+            id,
+            SessionOrigin.CONFIRMATION,
+            1800,
+            new RefreshToken("rl-" + System.nanoTime()).digest(),
+            CTX);
+    assertThat(users.setFirstPassword(id, limitada, PostgresIT.HASH)).isFalse();
+    assertThat(sessions.isValid(limitada, id)).as("limitada não é sessão normal").isFalse();
+    assertThat(sessions.isValidForSetup(limitada, id)).isTrue();
+
+    // o resgate do link confirma o e-mail
+    OneTimeToken t = new OneTimeToken("conf-" + System.nanoTime());
+    ott.issue(id, TokenKind.CONFIRMATION, t.digest(), 3600, Optional.empty(), Optional.empty());
+    assertThat(ott.redeem(t.digest(), Optional.of(TokenKind.CONFIRMATION))).isPresent();
+    assertThat(users.setFirstPassword(id, limitada, PostgresIT.HASH)).isTrue();
+    assertThat(users.findById(id).orElseThrow().passwordHash()).contains(PostgresIT.HASH);
+    assertThat(sessions.isValidForSetup(limitada, id)).as("a limitada morre").isFalse();
+    // segunda vez, com outra sessão limitada: recusado, senha intacta
+    SessionId outra =
+        sessions.create(
+            id,
+            SessionOrigin.CONFIRMATION,
+            1800,
+            new RefreshToken("r2-" + System.nanoTime()).digest(),
+            CTX);
+    assertThat(users.setFirstPassword(id, outra, PostgresIT.HASH)).isFalse();
+  }
+
   @Test
   void sessao_rotacao_e_reuso_fora_da_janela_revoga_a_sessao_e_isso_PERSISTE() {
     UserId id = novo(PostgresIT.emailUnico());

@@ -5,6 +5,8 @@ import fr.habitafrance.auth.model.EmailAlreadyRegisteredException;
 import fr.habitafrance.auth.model.PasswordHash;
 import fr.habitafrance.auth.model.PhoneAlreadyUsedException;
 import fr.habitafrance.auth.model.SessionId;
+import fr.habitafrance.auth.model.SignupOutcome;
+import fr.habitafrance.auth.model.SignupStatus;
 import fr.habitafrance.auth.model.UserId;
 import fr.habitafrance.auth.model.UserNotFoundException;
 import fr.habitafrance.shared.model.Email;
@@ -12,6 +14,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,41 +38,57 @@ public class JdbcUserRepository implements UserRepository {
   @Override
   public UserId create(
       Email email, PasswordHash hash, Map<String, String> meta, boolean needsCompletion) {
-    return insert(email, hash, meta, needsCompletion, true);
-  }
-
-  @Override
-  public UserId createUnconfirmed(Email email, PasswordHash hash, Map<String, String> meta) {
-    return insert(email, hash, meta, false, false);
-  }
-
-  private UserId insert(
-      Email email,
-      PasswordHash hash,
-      Map<String, String> meta,
-      boolean needsCompletion,
-      boolean confirmed) {
     try {
       UUID id =
-          jdbc.sql(
-                  "select app_auth.create_user(:email, :hash, cast(:meta as jsonb), :needs, :confirmed)")
+          jdbc.sql("select app_auth.create_user(:email, :hash, cast(:meta as jsonb), :needs, true)")
               .param("email", email.value())
               .param("hash", hash.value())
               .param("meta", JsonObject.of(meta))
               .param("needs", needsCompletion)
-              .param("confirmed", confirmed)
               .query(UUID.class)
               .single();
       return new UserId(id);
     } catch (DataAccessException e) {
-      if ("23505".equals(DbErrors.sqlState(e))) {
-        if (PHONE_CONSTRAINT.equals(DbErrors.constraint(e))) {
-          throw new PhoneAlreadyUsedException();
-        }
-        throw new EmailAlreadyRegisteredException();
-      }
-      throw e;
+      throw duplicate(e);
     }
+  }
+
+  @Override
+  public SignupOutcome registerPending(Email email, Map<String, String> meta) {
+    try {
+      return jdbc.sql("select * from app_auth.signup_pending(:email, cast(:meta as jsonb))")
+          .param("email", email.value())
+          .param("meta", JsonObject.of(meta))
+          .query(
+              (rs, n) ->
+                  new SignupOutcome(
+                      Optional.ofNullable(rs.getObject("o_user_id", UUID.class)).map(UserId::new),
+                      SignupStatus.valueOf(rs.getString("o_status").toUpperCase(Locale.ROOT))))
+          .single();
+    } catch (DataAccessException e) {
+      throw duplicate(e);
+    }
+  }
+
+  @Override
+  public boolean setFirstPassword(UserId id, SessionId limitedSession, PasswordHash hash) {
+    return Boolean.TRUE.equals(
+        jdbc.sql("select app_auth.password_first_set(:id, :sid, :hash)")
+            .param("id", id.value())
+            .param("sid", limitedSession.value())
+            .param("hash", hash.value())
+            .query(Boolean.class)
+            .single());
+  }
+
+  /** 23505: telefone (gatilho de Users_Client) ou e-mail; o resto sobe como está. */
+  private static RuntimeException duplicate(DataAccessException e) {
+    if ("23505".equals(DbErrors.sqlState(e))) {
+      return PHONE_CONSTRAINT.equals(DbErrors.constraint(e))
+          ? new PhoneAlreadyUsedException()
+          : new EmailAlreadyRegisteredException();
+    }
+    return e;
   }
 
   @Override

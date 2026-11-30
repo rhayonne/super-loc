@@ -99,6 +99,80 @@ class NotificationFunctionsIT extends FunctionsHttpSupport {
     assertThat(m.html()).doesNotContain("<script>").contains("&lt;script&gt;");
   }
 
+  /**
+   * E4c / decisão 2 (adverso): accepte/addition só do locatário ou preneur DO EDL. Quem apenas VÊ o
+   * EDL (bailleur, super admin, membro da entreprise) recebe 403, e o corpo é BYTE-IDÊNTICO ao de
+   * um locatário de OUTRO EDL e ao de um id inexistente: nada revela que o EDL existe.
+   */
+  @Test
+  void notify_edl_accepte_e_addition_recusam_quem_so_ve_o_edl_sem_vazar_existencia()
+      throws Exception {
+    long entreprise = world.entreprise();
+    World.Actor bailleur = world.actor("proprietaire", entreprise);
+    World.Actor admin = world.actor("super_admin", null);
+    World.Actor membro =
+        world.actor("proprietaire", entreprise); // mesma entreprise (leitura via RLS)
+    World.Actor loc = world.actor("locataire", true, null, "Léa Martin");
+    World.Actor outroLoc = world.actor("locataire", null);
+    long imm = world.immeuble(bailleur.id(), "Imm");
+    long edl = world.edl(bailleur.id(), loc.id(), imm, null, "privative", entreprise);
+    long outroImm = world.immeuble(world.actor("proprietaire", null).id(), "Outro");
+    long edlAlheio =
+        world.edl(
+            world.actor("proprietaire", null).id(),
+            outroLoc.id(),
+            outroImm,
+            null,
+            "privative",
+            null);
+
+    for (String evento : new String[] {"accepte", "addition"}) {
+      String esperado = null;
+      for (World.Actor quem : new World.Actor[] {bailleur, admin, membro, outroLoc}) {
+        Api.Resp r = fn("notify-edl", Map.of("edlId", edl, "event", evento), quem.token());
+        assertThat(r.status()).as("%s por %s", evento, quem.fullName()).isEqualTo(403);
+        assertThat(r.body().path("error").asString())
+            .isEqualTo("Accès refusé à cet état des lieux.");
+        assertThat(r.body().has("sent")).isFalse();
+        String corpo = r.raw().replaceAll("\"instance\":\"[^\"]*\"", "");
+        if (esperado == null) {
+          esperado = corpo;
+        }
+        assertThat(corpo).as("corpo igual para todos os que não são parte").isEqualTo(esperado);
+      }
+      // outro locatário apontando para um id INEXISTENTE: mesmo corpo
+      Api.Resp fantasma =
+          fn("notify-edl", Map.of("edlId", 987654321L, "event", evento), outroLoc.token());
+      assertThat(fantasma.status()).isEqualTo(403);
+      assertThat(fantasma.raw().replaceAll("\"instance\":\"[^\"]*\"", "")).isEqualTo(esperado);
+      // o locatário de OUTRO EDL não notifica o meu
+      assertThat(
+              fn("notify-edl", Map.of("edlId", edlAlheio, "event", evento), loc.token()).status())
+          .isEqualTo(403);
+    }
+    assertThat(enviados()).as("nenhum e-mail saiu").isEmpty();
+
+    // o locatário legítimo continua podendo
+    assertThat(fn("notify-edl", Map.of("edlId", edl, "event", "accepte"), loc.token()).status())
+        .isEqualTo(200);
+    assertThat(enviados().getFirst().to().value()).isEqualTo(bailleur.email());
+  }
+
+  @Test
+  void notify_edl_preneur_de_edl_commune_pode_aceitar_e_o_bailleur_nao() throws Exception {
+    World.Actor bailleur = world.actor("proprietaire", null);
+    World.Actor preneur = world.actor("locataire", true, null, "Preneur Un");
+    long imm = world.immeuble(bailleur.id(), "Imm");
+    long edl = world.edl(bailleur.id(), null, imm, null, "commune", null);
+    world.preneur(edl, preneur.id());
+    assertThat(
+            fn("notify-edl", Map.of("edlId", edl, "event", "accepte"), bailleur.token()).status())
+        .isEqualTo(403);
+    assertThat(
+            fn("notify-edl", Map.of("edlId", edl, "event", "addition"), preneur.token()).status())
+        .isEqualTo(200);
+  }
+
   @Test
   void notify_edl_limite_por_usuario_429() throws Exception {
     World.Actor bailleur = world.actor("proprietaire", null);

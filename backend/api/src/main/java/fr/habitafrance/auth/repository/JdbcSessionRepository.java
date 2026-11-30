@@ -93,6 +93,16 @@ public class JdbcSessionRepository implements SessionRepository {
   }
 
   @Override
+  public boolean isValidForSetup(SessionId session, UserId user) {
+    return Boolean.TRUE.equals(
+        jdbc.sql("select app_auth.session_valid_setup(:s, :u)")
+            .param("s", session.value())
+            .param("u", user.value())
+            .query(Boolean.class)
+            .single());
+  }
+
+  @Override
   public int revoke(UserId user, Optional<SessionId> session, RevokeScope scope, String reason) {
     return jdbc.sql("select app_auth.revoke_sessions(:u, cast(:s as uuid), :scope, :reason)")
         .param("u", user.value())

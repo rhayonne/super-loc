@@ -31,6 +31,8 @@ class PasswordLoginServiceTest {
   @Mock SessionOpener opener;
   @Mock AuditTrail audit;
   @Mock LoginDelay delay;
+  @Mock AccountFailureCap cap;
+  @Mock AccountUnlockService unlock;
 
   private DefaultPasswordLoginService service;
   private final ClearPassword senha = new ClearPassword("senhaCorreta1");
@@ -38,7 +40,9 @@ class PasswordLoginServiceTest {
 
   @BeforeEach
   void cria() {
-    service = new DefaultPasswordLoginService(users, hasher, opener, audit, delay, Fx.RELOGIO);
+    service =
+        new DefaultPasswordLoginService(
+            users, hasher, opener, audit, delay, cap, unlock, Fx.RELOGIO);
   }
 
   private void assertInvalid(Runnable r) {
@@ -172,6 +176,77 @@ class PasswordLoginServiceTest {
     verify(users, never()).findForLogin(any());
     verify(hasher, never()).matches(any(), any());
     verify(hasher, never()).burn(any());
+  }
+
+  /**
+   * E4c / decisão 3: conta em desafio recusa TUDO (inclusive a senha certa), sem gastar hash nem
+   * ler o banco.
+   */
+  @Test
+  void conta_em_desafio_recusa_com_o_codigo_proprio_sem_verificar_senha_nem_consultar_o_banco() {
+    when(cap.isChallenged("jean@example.fr")).thenReturn(true);
+    assertThatThrownBy(() -> service.login("jean@example.fr", senha, Fx.CTX))
+        .isInstanceOfSatisfying(
+            ApiException.class,
+            e -> {
+              assertThat(e.code()).isEqualTo(ErrorCode.LOGIN_VERIFICATION_REQUIRED);
+              assertThat(e.status()).isEqualTo(403);
+            });
+    verify(users, never()).findForLogin(any());
+    verify(hasher, never()).matches(any(), any());
+    verify(hasher, never()).burn(any());
+    // o dono que perdeu o 1º e-mail (ou deixou o link vencer) nunca fica sem saída: cada tentativa
+    // em
+    // desafio pede um NOVO link (em segundo plano; no máx. 1/h por endereço, limite do serviço de
+    // envio)
+    verify(unlock).sendUnlockLink("jean@example.fr", Fx.CTX);
+    verify(cap, never()).clear(any());
+    verify(cap, never()).recordFailure(any(), any());
+    verify(users, never()).recordLoginSuccess(any());
+  }
+
+  @Test
+  void toda_falha_conta_para_o_teto_da_conta_exista_ela_ou_nao_e_o_disparo_envia_o_link() {
+    when(users.findForLogin(any())).thenReturn(Optional.empty());
+    when(cap.recordFailure("ninguem@example.fr", "203.0.113.7")).thenReturn(true);
+    assertInvalid(() -> service.login("ninguem@example.fr", senha, Fx.CTX));
+    verify(cap).recordFailure("ninguem@example.fr", "203.0.113.7");
+    verify(unlock).sendUnlockLink("ninguem@example.fr", Fx.CTX); // o serviço decide se há conta
+
+    AuthUser u = Fx.user();
+    when(users.findForLogin(any())).thenReturn(Optional.of(u));
+    when(hasher.matches(senha, Fx.HASH)).thenReturn(false);
+    when(cap.recordFailure("jean@example.fr", "203.0.113.7")).thenReturn(false);
+    assertInvalid(() -> service.login("jean@example.fr", senha, Fx.CTX));
+    verify(cap).recordFailure("jean@example.fr", "203.0.113.7");
+    verify(unlock, never())
+        .sendUnlockLink(org.mockito.ArgumentMatchers.eq("jean@example.fr"), any());
+  }
+
+  @Test
+  void conta_bloqueada_ou_sem_senha_tambem_conta_para_o_teto() {
+    when(users.findForLogin(any()))
+        .thenReturn(
+            Optional.of(
+                Fx.with(
+                    Fx.user(),
+                    Optional.of(Fx.AGORA.plusSeconds(60)),
+                    Optional.empty(),
+                    Optional.empty())));
+    assertInvalid(() -> service.login("jean@example.fr", senha, Fx.CTX));
+    verify(cap).recordFailure("jean@example.fr", "203.0.113.7");
+  }
+
+  @Test
+  void sucesso_nao_zera_o_teto_da_conta_so_o_dono_por_e_mail_o_desfaz() {
+    AuthUser u = Fx.user();
+    when(users.findForLogin(any())).thenReturn(Optional.of(u));
+    when(hasher.matches(senha, Fx.HASH)).thenReturn(true);
+    when(users.findById(u.id())).thenReturn(Optional.of(u));
+    when(opener.open(u, SessionOrigin.PASSWORD, Fx.CTX)).thenReturn(sessao);
+    service.login("jean@example.fr", senha, Fx.CTX);
+    verify(cap, never()).clear(any());
+    verify(cap, never()).recordFailure(any(), any());
   }
 
   @Test

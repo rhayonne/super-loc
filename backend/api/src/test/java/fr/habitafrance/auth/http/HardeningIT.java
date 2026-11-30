@@ -342,6 +342,19 @@ class HardeningIT extends AuthHttpSupport {
     api().login(e, SENHA);
     api().post("/auth/v1/recover", Map.of("email", e));
     api().post("/auth/v1/redeem", Map.of("token", "token-no-log-123"));
+    // E4c: a sessão LIMITADA, a primeira senha e o link de confirmação também não vazam
+    limiter.reset(); // os baldes por IP do teste são minúsculos (4 / 2)
+    loginDelay.reset();
+    String e2 = email();
+    api().signupEmailOnly(e2, Map.of("full_name", "Nome Sensivel"));
+    registra(e2);
+    String[] conf = ottDoTexto(ultimoEmail(backgroundMock, e2));
+    Api.Resp lim = api().post("/auth/v1/redeem", Map.of("token", conf[0], "kind", conf[1]));
+    String senhaNova = "PrimeiraSenhaNoLog#77";
+    assertThat(lim.status()).isEqualTo(200);
+    assertThat(api().setPassword(lim.body().path("access_token").asString(), senhaNova).status())
+        .isEqualTo(200);
+    limiter.reset();
     api().refresh("refresh-no-log-123");
     api().get("/auth/v1/user", "jwt-ruim");
     api().postRaw("/auth/v1/token?grant_type=password", "{lixo", null);
@@ -356,6 +369,11 @@ class HardeningIT extends AuthHttpSupport {
             "token-no-log-123",
             "refresh-no-log-123",
             "jwt-ruim",
+            conf[0],
+            senhaNova,
+            lim.body().path("access_token").asString(),
+            lim.body().path("refresh_token").asString(),
+            e2,
             e)) {
       assertThat(log)
           .as("log vazou: " + segredo.substring(0, Math.min(8, segredo.length())))
