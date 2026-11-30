@@ -138,14 +138,16 @@ class JdbcRepositoriesIT {
     assertThat(existente.status()).isEqualTo(fr.habitafrance.auth.model.SignupStatus.EXISTING);
     assertThat(existente.userId()).contains(comSenha);
 
-    // telefone já usado por um locataire ativo
+    // E4d: o cadastro público NÃO consulta mais o telefone (não existe perfil até confirmar):
+    // nenhum oráculo
     String fone = "+3362" + (1000000 + (int) (Math.random() * 8999999));
     criados.add(
         users.create(
             Email.of(PostgresIT.emailUnico()), PostgresIT.HASH, Map.of("phone", fone), false));
-    assertThatThrownBy(
-            () -> users.registerPending(Email.of(PostgresIT.emailUnico()), Map.of("phone", fone)))
-        .isInstanceOf(PhoneAlreadyUsedException.class);
+    var comFoneAlheio =
+        users.registerPending(Email.of(PostgresIT.emailUnico()), Map.of("phone", fone));
+    criados.add(comFoneAlheio.userId().orElseThrow());
+    assertThat(comFoneAlheio.status()).isEqualTo(fr.habitafrance.auth.model.SignupStatus.CREATED);
   }
 
   @Test

@@ -3,7 +3,6 @@ package fr.habitafrance.auth.service;
 import fr.habitafrance.auth.config.AuthProperties;
 import fr.habitafrance.auth.model.ClientContext;
 import fr.habitafrance.auth.model.OneTimeToken;
-import fr.habitafrance.auth.model.PhoneAlreadyUsedException;
 import fr.habitafrance.auth.model.SignupOutcome;
 import fr.habitafrance.auth.model.TokenKind;
 import fr.habitafrance.auth.model.UserId;
@@ -85,12 +84,7 @@ public class DefaultSignupService implements SignupService {
     exige(limiter.tryAcquire("signup-email-60s", email.value(), POR_EMAIL_60S));
     exige(limiter.tryAcquire("signup-email-1h", email.value(), POR_EMAIL_1H));
 
-    SignupOutcome outcome;
-    try {
-      outcome = users.registerPending(email, meta);
-    } catch (PhoneAlreadyUsedException e) {
-      throw new ApiException(ErrorCode.UNEXPECTED_FAILURE, "Database error saving new user");
-    }
+    SignupOutcome outcome = users.registerPending(email, meta);
     switch (outcome.status()) {
       case CREATED -> {
         sendConfirmation(outcome.userId().orElseThrow(), email, redirectTo);

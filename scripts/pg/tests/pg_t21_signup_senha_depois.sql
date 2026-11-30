@@ -25,14 +25,17 @@ begin
   if r.o_status is distinct from 'created' then failures := failures || format('T21a1 status %s != created', r.o_status); end if;
   if (select password_hash from app_auth.users where id = u) is not null then failures := failures || text 'T21a2 conta nova ja tem hash'; end if;
   if (select email_confirmed_at from app_auth.users where id = u) is not null then failures := failures || text 'T21a3 conta nova ja confirmada'; end if;
-  if pg_temp.tcode(u) <> 'proprietaire' or (select active from public."Users_Client" where id = u) is not false then
-    failures := failures || text 'T21a4 proprietaire nao nasceu inativo via signup_pending'; end if;
+  -- E4d: o perfil so nasce na confirmacao (T22); o signup guarda o tipo pedido em app_auth.users e nao cria Users_Client
+  if exists (select 1 from public."Users_Client" where id = u) then failures := failures || text 'T21a4 perfil criado antes da confirmacao'; end if;
+  if (select raw_user_meta_data ->> 'type_code' from app_auth.users where id = u) is distinct from 'proprietaire' then
+    failures := failures || text 'T21a5 metadata de cadastro (proprietaire) nao guardada'; end if;
 
   -- T21b: type_code hostil -> locataire (lista branca igual a de create_user)
   foreach v in array array['super_admin','admin_groupe','SUPER_ADMIN',' super_admin',''] loop
     select * into r from pg_temp.api_signup(format('zz.t21.b%s@habitafrance.test', md5(v)),
         jsonb_build_object('type_code', v, 'type_user_id', 1, 'active', true, 'needs_completion', true, 'entreprise_id', 1));
-    if pg_temp.tcode(r.o_user_id) <> 'locataire' then failures := failures || format('T21b « %s » virou %s', v, pg_temp.tcode(r.o_user_id)); end if;
+    update app_auth.users set email_confirmed_at = now() where id = r.o_user_id;      -- E4d: perfil so na confirmacao
+    if pg_temp.tcode(r.o_user_id) is distinct from 'locataire' then failures := failures || format('T21b « %s » virou %s', v, pg_temp.tcode(r.o_user_id)); end if;
     if (select needs_completion from app_auth.users where id = r.o_user_id) then failures := failures || text 'T21b2 needs_completion veio do metadata'; end if;
   end loop;
 
@@ -116,12 +119,13 @@ begin
   select * into r from pg_temp.api_signup('zz.t21.other@habitafrance.test');
   if r.o_status is distinct from 'existing' then failures := failures || format('T21g3 conta banida deu %s (nao pode ganhar link)', r.o_status); end if;
 
-  -- T21h: telefone ja usado (trigger de Users_Client) continua 23505 com a constraint nomeada
+  -- T21h (E4d): o cadastro NAO consulta mais o telefone (nao ha perfil ate confirmar) -> nenhum oraculo de telefone no
+  -- signup; o conflito e tratado na confirmacao (T22g)
   update public."Users_Client" set phone = '+33611223344' where id = u2;
   begin
     perform * from pg_temp.api_signup('zz.t21.fone@habitafrance.test', '{"phone":"+33 6 11 22 33 44"}');
-    failures := failures || text 'T21h telefone duplicado aceito';
-  exception when unique_violation then null; end;
+  exception when unique_violation then failures := failures || text 'T21h signup revelou telefone ja usado';
+  end;
 
   -- T21i: tipo de link novo + privilegios
   set local role app_api;

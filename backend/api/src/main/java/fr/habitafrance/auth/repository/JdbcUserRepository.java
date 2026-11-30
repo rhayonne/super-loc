@@ -55,19 +55,17 @@ public class JdbcUserRepository implements UserRepository {
 
   @Override
   public SignupOutcome registerPending(Email email, Map<String, String> meta) {
-    try {
-      return jdbc.sql("select * from app_auth.signup_pending(:email, cast(:meta as jsonb))")
-          .param("email", email.value())
-          .param("meta", JsonObject.of(meta))
-          .query(
-              (rs, n) ->
-                  new SignupOutcome(
-                      Optional.ofNullable(rs.getObject("o_user_id", UUID.class)).map(UserId::new),
-                      SignupStatus.valueOf(rs.getString("o_status").toUpperCase(Locale.ROOT))))
-          .single();
-    } catch (DataAccessException e) {
-      throw duplicate(e);
-    }
+    // E4d: sem perfil até a confirmação não há 23505 aqui (e-mail repetido/corrida é resolvido no
+    // SQL)
+    return jdbc.sql("select * from app_auth.signup_pending(:email, cast(:meta as jsonb))")
+        .param("email", email.value())
+        .param("meta", JsonObject.of(meta))
+        .query(
+            (rs, n) ->
+                new SignupOutcome(
+                    Optional.ofNullable(rs.getObject("o_user_id", UUID.class)).map(UserId::new),
+                    SignupStatus.valueOf(rs.getString("o_status").toUpperCase(Locale.ROOT))))
+        .single();
   }
 
   @Override

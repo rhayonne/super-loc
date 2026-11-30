@@ -74,3 +74,6 @@ api:
       failure-cap: ${AUTH_ACCOUNT_FAILURE_CAP:20}
       min-distinct-ips: ${AUTH_ACCOUNT_FAILURE_MIN_IPS:3}
       failure-window-seconds: ${AUTH_ACCOUNT_FAILURE_WINDOW_SECONDS:86400}
+    purge:
+      unconfirmed-after-days: ${AUTH_PURGE_UNCONFIRMED_DAYS:7}
+      batch-size: ${AUTH_PURGE_BATCH_SIZE:500}

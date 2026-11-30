@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import fr.habitafrance.auth.model.OneTimeToken;
-import fr.habitafrance.auth.model.PhoneAlreadyUsedException;
 import fr.habitafrance.auth.model.SignupOutcome;
 import fr.habitafrance.auth.model.SignupStatus;
 import fr.habitafrance.auth.model.TokenKind;
@@ -173,19 +172,6 @@ class SignupServiceTest {
             ApiException.class,
             e -> assertThat(e.code()).isEqualTo(ErrorCode.EMAIL_ADDRESS_INVALID));
     verifyNoInteractions(users);
-  }
-
-  @Test
-  void telefone_ja_usado_continua_erro_generico_do_gotrue() {
-    when(users.registerPending(any(), any())).thenThrow(new PhoneAlreadyUsedException());
-    assertThatThrownBy(() -> service().signup("jean@example.fr", meta, Optional.empty(), Fx.CTX))
-        .isInstanceOfSatisfying(
-            ApiException.class,
-            e -> {
-              assertThat(e.code()).isEqualTo(ErrorCode.UNEXPECTED_FAILURE);
-              assertThat(e.getMessage()).isEqualTo("Database error saving new user");
-            });
-    verify(mail, never()).send(any());
   }
 
   @Test

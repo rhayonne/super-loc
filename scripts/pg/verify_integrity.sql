@@ -25,14 +25,16 @@ begin
   end loop;
   raise notice 'FKs verificadas: %  com orfaos: %  -> %', total, bad, case when bad = 0 then 'OK' else 'FALHA' end;
 end $$;
--- 2) Users_Client <-> app_auth.users 1:1
+-- 2) Users_Client <-> app_auth.users 1:1 entre contas CONFIRMADAS (E4d: o perfil so nasce na confirmacao do e-mail;
+--    contas pendentes, sem perfil, sao legitimas e so informadas)
 select 'users 1:1: users_client='||(select count(*) from public."Users_Client")||' app_auth.users='||(select count(*) from app_auth.users)
+  ||' confirmadas='||(select count(*) from app_auth.users where email_confirmed_at is not null)
+  ||' pendentes_sem_perfil='||(select count(*) from app_auth.users a where a.email_confirmed_at is null and not exists (select 1 from public."Users_Client" u where u.id = a.id))
   ||' sem_auth='||(select count(*) from public."Users_Client" u where not exists (select 1 from app_auth.users a where a.id = u.id))
-  ||' sem_client='||(select count(*) from app_auth.users a where not exists (select 1 from public."Users_Client" u where u.id = a.id))
+  ||' sem_client='||(select count(*) from app_auth.users a where a.email_confirmed_at is not null and not exists (select 1 from public."Users_Client" u where u.id = a.id))
   ||' emails_divergentes='||(select count(*) from public."Users_Client" u join app_auth.users a on a.id = u.id where lower(u.email) <> a.email)
-  ||' -> '||case when (select count(*) from public."Users_Client") = (select count(*) from app_auth.users)
-        and not exists (select 1 from public."Users_Client" u where not exists (select 1 from app_auth.users a where a.id = u.id))
-        and not exists (select 1 from app_auth.users a where not exists (select 1 from public."Users_Client" u where u.id = a.id)) then 'OK' else 'FALHA' end;
+  ||' -> '||case when not exists (select 1 from public."Users_Client" u where not exists (select 1 from app_auth.users a where a.id = u.id))
+        and not exists (select 1 from app_auth.users a where a.email_confirmed_at is not null and not exists (select 1 from public."Users_Client" u where u.id = a.id)) then 'OK' else 'FALHA' end;
 -- 3) campos que o login exige
 select 'login: sem_email_confirmed_at='||count(*) filter (where email_confirmed_at is null)
   ||' sem_hash='||count(*) filter (where password_hash is null)

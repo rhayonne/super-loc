@@ -1,5 +1,5 @@
 # MODE: IMPLEMENTATION
-HEARTBEAT: 2026-11-30T08:16:40+01:00
+HEARTBEAT: 2026-11-30T08:22:59+01:00
 Branche de travail : fix/e2e-colocation-2026-11 (aucun commit ; baseline des 272 fichiers déjà modifiés dans baseline_numstat.txt / baseline_files.txt)
 Plan et source de vérité : docs/tests/e2e-colocation-2026-11/plan.json (statut par item : todo/doing/done). Le gardien QA (qa-gardien) NE doit PAS agir tant que MODE = IMPLEMENTATION.
 
@@ -145,3 +145,9 @@ HEARTBEAT: 2026-11-20T20:01:54+01:00 — CONTINUE utilisateur : redémarrage Sup
 - Reverificação do condutor : sandbox vazio → 10 suítes SQL PASS (inclui pg_t21) → mvn verify BUILD SUCCESS → dados recarregados → TUDO OK. Agente : 325 unit + 106 IT, JaCoCo 97,9 %, gotrue-dart 24/24, RAM api 146 MiB ocioso / 190 sob carga.
 - IMPACTO E6 (obrigatório) : signUp do gotrue-dart exige password → POST HTTP direto em /signup ; remover campos de senha das 2 páginas de criar conta ; tratar k=confirmation e k=login_unlock no handler do link ; setSession SÓ com a sessão final devolvida por /password/set ; mapear login_verification_required em auth_error.dart. Detalhes: BACKEND_SPRING.md § 10.
 - Decisões padrão (recomendadas pelo agente, aceitas por omissão) : MIN_IPS=3 ; login_unlock abre sessão por prova de caixa ; estado do desafio em memória (instância única). A DECIDIR pelo usuário : (4) manage-user-auth set_password (admin define a senha de outra pessoa) manter ou trocar por link de redefinição ; (5) criar Users_Client só após a confirmação + job de purga de contas nunca confirmadas (E10).
+
+## 2026-11-30T08:22:40+01:00 — DECISÕES DO USUÁRIO sobre a E4c
+- (4) Senha pelo admin : MANTER AS DUAS OPÇÕES e também o envio de e-mail para a pessoa trocar a própria senha — o super admin pode (a) definir a senha de outra pessoa (manage-user-auth set_password, revoga sessões), (b) enviar link de redefinição, e o usuário pode pedir « Mot de passe oublié » sozinho. Nada muda no app (_PasswordDialog mantém as 2 opções).
+- (5) Contas pendentes : CRIAR Users_Client SÓ DEPOIS DA CONFIRMAÇÃO DO E-MAIL + LIMPEZA AUTOMÁTICA de contas nunca confirmadas. → etapa E4d (backend-spring + SQL) ANTES da E6 ; o agendador da purga entra na E10.
+- Decididos por omissão (recomendação do agente) : MIN_IPS=3 ; login_unlock abre sessão por prova de caixa ; estado do desafio em memória.
+- FILA : E4d → E6 → F1 go_router → JURÍDICO → PRODUTO → E7 + relatório completo → E8/E9/E10 → E11.
