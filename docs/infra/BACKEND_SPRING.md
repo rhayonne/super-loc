@@ -502,3 +502,117 @@ Todas as rotas exigem **`Authorization: Bearer <access_token>`** (nosso JWT, ses
 7. **gif removido** e limite de 10 MiB em fotos de EDL: mudanças de contrato já registradas na lista da E8b.
 8. Garage é AGPL-3.0 (uso como serviço sem modificação; **não verificado juridicamente**). `v3.0.0-beta1` existe; fixado em `v2.6.0`.
 9. **Não verificado:** UI no navegador (preflight CORS foi provado com `curl`, não com o `fetch` do Flutter web); tráfego real do `supabase_flutter`; expiração de 24 h do staging; build nativo com o AWS SDK; `Content-Length` assinado com proxy de produção que reescreva o corpo (chunked).
+
+## 13. Relatório da E9a — tempo real próprio (LISTEN/NOTIFY → SSE) no lugar do Supabase Realtime (30/11/2026)
+
+> **Nada commitado, nenhum push.** Nenhum contêiner/volume `supabase_*`, nem `frontend/` (a E9b troca o `RealtimeService`), nem Coolify/cloud tocados. Código: `backend/api/.../temps_reel/` · SQL: `infra/docker/pg/post/50-realtime.sql` (idempotente, **não** altera as migrations) · gateway: `infra/docker/gateway/nginx.conf` + `nginx.main.conf`. O app só precisa saber **que** algo mudou em `Notifications`, `Demandes_Contact` ou `Messages` (o `payload` do Supabase já era ignorado); o dado em si continua vindo do PostgREST **sob RLS**.
+
+### 13.1 Desenho e decisões
+| Decisão | Por quê |
+|---|---|
+| **Um gatilho `AFTER INSERT/UPDATE/DELETE … FOR EACH ROW`** (`zz_app_rt_emit`) nas 3 tabelas → `pg_notify('app_realtime', payload)`; função `SECURITY DEFINER` do `app_fn_owner` em schema **privado `app_rt`** (ninguém de API tem USAGE/EXECUTE) | o NOTIFY é **transacional** (rollback não emite); sob `session_replication_role=replica` (restauração do dump) os gatilhos nem disparam; `tgenabled='O'` como o `restore_dump.sh` exige. Um erro no rastro **nunca** quebra a escrita de negócio (`exception when others → warning`) |
+| **Payload mínimo** `{"t","id","op","to":[uuids]}` — tabela, id da linha, operação e **destinatários** (≤ 4 UUID ≈ 230 B; teto do NOTIFY 8000 B, guarda em 7900) | nenhum corpo, título, nome, e-mail, telefone ou endereço. Destinatários = **exatamente quem a RLS deixa ler**: `Notifications.recipient_id`; `Messages.sender_id`/`recipient_id`; `Demandes_Contact.locataire_id` + `Immeubles.owner_id` (resolvido por PK no gatilho, que lê só `(id, owner_id)`). UPDATE = **OLD ∪ NEW** (quem perdeu a linha também invalida o cache). `recipient_id` nulo (linha legada) = **nenhum evento** |
+| **O cliente recebe só `{table, op, id}`** — a audiência **não** é repassada | `Messages` traz o UUID da contraparte; um erro de roteamento vaza no máximo « algo mudou na tabela X » |
+| **SSE (não WebSocket)** + `Authorization: Bearer` (token **fora da URL**: URL vai para log de proxy) | verificado no código do `package:http 1.6.0` (o do `pubspec.lock`): `BrowserClient` usa `fetch` + `ReadableStream` (**streaming real**, aceita cabeçalhos) e `IOClient` faz streaming nativo. O `EventSource` do navegador não manda `Authorization` — por isso **não** serve. Não executado num navegador (E9b/E7) |
+| **Escrita só pela thread da requisição (thread virtual)**; o barramento **só enfileira** (`ArrayBlockingQueue`, 64) | cliente lento **nunca** bloqueia quem publica nem os outros: fila cheia → descarta o pendente e deixa **um** `resync` (reler tudo custa menos que segurar memória). Teste: 100 000 publicações com o escritor travado levam < 2 s |
+| **Filtro por destinatário sem consulta ao banco**: índice `usuário → assinantes` (`DefaultEventBus`); publicar custa O(destinatários), não O(conexões) | 100 % de linhas cobertas e **mutação** provada (ver § 13.4) |
+| **UMA conexão dedicada de LISTEN** (`habitafrance-realtime` em `pg_stat_activity`, fora do Hikari), `select 1` a cada 30 s (conexão meio-aberta estoura no `socketTimeout`), **reconexão com backoff exponencial 0,5 s → 30 s + jitter**, sobe mesmo com o banco fora; ao **restabelecer** avisa `onGap` → todo cliente recebe `resync(source_lost)` e **todo cursor morre** (nova época) | provado com `pg_terminate_backend` (IT) e com **`docker restart` real do Postgres** (smoke) |
+| **Anel de 1000 eventos para `Last-Event-ID`** (id = `<época>.<seq>`; época nova a cada partida/perda da escuta) | o token dura 900 s: **toda** conexão é recriada a cada 15 min. Sem replay, cada cliente releria as 3 tabelas a cada 15 min. O replay é **filtrado pela audiência de quem pede**; cursor desconhecido/antigo/de outra época → `resync(cursor_expired)` |
+| **Revalidação em lote** das sessões abertas a cada 30 s (`app_auth.sessions_valid_many`, **uma** consulta por até 500 sessões, mesmas regras de `session_valid`) | logout, ban, apagamento ou fim da sessão derrubam o stream em **≤ 30 s** (`REALTIME_REVALIDATE_SECONDS`); nunca uma consulta por evento. Falha do banco na rodada **não** derruba ninguém (cai no `exp`, ≤ 15 min) |
+| **Heartbeat 15 s + sonda de 200 ms** | cliente que some só é descoberto na **2ª** escrita depois do FIN (a 1ª provoca o RST). Medido: sem a sonda, 500 conexões fechadas **não liberaram as vagas em 30 s** (429 ao reabrir). Com ela a vaga volta em **≤ 15,2 s** |
+| **Tetos configuráveis** `REALTIME_MAX_PER_USER` (5) e `REALTIME_MAX_TOTAL` (500) → **429 `too_many_streams`** + `Retry-After: 10`; admissão atômica (200 threads disputando 5 vagas: exatamente 5) | em vez de `evict-oldest` (6 abas se expulsariam em laço) |
+| **`AuthenticatedPrincipal` ganhou `expiresAt`** (claim `exp`); **sem `exp` o stream é recusado** (fail-closed) | o stream fecha **no instante exato** do `exp` (sem a tolerância de 5 s do verificador JWT) |
+
+### 13.2 CONTRATO (o que a E9b implementa)
+**Rota:** `GET {SUPA_URL_PG}/realtime/v1/stream` (gateway → `api`; prefixo mantido).
+
+| | |
+|---|---|
+| **Requisição** | `Authorization: Bearer <access_token do usuário>` (**não** a anon key) · `Accept: text/event-stream` · opcional `Last-Event-ID: <época>.<seq>` do último `change` visto. Token na URL **não vale** (401). Só `GET` (POST → 405/403). CORS: `last-event-id` permitido; origem fora de `ALLOWED_ORIGINS` → 403 |
+| **Resposta 200** | `Content-Type: text/event-stream;charset=UTF-8`, `Cache-Control: no-store`, `X-Accel-Buffering: no`, corpo em *chunks* que nunca termina sozinho |
+| **Erros (antes de qualquer byte do stream)** — `application/problem+json` mesmo com `Accept: text/event-stream` | **401 `bad_jwt`** (sem token, token ruim, assinatura de outra chave, **vencido** — mesmo dentro dos 5 s de tolerância —, sem `exp`) · **401 `session_not_found`** (sessão **limitada** do link de e-mail, revogada, usuário banido/apagado) · **429 `too_many_streams`** + `Retry-After: 10` · **503** (banco indisponível; tente de novo) · 405 |
+
+**Quadros** (texto UTF-8, separados por linha em branco):
+```
+retry: 3000
+event: ready
+data: {"resumed":false,"heartbeat_seconds":15,"expires_at":1790000000}      <- 1º quadro; expires_at = exp do JWT (epoch s)
+
+id: k2x9p.41
+event: change
+data: {"table":"Messages","op":"INSERT","id":123}                          <- table ∈ {Notifications, Demandes_Contact, Messages}; op ∈ {INSERT, UPDATE, DELETE}
+
+event: resync
+data: {"reason":"overflow"}                                                  <- reason ∈ {overflow, source_lost, cursor_expired}; SEM id
+
+: hb                                                                         <- comentário a cada 15 s (+ uma sonda ~200 ms depois)
+
+event: bye
+data: {"reason":"token_expired"}                                             <- reason ∈ {token_expired, session_ended, server_shutdown}; o servidor fecha em seguida
+```
+**O que o cliente faz:**
+1. `change` → invalidar o prefixo de cache da tabela (`Notifications→notifications:`, `Demandes_Contact→demandes:`, `Messages→messages:`) e incrementar `revision` + `entityRevision` (exatamente o `_onChange` de hoje). O `id` da linha **não** precisa ser lido.
+2. `resync` → invalidar **os 3 prefixos** e incrementar as revisões (algo se perdeu).
+3. `ready` com `resumed:false` → o cursor não foi retomado (ou conexão nova): **invalidar os 3 prefixos** (cobre o intervalo entre a carga inicial e o stream). `resumed:true` → o servidor já reenviou o que faltou.
+4. Guardar o `id:` do último `change`; ao reconectar, mandá-lo em `Last-Event-ID`.
+5. **Reconectar sempre** quando o stream acabar (`bye`, fim do corpo, erro de rede): **com o access token atual** (`auth.currentSession`), backoff 1 s → 30 s com jitter; zerar o backoff depois de um `ready`. Em **401**: forçar `refreshSession()`; se falhar, parar (o `signedOut` cuida). Em **429**: respeitar `Retry-After`. Em 5xx: backoff.
+6. O servidor **fecha a cada ~15 min** (`bye token_expired`, no `exp` do JWT) — é o fluxo normal: reconectar com o token renovado e `Last-Event-ID` (sem releitura).
+7. Atraso máximo para a queda por logout/ban: **30 s** (`REALTIME_REVALIDATE_SECONDS`); para liberar a vaga de um cliente que sumiu: **≤ 15,2 s**.
+
+**Garantias:** (a) um usuário **só** recebe eventos de linhas que a RLS lhe deixa ler (destinatários computados no gatilho a partir das mesmas colunas das políticas); (b) **nada** de conteúdo, nome, e-mail, telefone ou UUID no fio (teste); (c) entrega **pelo menos uma vez** com possível duplicata no replay — invalidar cache é idempotente; (d) sem garantia de ordem entre tabelas.
+
+### 13.3 SQL e infra
+- `50-realtime.sql` cria: schema `app_rt` (`audience`, `event`, `emit`), 3 gatilhos, `grant select (id, owner_id) on Immeubles to app_fn_owner` (único privilégio novo; **sem DML**) e `app_auth.sessions_valid_many(uuid[], uuid[])` (dono `app_auth_owner`, `EXECUTE` só `app_api`; passa no T15). Não vai ao Supabase nem ao Coolify sem decisão (o Coolify ainda é o Supabase legado).
+- **Limite conhecido:** apagar um **imóvel** faz `Demandes_Contact.immeuble_id → NULL` (FK `SET NULL`); como o imóvel já não existe no gatilho, o **dono não é resolvido** (o evento vai só ao locatário). Quem apaga já invalida o próprio cache na ação.
+- Gateway: `location /realtime/v1/` com `proxy_buffering off`, `proxy_cache off`, `gzip off`, `Connection ""`, `proxy_read_timeout 300s`, só `GET`/`OPTIONS`, **sem CORS próprio** (provado: 1 só `Access-Control-Allow-Origin`). `nginx.main.conf` eleva `worker_connections` a 4096 (cada SSE = 2 conexões; o padrão 1024 cortaria em ~500). Um só worker.
+- Compose/`.env.example` (sem valores): `REALTIME_MAX_PER_USER`, `REALTIME_MAX_TOTAL`, `REALTIME_HEARTBEAT_SECONDS`, `REALTIME_QUEUE_CAPACITY`, `REALTIME_REPLAY_BUFFER`, `REALTIME_REVALIDATE_SECONDS`; `API_MEM_LIMIT` (novo).
+- Encerramento: `RealtimeLifecycle` (`SmartLifecycle`, fase máxima) fecha os streams com `bye server_shutdown` **antes** do shutdown gracioso do Tomcat (senão ele esperaria streams que não acabam). Bean `@Lazy(false)`: a produção sobe com inicialização preguiçosa e o LISTEN existe **antes** do 1º cliente (verificado em `pg_stat_activity` logo após a subida).
+
+### 13.4 TDD, testes e números (medidos; `scripts/api/verify.sh` verde em Docker, sandbox VAZIO)
+**Honestidade sobre o TDD:** o SQL foi **vermelho → verde** de verdade (`pg_t24_realtime.sql` falhou com « schema app_rt does not exist » antes do `50-…`). No Java escrevi os testes **antes** do código, mas o primeiro `mvn` rodou depois de os dois existirem (não guardei um vermelho de compilação); em compensação fiz **mutação** nas regras críticas e cada uma derrubou testes: (M1) publicar a todos os assinantes → 3 falhas; (M2) replay sem filtro de audiência → falha « cursor_valido_repete_so_o_que_o_usuario_pode_ver »; (M3) fila cheia sem descartar → 2 falhas (incl. o teste de cliente lento, 10 s); (M4) sem teto por usuário → 3 falhas. Os itens do heartbeat/sonda, do `Content-Type` do erro e da vaga não liberada nasceram de **falhas observadas** no smoke/medição.
+
+| | |
+|---|---|
+| Testes unitários (`mvn test`) | **530** verdes (era 457; **+70** do `temps_reel`: modelo 14, serviço 52, config 4; +3 regras ArchUnit) |
+| Testes de integração (`*IT`) | **166** (era 138; 1 *skipped* herdado), dos quais **28 novos**: `RealtimeStreamIT` 19 (servidor real, Postgres real, `HttpClient` em fluxo), `PostgresEventSourceIT` 7, `JdbcSessionStatusRepositoryIT` 2 |
+| ArchUnit | 22 regras; **+3** (driver `org.postgresql` só em `repository`/`config`; `temps_reel` só depende de `shared`; barramento/modelo sem HTTP) |
+| JaCoCo | bundle **98,1 %** das linhas (mín. 80 %); **`temps_reel.service` 272/272 e `temps_reel.model` 84/84 = 100 %** (regra bloqueante nova), `config` 39/39, `repository` 101/106, `controller` 22/23 |
+| Testes SQL (`run_pg_tests.sh`) | **15/15 PASS**, incl. `pg_t24_realtime.sql` (payload, audiência, privilégios, gatilhos em `O`, `sessions_valid_many`) e **`pg_t24b_realtime_notify.sh`** (NOTIFY **real**: INSERT como `authenticated` sob RLS, rollback sem evento, linha sem destinatário sem evento, cascata, sem conteúdo no payload; **7** eventos exatos) |
+| **Adversos provados (IT, servidor real)** | A **nunca** recebe evento de B (nem o intruso, nem no replay); nada de corpo/título/UUID/e-mail no fio; sem token / lixo / chave de outra assinatura / **vencido há 2 s (dentro da tolerância)** / sessão **limitada** / revogada / banido → **401**; token na URL → 401; método errado → 405; 3ª conexão do usuário e 6ª no total → **429** com corpo `problem+json`; preflight CORS com `last-event-id` e origem estranha → 403; **cursor** de outro usuário/época não vaza nem repete; vencimento do token → `bye token_expired` em ≤ 10 s; logout/ban → `bye session_ended` em ≤ 8 s; heartbeat; vaga devolvida ao fechar; **inundação de 3000 eventos** → o cliente recebe ou `resync`, a conexão continua viva; **cliente que nunca lê** (socket mudo) não atrasa os outros; **queda do LISTEN** (`pg_terminate_backend`) → `resync(source_lost)` e volta a entregar; banco fora na partida não derruba o serviço |
+
+### 13.5 RAM e latência (MEDIDAS — `scripts/api/measure_realtime.sh`, 500 streams **pelo gateway**, 100 usuários × 5, imagem real com os `JAVA_OPTS` do compose + AOT)
+Configuração final **medida**: `-Xmx160m` (era 96) e `mem_limit` **352m** (era 256) — 2ª rodada completa, com o contêiner de 352m (uma 1ª rodada, com 320m, deu os mesmos números dentro de ±10 MiB; o maior RSS visto nas 4 execuções com `-Xmx160m` foi **296 MiB**). Coluna « api » = `docker stats` (3 amostras, máximo); « RSS » = `VmRSS` do JVM; « pico cgroup » = `memory.peak`. Latência = do **INSERT no Postgres** (`clock_timestamp()` dentro do comando) até o quadro chegar ao cliente (n = 150 por estágio; 0 perdidos).
+| Conexões SSE | api (stats) | api RSS | pico cgroup | threads | gateway | latência p50 / p95 / p99 / máx |
+|---|---|---|---|---|---|---|
+| **0** (~40 s após subir; em repouso longo: 157 MiB) | **163,1 MiB** | 190 | 169 | 33 | 4,1 MiB | — |
+| **100** | 176,9 | 203 | 183 | 49 | 7,0 | **5,1 / 6,3 / 7,3 / 78,7 ms** (o máx. é aquecimento do C1 no 1º estágio) |
+| **500** | **219,8** | **244** | 225 | 49 | 19,2 | **5,1 / 6,4 / 6,9 / 7,4 ms** |
+| 0 de novo (fecharam todas; o SerialGC não devolve heap) | 234,7 | 261 | 242 | 49 | 4,7 | — |
+| **500 outra vez** (as vagas voltaram) | 243,6 | **269** | **251** | 49 | 18,8 | 5,3 / 6,5 / 7,2 / 7,8 ms |
+- **Custo por conexão ≈ 165 KiB de RSS (~100 KiB de heap)**: buffers do Tomcat (cabeçalhos 16 KiB × 2, leitura/escrita 8 KiB × 2) + pilha da thread virtual estacionada + objetos do Spring Security/MVC. Alavanca **não aplicada** (muda todo o `api`): `server.max-http-request-header-size` 16 KB → 8 KB economiza ~16 KiB/conexão.
+- **Com a configuração anterior (`-Xmx96m`, 256m) o serviço dá `OutOfMemoryError: Java heap space` com ≤ 100 conexões** (observado; limiar exato não medido). Com `-Xmx160m` 500 conexões passam e **700 estouram** (GC em *thrash*, *timeouts* de conexão; sem OOM-kill): por isso o **teto padrão é 500** (`REALTIME_MAX_TOTAL`) — acima disso, 429, nunca queda. Com `-Xmx256m`/512m o mesmo 500 deu RSS 253 MiB.
+- **Recomendação (aplicada nos defaults):** `-Xmx160m` + `mem_limit 352m` (RSS máximo visto 296 MiB; folga de 56). O pico do cgroup com 500 streams foi 225–278 MiB. **O RAM ocioso do `api` subiu ~13 MiB** (157–163 vs 144 da E8a: beans do tempo real + heap maior; **não isolei** a parcela de cada um). Gateway: 19 MiB com 500 streams (limite 48).
+- Latência: **~5 ms de mediana** do commit ao cliente (inclui o `docker exec`→psql→NOTIFY→LISTEN→fila→nginx→cliente); a cauda (até 78 ms no 1º estágio, 8–26 ms nos demais) é aquecimento do C1/GC. Cliente Python `asyncio` na mesma máquina; **não** é latência de rede real.
+- **Build nativo GraalVM:** não reavaliado nesta etapa (a decisão de 30/11 mantém a JVM; o tempo real não acrescenta reflexão nova além do AWS SDK da E8a). **Não verificado.**
+
+### 13.6 Smoke real (`scripts/api/smoke_realtime.sh`; `RESTART_PG=1` acrescenta a queda real)
+Gateway → `api` → Postgres, 3 atores descartáveis (apagados no fim): `Messages` A→B chega a **B e A, não a C**; `Notifications` para C chega **só a C**; `Demandes_Contact` de C no imóvel de B chega a **C e B, não a A**; nada de corpo/título/UUID no fio; logout fecha o stream com `bye/session_ended`; **`docker restart habitafrance_pg_db`**: o `api` perde a escuta, loga « indisponível (PSQLException) » (só a classe), reconecta em ~1,5 s, os clientes recebem `resync/source_lost` e o evento seguinte volta a ser entregue sem vazar. **OK.**
+
+### 13.7 O que o `RealtimeService` do app (E9b) tem de mudar — lista EXATA (`frontend/lib/data/cache/realtime_service.dart` + 2 pontos)
+1. `EnvConfig.realtimeAvailable` (`config/env_config.dart`): **verdadeiro também em `pg`** (hoje `!usesOwnBackend`).
+2. `RealtimeService.start()`: no alvo `pg`, em vez de `_client.channel(...).onPostgresChanges(...)` ×3, **abrir um stream** com `package:http` (`Client.send(Request('GET', Uri.parse('${EnvConfig.supabaseUrl}/realtime/v1/stream'))` com `Authorization: Bearer ${auth.currentSession.accessToken}`, `Accept: text/event-stream`, `Last-Event-ID` se houver) e decodificar `utf8` + quebra em linhas → quadros (separados por linha em branco; ignorar linhas que começam com `:`). Os alvos `local/online/cloud` **mantêm** o caminho Supabase (cinco linhas do `switch`).
+3. Mapa `_tables` continua a ser a fonte da verdade (`Demandes_Contact→CacheKeys.demandes`, `Notifications→CacheKeys.notifications`, `Messages→CacheKeys.messages`); `change` chama o `_onChange(prefix)` **existente**; `resync` e `ready` com `resumed:false` chamam `_onChange` nos **3** prefixos.
+4. **Reconexão** com backoff (1→30 s + jitter, zera no `ready`), guardando o `id:` do último `change` em `Last-Event-ID`; `stop()` cancela a assinatura e fecha o cliente (e zera o backoff); tratar 401 (`auth.refreshSession()` uma vez; falhou → parar), 429 (`Retry-After`), 5xx.
+5. **Token**: reconectar sempre com `currentSession.accessToken` **atual** (o servidor fecha no `exp`, ~15 min); opcional: assinar `onAuthStateChange` → `tokenRefreshed` para reabrir **antes** do `bye`.
+6. `my_app.dart` (3 chamadas `start()/stop()`): sem mudança de contrato; `start()` continua idempotente. `RealtimeRefreshMixin`/`CacheKeys`: **sem mudança**.
+7. Testes de Dart: o parser de quadros (puro) e a decisão « evento → prefixos a invalidar » devem ser **funções puras** testáveis sem rede; o `fetch` real em navegador é o que **ainda não foi provado**.
+8. CLAUDE.md: a seção « Cache + Realtime » diz « publicação `supabase_realtime` reduzida a 3 tabelas » — atualizar para « no alvo `pg`, SSE do `api` (§ 13) ».
+
+### 13.8 Riscos, limites e decisões que dependem de você
+1. **Aprovar a mudança de RAM do `api`**: `-Xmx96m→160m` e `mem_limit 256m→352m` (necessária para o tempo real; 96 m estoura com < 100 streams). Se preferir manter 96 m, o tempo real só cabe com `REALTIME_MAX_TOTAL` muito baixo (não medido) ou reduzindo o custo por conexão (cabeçalho de 8 KB, ou servlet assíncrono que não segura a pilha — mais complexo).
+2. **500 streams é o teto medido**; acima exige mais RAM (≈ 0,17 MiB/conexão) ou alterar o desenho. Uma instância só (o barramento e o anel são em memória; **mais de uma instância do `api`** exige que cada uma escute o LISTEN — já funciona — mas o `Last-Event-ID` só retoma na **mesma** instância; trocar de instância cai em `resync`, correto porém mais caro).
+3. **Não verificado:** `fetch`/`ReadableStream` real do Flutter web contra este servidor (só o cliente Python/`HttpClient`); proxy do Coolify (Traefik/Caddy) com *buffering* de SSE — exige `X-Accel-Buffering`/desligar compressão e `idle timeout` > 15 s no proxy de produção; navegador por trás de proxy corporativo que bufferiza.
+4. **Janela de revogação de ≤ 30 s** entre logout/ban e a queda do stream (o PostgREST já recusa na hora); reduzir `REALTIME_REVALIDATE_SECONDS` custa 1 consulta em lote por rodada.
+5. **Imóvel apagado → o dono não recebe o evento da demanda** (§ 13.3). Notifications com `recipient_id` nulo (legado) nunca geram evento — consistente com a RLS (ninguém as lê).
+6. O `docker restart` do Postgres foi feito **no sandbox** (não no `supabase_*`). Sandbox final **com os dados reais** restaurados e « TUDO OK » (ver LOG).
+7. **Evict-oldest × 429:** escolhi 429 por usuário; um dev que faça *hot restart* do Flutter várias vezes em < 15 s pode ver 429 e deve tentar de novo (`Retry-After: 10`). Mudar para « expulsa a mais antiga » é uma linha, mas 6 abas se expulsariam em laço.

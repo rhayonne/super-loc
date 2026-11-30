@@ -146,6 +146,55 @@ class ArchitectureTest {
           .resideInAnyPackage("software.amazon..", "fr.habitafrance.fichier.repository..")
           .allowEmptyShould(true);
 
+  /** E9a: o driver do Postgres (LISTEN/NOTIFY) só existe na borda de dados e na configuração. */
+  @ArchTest
+  static final ArchRule driver_postgres_so_no_repository_ou_config =
+      noClasses()
+          .that()
+          .resideOutsideOfPackages("..repository..", "..config..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage("org.postgresql..")
+          .allowEmptyShould(true);
+
+  /**
+   * E9a: o tempo real só conhece o que é compartilhado (o principal do JWT), nenhuma outra
+   * funcionalidade.
+   */
+  @ArchTest
+  static final ArchRule temps_reel_independente_das_outras_funcionalidades =
+      noClasses()
+          .that()
+          .resideInAPackage("fr.habitafrance.temps_reel..")
+          .should()
+          .dependOnClassesThat(
+              resideInAnyPackage(
+                  "fr.habitafrance.auth..",
+                  "fr.habitafrance.invitation..",
+                  "fr.habitafrance.compte..",
+                  "fr.habitafrance.edl..",
+                  "fr.habitafrance.audit..",
+                  "fr.habitafrance.notification..",
+                  "fr.habitafrance.fichier..",
+                  "fr.habitafrance.planification.."))
+          .allowEmptyShould(true);
+
+  /**
+   * E9a: a thread do barramento nunca bloqueia; escrever no cliente é só do {@code ConnectionPump}.
+   */
+  @ArchTest
+  static final ArchRule barramento_nao_conhece_http =
+      noClasses()
+          .that()
+          .resideInAPackage("fr.habitafrance.temps_reel.model..")
+          .or()
+          .resideInAPackage("fr.habitafrance.temps_reel.service..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "jakarta.servlet..", "org.springframework.web..", "org.springframework.http..")
+          .allowEmptyShould(true);
+
   @ArchTest
   static final ArchRule rest_controller_so_em_pacote_controller =
       classes()

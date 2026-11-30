@@ -97,6 +97,9 @@ public class SecurityConfig {
                     // (gateway -> Garage)
                     .requestMatchers("/storage/v1/**")
                     .authenticated()
+                    // tempo real (E9a): só o nosso JWT; a sessão é validada pelo serviço
+                    .requestMatchers("/realtime/v1/**")
+                    .authenticated()
                     // o resto cai no 404/405 do MVC (corpo de erro uniforme)
                     .anyRequest()
                     .permitAll())
@@ -127,7 +130,9 @@ public class SecurityConfig {
             // enviados pelo supabase_flutter 2.x (web): sem eles o preflight do navegador falha
             "x-supabase-client-platform",
             "x-supabase-client-platform-version",
-            "x-retry-count"));
+            "x-retry-count",
+            // SSE por fetch (E9a): o cliente reenvia o cursor do último evento
+            "last-event-id"));
     c.setExposedHeaders(List.of("x-supabase-api-version", "retry-after"));
     c.setAllowCredentials(false);
     c.setMaxAge(3600L);

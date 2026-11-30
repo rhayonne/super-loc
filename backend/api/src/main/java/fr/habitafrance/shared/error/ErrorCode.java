@@ -44,6 +44,11 @@ public enum ErrorCode {
       "presign_not_allowed", 400, "Ce fichier ne se lit que par téléchargement direct."),
   STORAGE_UNAVAILABLE(
       "storage_unavailable", 503, "Le stockage de fichiers est momentanément indisponible."),
+  // E9a — tempo real (/realtime/v1). Mensagem fixa em francês.
+  TOO_MANY_STREAMS(
+      "too_many_streams",
+      429,
+      "Trop de connexions temps réel ouvertes. Réessayez dans un instant."),
   UNEXPECTED_FAILURE("unexpected_failure", 500, "Internal server error");
 
   private final String code;

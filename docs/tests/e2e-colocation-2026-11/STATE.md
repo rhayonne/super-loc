@@ -1,5 +1,5 @@
 # MODE: IMPLEMENTATION
-HEARTBEAT: 2026-11-30T15:52:13+01:00
+HEARTBEAT: 2026-11-30T16:56:19+01:00
 Branche de travail : fix/e2e-colocation-2026-11 (aucun commit ; baseline des 272 fichiers déjà modifiés dans baseline_numstat.txt / baseline_files.txt)
 Plan et source de vérité : docs/tests/e2e-colocation-2026-11/plan.json (statut par item : todo/doing/done). Le gardien QA (qa-gardien) NE doit PAS agir tant que MODE = IMPLEMENTATION.
 
@@ -178,3 +178,20 @@ HEARTBEAT: 2026-11-20T20:01:54+01:00 — CONTINUE utilisateur : redémarrage Sup
 - E8b : StorageService no alvo pg (upload 2 etapas, cofre, assinaturas sem cache, PhotoUnavailable p/ refs quebradas), suíte 1805 OK (+63), contrato real 4/4 (35 passos), build web pg OK. Bugs de integração achados e fechados (storage_path do cofre, cache de URL assinada por conta no logout, TTL, assinatura JPEG→PNG). Reverificação do condutor (analyze + suíte + e8b_contract + verify_restore) em curso.
 - O usuário perguntou se os 28 arquivos antigos podem ser copiados / um serviço no Coolify : RESPONDIDO — os bytes NÃO existem mais (disco do Docker Desktop apagado) ; só recuperáveis se o usuário tiver uma cópia de ~/.docker/desktop/vms/0/data/Docker.raw. O serviço de arquivos (Garage) vai ao Coolify na fase Coolify, SÓ com autorização expressa (domínio + TLS + uso do token em ~/.config/coolify). Aguardando resposta.
 - Sessão ficou PAUSADA de novo (~2 h) ; flutter_tester órfão (2 h, 305 MB) encerrado. RAM apertada (9–9,7 GB) durante a suíte.
+
+## 2026-11-30T15:54:36+01:00 — E8b CONCLUÍDA, REVERIFICADA E COMMITADA (327de8a) ; E9a LANÇADA
+- E8b reverificada pelo condutor : analyze limpo, suíte 1805 OK (+63), contrato REAL de arquivos 4/4 (assinatura sem cache, terceiro 403, 6 preflights CORS), stack parada, dados recarregados TUDO OK. Agente : build web pg OK (42 s), RAM api 213/256 MiB, gateway 21 MiB, Garage 8 MiB.
+- Pendências abertas p/ o usuário : (a) cópia de ~/.docker/desktop/vms/0/data/Docker.raw p/ recuperar os 28 arquivos? (b) preparar o Coolify agora (Garage + stack) ou só no fim? — exige domínio + TLS + autorização do token. (c) delete-account NÃO apaga os arquivos do cofre (dívida RGPD, agora no Garage). (d) PhotoUnavailable virou padrão também nos alvos Supabase. (e) flutter_cache_manager ^3.4.1 declarado no pubspec.
+- E9a (backend-spring) : LISTEN/NOTIFY → SSE (`GET /realtime/v1/stream`), 3 tabelas, payload mínimo, filtro por destinatário sem consulta ao banco, medir RAM com 0/100/500 conexões. Depois E9b (RealtimeService no app) → E10 → F1 → JURÍDICO → PRODUTO → E7 + relatório completo → E11.
+
+## 2026-11-30T15:57:40+01:00 — DECISÕES DO USUÁRIO (arquivos, Coolify, RGPD)
+- ARQUIVOS ANTIGOS : « se não tem como, não precisa » → NÃO recuperar ; as 31 referências quebradas FICAM com o placeholder « Photo indisponible » ; os testes de inserção (fotos, documentos, assinaturas) serão REFEITOS na E7 com o sistema completo.
+- COOLIFY (pergunta do usuário : quais apps guardam arquivos) : pelo catálogo oficial do Coolify existem serviços Garage e SeaweedFS ; o MinIO foi REMOVIDO do catálogo (sem manutenção) ; o recurso « S3 Storage » do Coolify é só destino de backups (outro assunto). Nosso caminho : Garage (já escolhido) — via serviço do catálogo OU via Docker Compose próprio (infra/docker-compose.pg.yml) com domínio + TLS (Traefik/Coolify). Detalhes do template Garage do Coolify NÃO verificados. Nada é feito no Coolify sem autorização expressa.
+- RGPD : « o delete account pode ser como o RGPD pede » → delete-account passa a apagar os arquivos do usuário no Garage e os dados pessoais no banco ; retenção só do obrigatório (contratos arquivados, art. 17(3)(b)) ; bloqueio de quem tem contrato/EDL mantido ; à valider par un juriste. Entra na fila entre E9b e E10.
+- CRON atualizado (4ccdfb5c → novo) : fila E9a → E9b → RGPD delete-account → E10 → F1 → JURÍDICO → PRODUTO → E7 + relatório → E11.
+
+## 2026-11-30T16:56:19+01:00 — E9a CONCLUÍDA (agente) ; REVERIFICAÇÃO DO CONDUTOR EM CURSO
+- E9a : gatilhos pg_notify nas 3 tabelas (payload mínimo, ≤ 4 UUID) ; GET /realtime/v1/stream (SSE) ; 1 conexão LISTEN com reconexão + resync ; revalida sessões a cada 30 s ; tetos 5/usuário e 500 total (429). Agente : 530 unit + 166 IT, bundle 98,1 %, run_pg_tests 15/15 (T24, T24b novos), 500 streams = api 220 MiB, latência p50 5,1 ms / p95 6,4 ms, 0 perdidos, sobreviveu a docker restart do Postgres.
+- DECISÃO adotada (recomendação do agente) : -Xmx 96m→160m e mem_limit 256m→352m (API_JAVA_OPTS/API_MEM_LIMIT) — com 96m dava OOM com ≤ 100 streams. Total do api ≈ 163–220 MiB (< 810 MiB do Supabase antigo).
+- Pendências E9b : reabrir o stream com o token atual a cada ~15 min ; não verificados : fetch real do Flutter web em streaming, buffering do proxy do Coolify, build nativo GraalVM.
+- Reverificação do condutor (sandbox vazio → run_pg_tests → verify.sh → restore → verify_restore) INICIADA ~16:5x ; ao passar : commit + push dev + lançar E9b.

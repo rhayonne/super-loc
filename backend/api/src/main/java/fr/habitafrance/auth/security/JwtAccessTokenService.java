@@ -98,7 +98,8 @@ public class JwtAccessTokenService implements AccessTokenIssuer, AccessTokenVeri
       return Optional.of(
           new AuthenticatedPrincipal(
               UUID.fromString(jwt.getSubject()),
-              UUID.fromString(jwt.getClaimAsString("session_id"))));
+              UUID.fromString(jwt.getClaimAsString("session_id")),
+              jwt.getExpiresAt()));
     } catch (JwtException | IllegalArgumentException e) {
       return Optional.empty();
     }

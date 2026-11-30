@@ -92,3 +92,14 @@ api:
     ticket-seconds: ${STORAGE_TICKET_SECONDS:900}
     read-url-max-seconds: ${STORAGE_READ_URL_MAX_SECONDS:600}
     per-minute: ${STORAGE_PER_MINUTE:120}
+  # E9a — tempo real (SSE em GET /realtime/v1/stream). Limites por usuário/total, heartbeat e reconexão do LISTEN.
+  realtime:
+    max-per-user: ${REALTIME_MAX_PER_USER:5}
+    max-total: ${REALTIME_MAX_TOTAL:500}
+    heartbeat-seconds: ${REALTIME_HEARTBEAT_SECONDS:15}
+    queue-capacity: ${REALTIME_QUEUE_CAPACITY:64}
+    replay-buffer: ${REALTIME_REPLAY_BUFFER:1000}
+    revalidate-seconds: ${REALTIME_REVALIDATE_SECONDS:30}
+    reconnect-min-millis: ${REALTIME_RECONNECT_MIN_MILLIS:500}
+    reconnect-max-millis: ${REALTIME_RECONNECT_MAX_MILLIS:30000}
+    keepalive-seconds: ${REALTIME_KEEPALIVE_SECONDS:30}

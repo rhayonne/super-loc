@@ -72,7 +72,7 @@ fr.habitafrance
     └── controller/    InviteLocataireController
 ```
 `shared/` ganhou: `repository/` (`CallerRights`, `JdbcCallerRights`, `UuidArrays`), `mail/` (`DevMailOverride`, `MailSubject`, `MailDocument`), `ratelimit/Throttle`, `web/FunctionsPath`.
-Futuras: `temps_reel/` (E9), `planification/` (E10). Domínio em **francês** como o banco, técnico em inglês, **comentários em português**.
+`temps_reel/` (E9a, § 11). Futura: `planification/` (E10). Domínio em **francês** como o banco, técnico em inglês, **comentários em português**.
 
 ## 2b. Como o backend fala com o banco (E4) — e por que NÃO existe `service_role`
 | Operação | Mecanismo | Garantia |
@@ -154,3 +154,21 @@ fichier/
 - Assinaturas e cofre: **sem URL assinada**, só leitura em fluxo com `no-store`. Download é fluxo em blocos (`InputStreamResource`), nunca `readAllBytes` (heap de 96 MiB).
 - **Rodar**: `sg docker -c "scripts/pg/garage_up.sh"` (volume + bootstrap idempotente) · `sg docker -c "scripts/api/smoke_storage.sh"` (gateway → api → Garage) · `sg docker -c "scripts/api/measure_storage_ram.sh"`. O `verify.sh` completo exige o Garage de pé (rede `habitafrance-pg_default`).
 - Regra de cobertura nova: `fichier.service.*` e `fichier.model.*` com **100 %** de linhas (bloqueante).
+
+## 11. E9a — tempo real (`temps_reel/`, LISTEN/NOTIFY → SSE) — convenções acrescentadas (30/11/2026)
+```
+temps_reel/
+├── model/       Entite, Operation, Audience, RealtimeEvent (interno) × ClientEvent (o que o cliente vê), EventId, Resume, ResyncReason, CloseReason, SessionRef, Frame (sealed: Change/Resync/Ready/Heartbeat/Bye — cada quadro sabe escrever a si mesmo)
+├── service/     EventBus (porta) + DefaultEventBus (índice usuário→assinantes + anel de replay), Subscriber/Subscription, ConnectionPump (1 por conexão: fila limitada, heartbeat, vencimento do token), ConnectionRegistry (tetos) + Lease, SessionWatchdog (revalidação em lote), PayloadParser, EventRouter, StreamService + DefaultStreamService, EventSink/SinkClosedException
+├── repository/  EventSource (porta) + PostgresEventSource (LISTEN, reconexão), SourceListener, ListenConnectionFactory, SessionStatusRepository + Jdbc*
+├── controller/  RealtimeController (GET /realtime/v1/stream) + ServletEventSink (adaptador da resposta HTTP)
+└── config/      RealtimeProperties (api.realtime.*), RealtimeConfig (beans), RealtimeLifecycle (SmartLifecycle, fase máxima)
+```
+- **Camadas respeitadas sem exceção:** o `service` não conhece HTTP (fala com a porta `EventSink`; o controller a adapta); o driver `org.postgresql` só existe em `repository`/`config`; `temps_reel` depende só de `shared` (ArchUnit). O callback `SourceListener` vive em `repository` e é **implementado** pelo `EventRouter` (service → repository, a direção permitida).
+- **Regra de ouro do barramento:** `Subscriber.onChange/onResync` são chamados **com o barramento travado** — nunca bloqueiam nem fazem E/S. Quem escreve no socket é a **thread da requisição** (virtual), drenando a fila do `ConnectionPump`. Fila cheia = `resync`, nunca espera.
+- **Nada de dado de negócio no fio nem no log:** o cliente recebe `{table, op, id}`; a audiência (UUID) não sai do servidor; log só com contagens/classe da exceção.
+- **Nova tabela no tempo real** = (1) acrescentar ao `50-realtime.sql` (`audience` + gatilho + caso no `pg_t24`), (2) `Entite` + `PayloadParserTest`, (3) mapa `_tables` do app. **A audiência tem de ser exatamente quem a RLS deixa ler.**
+- **Rotas de stream novas:** `authenticated` no `SecurityConfig`, validação de `exp` e de sessão **normal** (`stillValid`, nunca a limitada), admissão pelo `ConnectionRegistry`, erros **antes** do 1º byte (o `ServletEventSink` só fixa os cabeçalhos SSE no primeiro quadro) e `Content-Type` de erro explícito (o `Accept: text/event-stream` daria 406 numa negociação normal).
+- **Como testar:** unitário (`Fakes.java`: `Recorder`, `RecordingSink`, `FakeSessions`) para a regra; `RealtimeStreamIT` (`@SpringBootTest(RANDOM_PORT)` + `SseClient`) para o fio; `PostgresEventSourceIT` para o LISTEN; `pg_t24*` para os gatilhos. IT de stream **sempre** com `@Timeout` e `api.realtime.*` pequenos via `properties`.
+- **Rodar:** `sg docker -c "scripts/api/smoke_realtime.sh"` (`RESTART_PG=1` derruba o Postgres de verdade) · `sg docker -c "scripts/api/measure_realtime.sh"` (`STAGES`, `USERS`, `EVENTS`). Ambos usam `scripts/api/realtime_harness.py` (stdlib; **nunca** imprime token/segredo/UUID).
+- **SQL:** `infra/docker/pg/post/50-realtime.sql` roda depois do `40`; funções novas em `app_auth` repetem o laço de privilégios (T15). O schema `app_rt` não tem USAGE para ninguém de API.

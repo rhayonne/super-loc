@@ -87,17 +87,57 @@ public final class World implements AutoCloseable {
    * Sessão de uma ORIGEM dada (ex.: {@code confirmation} = a sessão LIMITADA do link de e-mail).
    */
   public String newToken(UUID id, String email, String origin) {
+    UUID sid = newSessionId(id, origin);
+    return issuer.issue(new UserId(id), new SessionId(sid), Email.of(email)).token().value();
+  }
+
+  /** Só a sessão (para quem emite o JWT por conta própria, ex.: token de vida curta). */
+  public UUID newSessionId(UUID id, String origin) {
     byte[] refresh = new byte[32];
     new SecureRandom().nextBytes(refresh);
-    UUID sid =
-        admin
-            .sql("select app_auth.session_create(:u, :o, 3600, decode(:h, 'hex'), null, null)")
-            .param("u", id)
-            .param("o", origin)
-            .param("h", HexFormat.of().formatHex(refresh))
-            .query(UUID.class)
-            .single();
-    return issuer.issue(new UserId(id), new SessionId(sid), Email.of(email)).token().value();
+    return admin
+        .sql("select app_auth.session_create(:u, :o, 3600, decode(:h, 'hex'), null, null)")
+        .param("u", id)
+        .param("o", origin)
+        .param("h", HexFormat.of().formatHex(refresh))
+        .query(UUID.class)
+        .single();
+  }
+
+  /** Demande de contact (E9a: gera NOTIFY para o locataire e o dono do imóvel). */
+  public long demande(UUID locataire, long immeubleId) {
+    return admin
+        .sql(
+            "insert into public.\"Demandes_Contact\" (locataire_id, immeuble_id) values (:l, :i) returning id")
+        .param("l", locataire)
+        .param("i", immeubleId)
+        .query(Long.class)
+        .single();
+  }
+
+  /** Mensagem (E9a): o corpo é sensível de propósito nos testes — nunca pode aparecer no stream. */
+  public long message(long demandeId, UUID sender, UUID recipient, String body) {
+    return admin
+        .sql(
+            "insert into public.\"Messages\" (demande_id, sender_id, recipient_id, body) values (:d, :s, :r, :b) returning id")
+        .param("d", demandeId)
+        .param("s", sender)
+        .param("r", recipient)
+        .param("b", body)
+        .query(Long.class)
+        .single();
+  }
+
+  public long notification(UUID recipient, UUID proprietaire, String title) {
+    return admin
+        .sql(
+            "insert into public.\"Notifications\" (proprietaire_id, recipient_id, type, title, body) "
+                + "values (:p, :r, 'x', :t, 'corpo sensivel') returning id")
+        .param("p", proprietaire)
+        .param("r", recipient)
+        .param("t", title)
+        .query(Long.class)
+        .single();
   }
 
   /** Usuário criado fora do World (ex.: via convite): entra na limpeza. */

@@ -214,6 +214,9 @@
                     <include>fr.habitafrance.notification.service.Default*</include>
                     <include>fr.habitafrance.fichier.service.*</include>
                     <include>fr.habitafrance.fichier.model.*</include>
+                    <!-- E9a: o filtro de destinatário (barramento, audiência, conexão) e o contrato do fio -->
+                    <include>fr.habitafrance.temps_reel.service.*</include>
+                    <include>fr.habitafrance.temps_reel.model.*</include>
                   </includes>
                   <limits>
                     <limit>

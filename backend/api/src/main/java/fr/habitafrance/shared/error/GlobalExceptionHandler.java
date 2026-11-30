@@ -40,6 +40,11 @@ public class GlobalExceptionHandler {
       p.setProperty("error", e.getMessage());
       b.contentType(MediaType.APPLICATION_JSON);
     }
+    // o cliente do SSE pede `Accept: text/event-stream`: sem tipo explícito a negociação daria 406
+    // e o erro (401/429/503) perderia o corpo
+    if (request.getRequestURI().startsWith("/realtime/v1")) {
+      b.contentType(MediaType.APPLICATION_PROBLEM_JSON);
+    }
     return b.body(p);
   }
 
