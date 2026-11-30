@@ -83,13 +83,19 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/auth/v1/logout", "/auth/v1/user", "/auth/v1/password/change")
                     .authenticated()
+                    // notify-proprietaire é pública de propósito: roda logo após o signup, antes de
+                    // existir sessão (as proteções estão no serviço). As demais exigem o nosso JWT.
+                    .requestMatchers(HttpMethod.POST, "/functions/v1/notify-proprietaire")
+                    .permitAll()
+                    .requestMatchers("/functions/v1/**")
+                    .authenticated()
                     // o resto cai no 404/405 do MVC (corpo de erro uniforme)
                     .anyRequest()
                     .permitAll())
         .exceptionHandling(
             e ->
                 e.authenticationEntryPoint(
-                    (req, res, ex) -> writer.write(res, new ApiException(ErrorCode.BAD_JWT))))
+                    (req, res, ex) -> writer.write(req, res, new ApiException(ErrorCode.BAD_JWT))))
         .addFilterBefore(new ApiVersionHeaderFilter(), HeaderWriterFilter.class)
         .addFilterAfter(new RequestSizeLimitFilter(writer), CorsFilter.class)
         .addFilterAfter(rateLimit, RequestSizeLimitFilter.class)

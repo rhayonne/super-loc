@@ -21,6 +21,11 @@ public class ApiException extends RuntimeException {
     this(code, message, code.status(), Map.of(), 0);
   }
 
+  /** Mensagem fixa e segura + status próprio (rotas {@code /functions/v1}: textos em francês). */
+  public ApiException(ErrorCode code, String message, int status) {
+    this(code, message, status, Map.of(), 0);
+  }
+
   public ApiException(ErrorCode code, int status) {
     this(code, code.defaultMessage(), status, Map.of(), 0);
   }

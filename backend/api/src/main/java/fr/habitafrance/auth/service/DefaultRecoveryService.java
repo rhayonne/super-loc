@@ -57,7 +57,7 @@ public class DefaultRecoveryService implements RecoveryService {
       RateLimiter limiter,
       AuditTrail audit,
       AuthProperties props,
-      MinimumLatency latency,
+      @Qualifier("recoveryLatency") MinimumLatency latency,
       Clock clock) {
     this.users = users;
     this.ott = ott;

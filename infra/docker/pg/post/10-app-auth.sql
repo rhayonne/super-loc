@@ -318,7 +318,7 @@ begin
     returning ot.user_id as uid, ot.kind as k, u.needs_completion as nc),
   c as (
     update app_auth.users uu set email_confirmed_at = coalesce(uu.email_confirmed_at, now())
-      from t where uu.id = t.uid and t.k in ('invite', 'confirmation') returning 1)
+      from t where uu.id = t.uid and t.k in ('invite', 'confirmation', 'recovery') returning 1)
   select t.uid, t.k, t.nc from t;
 end $$;
 

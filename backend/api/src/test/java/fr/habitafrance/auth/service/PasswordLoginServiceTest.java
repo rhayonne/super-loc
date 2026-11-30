@@ -3,7 +3,6 @@ package fr.habitafrance.auth.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,6 +30,7 @@ class PasswordLoginServiceTest {
   @Mock PasswordHasher hasher;
   @Mock SessionOpener opener;
   @Mock AuditTrail audit;
+  @Mock LoginDelay delay;
 
   private DefaultPasswordLoginService service;
   private final ClearPassword senha = new ClearPassword("senhaCorreta1");
@@ -38,7 +38,7 @@ class PasswordLoginServiceTest {
 
   @BeforeEach
   void cria() {
-    service = new DefaultPasswordLoginService(users, hasher, opener, audit, Fx.PROPS, Fx.RELOGIO);
+    service = new DefaultPasswordLoginService(users, hasher, opener, audit, delay, Fx.RELOGIO);
   }
 
   private void assertInvalid(Runnable r) {
@@ -67,7 +67,8 @@ class PasswordLoginServiceTest {
     assertInvalid(() -> service.login("ninguem@example.fr", senha, Fx.CTX));
     verify(hasher).burn(senha);
     verify(hasher, never()).matches(any(), any());
-    verify(users, never()).recordLoginFailure(any(), anyInt(), anyInt());
+    verify(delay)
+        .failure("203.0.113.7", "ninguem@example.fr"); // inexistente conta igual a existente
   }
 
   @Test
@@ -113,12 +114,13 @@ class PasswordLoginServiceTest {
   }
 
   @Test
-  void senha_errada_registra_a_falha_com_o_limite_do_contrato_e_audita() {
+  void senha_errada_atrasa_o_par_ip_conta_e_audita_sem_bloquear_a_conta() {
     AuthUser u = Fx.user();
     when(users.findForLogin(any())).thenReturn(Optional.of(u));
     when(hasher.matches(senha, Fx.HASH)).thenReturn(false);
     assertInvalid(() -> service.login("jean@example.fr", senha, Fx.CTX));
-    verify(users).recordLoginFailure(u.id(), 5, 900);
+    verify(delay).failure("203.0.113.7", "jean@example.fr");
+    verify(users, never()).ban(any(), any());
     verify(audit)
         .record(
             "login_fail", Optional.of(u.id()), Fx.CTX, java.util.Map.of("reason", "bad_password"));
@@ -153,5 +155,68 @@ class PasswordLoginServiceTest {
     when(hasher.matches(senha, Fx.HASH)).thenReturn(true);
     when(users.findById(u.id())).thenReturn(Optional.empty());
     assertInvalid(() -> service.login("jean@example.fr", senha, Fx.CTX));
+  }
+
+  @Test
+  void par_ip_conta_em_espera_e_recusado_com_429_sem_tocar_no_banco_nem_no_hash() {
+    org.mockito.Mockito.doThrow(new ApiException(ErrorCode.OVER_REQUEST_RATE_LIMIT, 4L))
+        .when(delay)
+        .require("203.0.113.7", "jean@example.fr");
+    assertThatThrownBy(() -> service.login("jean@example.fr", senha, Fx.CTX))
+        .isInstanceOfSatisfying(
+            ApiException.class,
+            e -> {
+              assertThat(e.status()).isEqualTo(429);
+              assertThat(e.retryAfterSeconds()).hasValue(4L);
+            });
+    verify(users, never()).findForLogin(any());
+    verify(hasher, never()).matches(any(), any());
+    verify(hasher, never()).burn(any());
+  }
+
+  @Test
+  void sucesso_zera_o_atraso_do_par() {
+    AuthUser u = Fx.user();
+    when(users.findForLogin(any())).thenReturn(Optional.of(u));
+    when(hasher.matches(senha, Fx.HASH)).thenReturn(true);
+    when(users.findById(u.id())).thenReturn(Optional.of(u));
+    when(opener.open(u, SessionOrigin.PASSWORD, Fx.CTX)).thenReturn(sessao);
+    service.login("jean@example.fr", senha, Fx.CTX);
+    verify(delay).success("203.0.113.7", "jean@example.fr");
+    verify(delay, never()).failure(any(), any());
+  }
+
+  @Test
+  void email_nao_confirmado_so_e_dito_depois_da_senha_certa_e_nao_abre_sessao() {
+    AuthUser base = Fx.user();
+    AuthUser u =
+        new AuthUser(
+            base.id(),
+            base.email(),
+            base.passwordHash(),
+            Optional.empty(),
+            Optional.empty(),
+            Optional.empty(),
+            false,
+            Optional.empty(),
+            base.displayMeta(),
+            base.createdAt(),
+            base.updatedAt(),
+            base.lastSignInAt());
+    when(users.findForLogin(any())).thenReturn(Optional.of(u));
+    // senha ERRADA: erro genérico (nada revela que a conta existe ou está pendente)
+    when(hasher.matches(senha, Fx.HASH)).thenReturn(false);
+    assertInvalid(() -> service.login("jean@example.fr", senha, Fx.CTX));
+    // senha CERTA: aí sim "email_not_confirmed", sem sessão e sem contar como falha
+    when(hasher.matches(senha, Fx.HASH)).thenReturn(true);
+    assertThatThrownBy(() -> service.login("jean@example.fr", senha, Fx.CTX))
+        .isInstanceOfSatisfying(
+            ApiException.class,
+            e -> {
+              assertThat(e.code()).isEqualTo(ErrorCode.EMAIL_NOT_CONFIRMED);
+              assertThat(e.status()).isEqualTo(400);
+            });
+    verify(opener, never()).open(any(), any(), any());
+    verify(users, never()).recordLoginSuccess(any());
   }
 }

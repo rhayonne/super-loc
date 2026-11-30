@@ -89,7 +89,8 @@ begin
   if pg_has_role('authenticator', 'app_api', 'member') or pg_has_role('authenticator', 'app_auth_owner', 'member')
      or pg_has_role('anon', 'app_auth_owner', 'member') or pg_has_role('authenticated', 'app_auth_owner', 'member')
      or pg_has_role('service_role', 'app_auth_owner', 'member') or pg_has_role('app_api', 'app_auth_owner', 'member')
-     or pg_has_role('app_api', 'service_role', 'member') or pg_has_role('app_api', 'authenticated', 'member') then
+     or pg_has_role('app_api', 'service_role', 'member')
+     or pg_has_role('app_api', 'authenticated', 'usage') then   -- E4: app_api pode TROCAR para authenticated (SET), nunca herdar (ver pg_t20)
     failures := failures || text 'T2i heranca de papeis indevida'; end if;
 
   -- app_api sem DML direto em NENHUMA tabela de public/storage (so executa funcoes de app_auth)

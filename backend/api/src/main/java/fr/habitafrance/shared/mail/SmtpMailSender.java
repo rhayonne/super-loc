@@ -20,6 +20,12 @@ public class SmtpMailSender implements MailSender {
   }
 
   @Override
+  public boolean isConfigured() {
+    return !(java instanceof org.springframework.mail.javamail.JavaMailSenderImpl impl)
+        || (impl.getHost() != null && !impl.getHost().isBlank());
+  }
+
+  @Override
   public boolean send(MailMessage message) {
     try {
       MimeMessage mime = java.createMimeMessage();

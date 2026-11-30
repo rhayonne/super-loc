@@ -10,8 +10,8 @@ public record AuthProperties(
     @DefaultValue("900") int jwtExpirySeconds,
     @DefaultValue("30") int refreshTtlDays,
     @DefaultValue("10") int refreshReuseSeconds,
-    @DefaultValue("5") int loginMaxAttempts,
-    @DefaultValue("900") int loginLockSeconds,
+    @DefaultValue("1") int loginDelayBaseSeconds,
+    @DefaultValue("300") int loginDelayMaxSeconds,
     @DefaultValue("86400") long activationLinkTtlSeconds,
     @DefaultValue Password password) {
 

@@ -51,12 +51,14 @@ class InvitationFlowIT {
   @Autowired UserRepository users;
   @Autowired MockMvc mvc;
   @Autowired RateLimiter limiter;
+  @Autowired fr.habitafrance.auth.service.LoginDelay loginDelay;
   private final List<UserId> criados = new ArrayList<>();
   private static final UserId BAILLEUR = new UserId(UUID.randomUUID());
 
   @BeforeEach
   void antes() {
     limiter.reset();
+    loginDelay.reset();
     when(smtp.send(any())).thenReturn(true);
   }
 
@@ -137,6 +139,7 @@ class InvitationFlowIT {
     assertThat(troca.status()).isEqualTo(200);
     assertThat(troca.body().path("user_metadata").path("needs_completion").asBoolean(true))
         .isFalse();
+    loginDelay.reset(); // o login com a senha desconhecida (acima) atrasou o par (IP, conta)
     assertThat(
             a.login(email, "MinhaNovaSenha#1")
                 .body()

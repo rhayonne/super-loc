@@ -1,17 +1,19 @@
 package fr.habitafrance.auth.controller;
 
-import fr.habitafrance.auth.dto.SessionResponse;
 import fr.habitafrance.auth.dto.SignupRequest;
+import fr.habitafrance.auth.dto.UserResponse;
 import fr.habitafrance.auth.model.ClearPassword;
 import fr.habitafrance.auth.service.SignupService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -29,8 +31,15 @@ class SignupController {
     this.contexts = contexts;
   }
 
+  /**
+   * Resposta NEUTRA (200, mesmo formato com a conta nova ou já existente): um {@code user} de
+   * fachada, com id aleatório e sem sessão. O cliente mostra « vérifiez votre e-mail ».
+   */
   @PostMapping("/signup")
-  SessionResponse signup(@Valid @RequestBody SignupRequest body, HttpServletRequest request) {
+  UserResponse signup(
+      @Valid @RequestBody SignupRequest body,
+      @RequestParam(name = "redirect_to", required = false) String redirectTo,
+      HttpServletRequest request) {
     Map<String, String> meta = new LinkedHashMap<>();
     if (body.data() != null) {
       body.data()
@@ -41,8 +50,12 @@ class SignupController {
                 }
               });
     }
-    return AuthMapper.session(
-        service.signup(
-            body.email(), new ClearPassword(body.password()), meta, contexts.of(request)));
+    service.signup(
+        body.email(),
+        new ClearPassword(body.password()),
+        meta,
+        Optional.ofNullable(redirectTo),
+        contexts.of(request));
+    return AuthMapper.pendingSignup(body.email());
   }
 }

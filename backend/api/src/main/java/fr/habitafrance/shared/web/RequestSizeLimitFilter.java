@@ -27,7 +27,7 @@ public class RequestSizeLimitFilter extends OncePerRequestFilter {
       HttpServletRequest req, HttpServletResponse res, FilterChain chain)
       throws ServletException, IOException {
     if (req.getContentLengthLong() > MAX_BYTES) {
-      writer.write(res, new ApiException(ErrorCode.PAYLOAD_TOO_LARGE));
+      writer.write(req, res, new ApiException(ErrorCode.PAYLOAD_TOO_LARGE));
       return;
     }
     chain.doFilter(new Limited(req), res);

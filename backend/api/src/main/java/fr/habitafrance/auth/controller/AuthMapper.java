@@ -39,6 +39,26 @@ final class AuthMapper {
         false);
   }
 
+  /** Usuário de fachada do /signup neutro: id aleatório, sem metadata, sem sessão. */
+  static UserResponse pendingSignup(String email) {
+    String agora = Instant.now().toString();
+    return new UserResponse(
+        java.util.UUID.randomUUID().toString(),
+        "authenticated",
+        "authenticated",
+        email == null ? "" : email.strip().toLowerCase(java.util.Locale.ROOT),
+        null,
+        null,
+        "",
+        null,
+        Map.of("provider", "email", "providers", List.of("email")),
+        Map.of(),
+        List.of(),
+        agora,
+        agora,
+        false);
+  }
+
   static SessionResponse session(IssuedSession s) {
     return new SessionResponse(
         s.accessToken().value(),

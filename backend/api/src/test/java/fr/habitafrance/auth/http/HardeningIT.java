@@ -179,6 +179,7 @@ class HardeningIT extends AuthHttpSupport {
     List<Double> fantasmas = new ArrayList<>();
     for (int i = 0; i < 9; i++) {
       limiter.reset();
+      loginDelay.reset(); // o atraso progressivo do par (IP, conta) não é o que se mede aqui
       long t0 = System.nanoTime();
       api().login(e, "senha-errada-" + i);
       erradas.add((System.nanoTime() - t0) / 1e6);
@@ -195,6 +196,39 @@ class HardeningIT extends AuthHttpSupport {
         String.format("T14 login: mediana senha-errada=%.1f ms email-inexistente=%.1f ms", mE, mF));
     assertThat(mF).as("e-mail inexistente também gasta um hash argon2id").isGreaterThan(15.0);
     assertThat(Math.abs(mE - mF)).as("diferença das medianas (ms)").isLessThan(15.0);
+  }
+
+  // ---------- T19 (30/11): signup de e-mail novo e de e-mail existente — corpo e tempo
+  // indistinguíveis
+  @Test
+  void signup_conta_nova_e_existente_tem_formato_igual_e_tempo_comparavel() throws Exception {
+    String existente = email();
+    cadastra(existente);
+    api().signup("aquecimento@example.fr", SENHA, Map.of());
+    registra("aquecimento@example.fr");
+    List<Double> novos = new ArrayList<>();
+    List<Double> existentes = new ArrayList<>();
+    for (int i = 0; i < 9; i++) {
+      limiter.reset();
+      String novo = email();
+      long t0 = System.nanoTime();
+      Api.Resp a = api().signup(novo, SENHA, Map.of("full_name", "X"));
+      novos.add((System.nanoTime() - t0) / 1e6);
+      registra(novo);
+      limiter.reset();
+      t0 = System.nanoTime();
+      Api.Resp b = api().signup(existente, SENHA, Map.of("full_name", "X"));
+      existentes.add((System.nanoTime() - t0) / 1e6);
+      assertThat(a.status()).isEqualTo(200);
+      assertThat(b.status()).isEqualTo(200);
+      assertThat(b.body().propertyNames()).isEqualTo(a.body().propertyNames());
+    }
+    double mN = mediana(novos);
+    double mE = mediana(existentes);
+    fr.habitafrance.Medicao.registra(
+        String.format("T19 signup: mediana conta-nova=%.1f ms email-existente=%.1f ms", mN, mE));
+    assertThat(Math.abs(mN - mE)).as("diferença das medianas (ms)").isLessThan(25.0);
+    assertThat(Math.min(mN, mE)).as("piso de latência").isGreaterThanOrEqualTo(110.0);
   }
 
   private static double mediana(List<Double> v) {
@@ -304,6 +338,7 @@ class HardeningIT extends AuthHttpSupport {
     String e = email();
     Api.Resp s = cadastra(e);
     api().login(e, "errada-para-o-log");
+    loginDelay.reset();
     api().login(e, SENHA);
     api().post("/auth/v1/recover", Map.of("email", e));
     api().post("/auth/v1/redeem", Map.of("token", "token-no-log-123"));

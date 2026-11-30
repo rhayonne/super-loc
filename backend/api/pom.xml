@@ -164,6 +164,13 @@
                     <include>fr.habitafrance.auth.security.*</include>
                     <include>fr.habitafrance.shared.security.*</include>
                     <include>fr.habitafrance.shared.ratelimit.*</include>
+                    <include>fr.habitafrance.shared.repository.*</include>
+                    <include>fr.habitafrance.compte.service.*</include>
+                    <include>fr.habitafrance.compte.model.*</include>
+                    <include>fr.habitafrance.audit.service.*</include>
+                    <include>fr.habitafrance.edl.service.*</include>
+                    <include>fr.habitafrance.invitation.service.*</include>
+                    <include>fr.habitafrance.notification.service.Default*</include>
                   </includes>
                   <limits>
                     <limit>

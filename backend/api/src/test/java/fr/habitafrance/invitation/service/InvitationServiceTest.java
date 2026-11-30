@@ -17,6 +17,7 @@ import fr.habitafrance.invitation.model.ResendCommand;
 import fr.habitafrance.shared.config.AppProperties;
 import fr.habitafrance.shared.error.ApiException;
 import fr.habitafrance.shared.error.ErrorCode;
+import fr.habitafrance.shared.mail.DevMailOverride;
 import fr.habitafrance.shared.mail.LinkFactory;
 import fr.habitafrance.shared.mail.MailMessage;
 import fr.habitafrance.shared.mail.MailSender;
@@ -43,7 +44,11 @@ class InvitationServiceTest {
     AppProperties app =
         new AppProperties("https://app.habitafrance.fr", List.of(), devTestEmail, false, null);
     return new DefaultInvitationService(
-        accounts, mail, new LinkFactory(app), new InvitationMailComposer(), app);
+        accounts,
+        mail,
+        new LinkFactory(app),
+        new InvitationMailComposer(),
+        new DevMailOverride(app));
   }
 
   private InviteCommand cmd(Optional<String> mailTo) {
@@ -62,7 +67,13 @@ class InvitationServiceTest {
 
   private void conta() {
     when(accounts.create(
-            Email.of("lea@example.fr"), Optional.of("Léa <b>"), "Mme Martin", "proprietaire", ator))
+            Email.of("lea@example.fr"),
+            Optional.of("Léa <b>"),
+            Optional.empty(),
+            Optional.empty(),
+            "Mme Martin",
+            "proprietaire",
+            ator))
         .thenReturn(
             new InvitedAccount(
                 novo, Email.of("lea@example.fr"), Optional.of("Léa <b>"), token, 86_400));
@@ -86,6 +97,7 @@ class InvitationServiceTest {
         .contains("Mme Martin")
         .contains("Chambre 3")
         .contains("1 décembre 2026")
+        .contains("Date de l'état des lieux")
         .contains("24 heures")
         .contains("https://app.habitafrance.fr/?ott=tok-convite&k=invite");
     // conteúdo dinâmico escapado no HTML
@@ -175,7 +187,7 @@ class InvitationServiceTest {
         .isInstanceOfSatisfying(
             ApiException.class,
             e -> assertThat(e.code()).isEqualTo(ErrorCode.EMAIL_ADDRESS_INVALID));
-    verify(accounts, never()).create(any(), any(), any(), any(), any());
+    verify(accounts, never()).create(any(), any(), any(), any(), any(), any(), any());
   }
 
   @Test

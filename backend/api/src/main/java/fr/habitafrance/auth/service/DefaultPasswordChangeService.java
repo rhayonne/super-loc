@@ -1,6 +1,5 @@
 package fr.habitafrance.auth.service;
 
-import fr.habitafrance.auth.config.AuthProperties;
 import fr.habitafrance.auth.model.AuthUser;
 import fr.habitafrance.auth.model.ClearPassword;
 import fr.habitafrance.auth.model.ClientContext;
@@ -35,7 +34,7 @@ public class DefaultPasswordChangeService implements PasswordChangeService {
   private final UserRepository users;
   private final PasswordHasher hasher;
   private final AuditTrail audit;
-  private final AuthProperties props;
+  private final LoginDelay delay;
   private final Clock clock;
 
   public DefaultPasswordChangeService(
@@ -44,14 +43,14 @@ public class DefaultPasswordChangeService implements PasswordChangeService {
       UserRepository users,
       PasswordHasher hasher,
       AuditTrail audit,
-      AuthProperties props,
+      LoginDelay delay,
       Clock clock) {
     this.guard = guard;
     this.sessions = sessions;
     this.users = users;
     this.hasher = hasher;
     this.audit = audit;
-    this.props = props;
+    this.delay = delay;
     this.clock = clock;
   }
 
@@ -95,15 +94,18 @@ public class DefaultPasswordChangeService implements PasswordChangeService {
       AuthUser user, Optional<ClearPassword> current, ClientContext ctx) {
     ClearPassword senha =
         current.orElseThrow(() -> new ApiException(ErrorCode.REAUTHENTICATION_NEEDED));
+    String account = user.email().value();
+    // mesmo atraso do login: uma sessão roubada não vira oráculo de força bruta da senha atual
+    delay.require(ctx.ip(), account);
     boolean ok =
         user.canLogIn(clock.instant())
             && user.passwordHash().isPresent()
             && hasher.matches(senha, user.passwordHash().get());
     if (!ok) {
-      // mesmo contador do login: uma sessão roubada não vira oráculo de força bruta da senha atual
-      users.recordLoginFailure(user.id(), props.loginMaxAttempts(), props.loginLockSeconds());
+      delay.failure(ctx.ip(), account);
       audit.record("password_change_fail", Optional.of(user.id()), ctx, Map.of());
       throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
     }
+    delay.success(ctx.ip(), account);
   }
 }

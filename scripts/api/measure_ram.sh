@@ -47,6 +47,15 @@ def call(path, body=None, tok=None):
         with urllib.request.urlopen(req, timeout=10) as r: return r.status, r.read()
     except urllib.error.HTTPError as e: return e.code, e.read()
 call("/signup",{"email":email,"password":pw})
+# E4b: o e-mail precisa ser confirmado antes do 1o login: pega o link no Mailpit e resgata
+time.sleep(2)
+mp="http://127.0.0.1:54425/api/v1"
+msgs=json.load(urllib.request.urlopen(mp+"/search?query=to:"+email))["messages"]
+if msgs:
+    import re
+    txt=json.load(urllib.request.urlopen(mp+"/message/"+msgs[0]["ID"]))["Text"]
+    m=re.search(r"ott=([A-Za-z0-9_-]+)&k=([a-z]+)",txt)
+    if m: call("/redeem",{"token":m.group(1),"kind":m.group(2)})
 stop=time.time()+30; n=[0]
 def work():
     while time.time()<stop:

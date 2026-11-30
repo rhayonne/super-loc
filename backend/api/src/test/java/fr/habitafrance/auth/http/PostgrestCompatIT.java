@@ -92,9 +92,13 @@ class PostgrestCompatIT extends AuthHttpSupport {
 
   @Test
   void signup_hostil_nao_vira_super_admin_no_banco_real() throws Exception {
-    Api.Resp s =
-        api().signup(email(), SENHA, Map.of("full_name", "Mal", "type_code", "super_admin"));
-    criados.add(fr.habitafrance.auth.model.UserId.of(s.body().path("user").path("id").asString()));
+    String email = email();
+    Api.Resp ok =
+        api().signup(email, SENHA, Map.of("full_name", "Mal", "type_code", "super_admin"));
+    assertThat(ok.status()).isEqualTo(200);
+    registra(email);
+    String[] t = ottDoTexto(ultimoEmail(backgroundMock, email));
+    Api.Resp s = api().post("/auth/v1/redeem", Map.of("token", t[0], "kind", t[1]));
     String at = s.body().path("access_token").asString();
     String corpo =
         restBody("/Users_Client?select=active,type:User_Types_Reference!type_user_id(code)", at);

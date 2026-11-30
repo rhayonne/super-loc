@@ -18,6 +18,8 @@ export DB_URL="${DB_URL:-jdbc:postgresql://db:5432/postgres}"
 export DB_USER="${DB_USER:-app_api}"
 export DB_PASSWORD="${APP_API_PASSWORD:-}"
 export AUTH_JWT_SECRET="${AUTH_JWT_SECRET:-}"
+# SÓ para os fixtures dos testes de integração (src/test): o código de produção usa apenas app_api
+export DB_ADMIN_PASSWORD="${POSTGRES_PASSWORD:-}"
 export SMTP_HOST="${API_TEST_SMTP_HOST:-mailpit}"
 export SMTP_PORT="${API_TEST_SMTP_PORT:-1025}"
 export MAILPIT_API_URL="${MAILPIT_API_URL:-http://mailpit:8025}"
@@ -35,5 +37,5 @@ exec docker run --rm "${NET_ARGS[@]}" \
   --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$ROOT/backend/api:/workspace" -v habitafrance_m2:/m2 -w /workspace \
   -e DB_URL -e DB_USER -e DB_PASSWORD -e AUTH_JWT_SECRET -e SMTP_HOST -e SMTP_PORT -e MAILPIT_API_URL \
-  -e LEGACY_LOGIN_FILE -e PGRST_URL -e API_IT_REQUIRE_DB \
+  -e DB_ADMIN_PASSWORD -e LEGACY_LOGIN_FILE -e PGRST_URL -e API_IT_REQUIRE_DB \
   --entrypoint mvn "$IMAGE" -B -Dmaven.repo.local=/m2/repository "$@"

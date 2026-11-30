@@ -23,7 +23,19 @@ abstract class AuthHttpSupport {
   static final String SENHA = "Sup3rSecret!xyz";
   @Autowired MockMvc mvc;
   @Autowired UserRepository users;
+  @Autowired fr.habitafrance.auth.service.LoginDelay loginDelay;
+
+  @Autowired
+  @org.springframework.beans.factory.annotation.Qualifier("backgroundMailSender")
+  MailSender backgroundMock;
+
   final List<UserId> criados = new ArrayList<>();
+
+  @org.junit.jupiter.api.BeforeEach
+  void zeraAtrasoDeLogin() {
+    loginDelay.reset();
+  }
+
   Api api;
 
   Api api() {
@@ -43,13 +55,25 @@ abstract class AuthHttpSupport {
     return "http-" + UUID.randomUUID() + "@example.fr";
   }
 
-  /** Cadastra e registra para limpeza. */
+  /**
+   * Cadastra COM confirmação: faz o /signup neutro, lê o link do e-mail (mock) e o resgata. Devolve
+   * a resposta do /redeem (tem access_token, refresh_token e user, como a sessão do antigo signup).
+   */
   Api.Resp cadastra(String email) throws Exception {
-    Api.Resp r = api().signup(email, SENHA, java.util.Map.of("full_name", "Jean Test"));
-    if (r.status() == 200) {
-      criados.add(UserId.of(r.body().path("user").path("id").asString()));
+    Api.Resp s = api().signup(email, SENHA, java.util.Map.of("full_name", "Jean Test"));
+    if (s.status() != 200) {
+      return s;
     }
-    return r;
+    registra(email);
+    String[] t = ottDoTexto(ultimoEmail(backgroundMock, email));
+    return api().post("/auth/v1/redeem", java.util.Map.of("token", t[0], "kind", t[1]));
+  }
+
+  /** Marca o usuário (já criado por um /signup direto) para limpeza. */
+  void registra(String email) {
+    users
+        .findForLogin(fr.habitafrance.shared.model.Email.of(email))
+        .ifPresent(u -> criados.add(u.id()));
   }
 
   /** Último e-mail enviado ao destinatário (do mock do envio em segundo plano). */

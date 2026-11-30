@@ -1,6 +1,7 @@
 package fr.habitafrance.shared.config;
 
 import fr.habitafrance.shared.mail.BackgroundMailSender;
+import fr.habitafrance.shared.mail.DevMailOverride;
 import fr.habitafrance.shared.mail.LinkFactory;
 import fr.habitafrance.shared.mail.MailSender;
 import fr.habitafrance.shared.mail.SmtpMailSender;
@@ -36,6 +37,11 @@ public class SharedConfig {
   @Bean
   LinkFactory linkFactory(AppProperties props) {
     return new LinkFactory(props);
+  }
+
+  @Bean
+  DevMailOverride devMailOverride(AppProperties props) {
+    return new DevMailOverride(props);
   }
 
   /** Envio síncrono (convites: precisam saber se o SMTP aceitou). */

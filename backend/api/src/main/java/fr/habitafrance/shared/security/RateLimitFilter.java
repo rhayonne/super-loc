@@ -45,7 +45,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
     RateDecision d = decide(req);
     if (!d.allowed()) {
-      writer.write(res, new ApiException(ErrorCode.OVER_REQUEST_RATE_LIMIT, d.retryAfterSeconds()));
+      writer.write(
+          req, res, new ApiException(ErrorCode.OVER_REQUEST_RATE_LIMIT, d.retryAfterSeconds()));
       return;
     }
     chain.doFilter(req, res);

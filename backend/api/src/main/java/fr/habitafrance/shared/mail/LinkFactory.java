@@ -22,6 +22,14 @@ public class LinkFactory {
         Set.copyOf(origens.stream().map(LinkFactory::origemDe).flatMap(Optional::stream).toList());
   }
 
+  /**
+   * Raiz do app (origem permitida); sem token: serve ao e-mail de DIAGNÓSTICO (link de
+   * demonstração).
+   */
+  public String root(Optional<String> redirectTo) {
+    return redirectTo.flatMap(this::sanitiza).orElseGet(() -> normaliza(appUrl));
+  }
+
   public String build(Optional<String> redirectTo, String token, String kind) {
     String base = redirectTo.flatMap(this::sanitiza).orElseGet(() -> normaliza(appUrl));
     String sep = base.contains("?") ? "&" : "?";

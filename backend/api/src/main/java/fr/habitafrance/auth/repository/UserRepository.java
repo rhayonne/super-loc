@@ -15,14 +15,14 @@ public interface UserRepository {
   /** create_user: aplica a lista branca de metadata no banco. */
   UserId create(Email email, PasswordHash hash, Map<String, String> meta, boolean needsCompletion);
 
+  /** Cadastro público: e-mail NÃO confirmado (só um link de uso único o confirma). */
+  UserId createUnconfirmed(Email email, PasswordHash hash, Map<String, String> meta);
+
   /** login_lookup: não traz e-mail/datas de exibição. */
   Optional<AuthUser> findForLogin(Email email);
 
   /** user_lookup. */
   Optional<AuthUser> findById(UserId id);
-
-  /** login_failed: devolve até quando a conta ficou bloqueada (vazio = ainda não). */
-  Optional<Instant> recordLoginFailure(UserId id, int maxAttempts, int lockSeconds);
 
   void recordLoginSuccess(UserId id);
 

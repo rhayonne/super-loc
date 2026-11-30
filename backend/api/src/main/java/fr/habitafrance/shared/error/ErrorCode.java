@@ -16,6 +16,7 @@ public enum ErrorCode {
       "refresh_token_not_found", 400, "Invalid Refresh Token: Refresh Token Not Found"),
   REFRESH_TOKEN_ALREADY_USED(
       "refresh_token_already_used", 400, "Invalid Refresh Token: Already Used"),
+  EMAIL_NOT_CONFIRMED("email_not_confirmed", 400, "Email not confirmed"),
   OTP_EXPIRED("otp_expired", 400, "Lien expiré ou déjà utilisé"),
   OVER_REQUEST_RATE_LIMIT("over_request_rate_limit", 429, "Too many requests"),
   OVER_EMAIL_SEND_RATE_LIMIT("over_email_send_rate_limit", 429, "Too many e-mails requested"),
@@ -24,6 +25,8 @@ public enum ErrorCode {
       "email_address_invalid", 422, "Unable to validate email address: invalid format"),
   BAD_JSON("bad_json", 400, "Malformed request body"),
   NOT_FOUND("not_found", 404, "Not found"),
+  FORBIDDEN("forbidden", 403, "Forbidden"),
+  BAD_REQUEST("bad_request", 400, "Bad request"),
   METHOD_NOT_ALLOWED("method_not_allowed", 405, "Method not allowed"),
   PAYLOAD_TOO_LARGE("request_too_large", 413, "Request body too large"),
   UNEXPECTED_FAILURE("unexpected_failure", 500, "Internal server error");

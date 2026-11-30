@@ -34,39 +34,78 @@ class AuthFlowIT extends AuthHttpSupport {
 
   // ---------- signup / sessão / user
   @Test
-  void signup_devolve_sessao_no_formato_gotrue() throws Exception {
+  void signup_e_neutro_sem_sessao_e_o_login_so_depois_de_confirmar_o_email() throws Exception {
     String email = email();
-    Api.Resp r = cadastra(email);
+    Api.Resp r = api().signup(email, SENHA, Map.of("full_name", "Jean Test"));
+    registra(email);
     assertThat(r.status()).isEqualTo(200);
     assertThat(r.header("x-supabase-api-version")).isEqualTo("2024-01-01");
-    assertThat(r.body().path("token_type").asString()).isEqualTo("bearer");
-    assertThat(r.body().path("expires_in").asInt()).isEqualTo(900);
-    assertThat(r.body().path("expires_at").asLong())
-        .isGreaterThan(System.currentTimeMillis() / 1000);
-    assertThat(r.body().path("access_token").asString()).isNotBlank();
-    assertThat(r.body().path("refresh_token").asString()).hasSize(43);
-    var u = r.body().path("user");
-    assertThat(u.path("email").asString()).isEqualTo(email);
-    assertThat(u.path("aud").asString()).isEqualTo("authenticated");
-    assertThat(u.path("role").asString()).isEqualTo("authenticated");
-    assertThat(u.path("app_metadata").path("provider").asString()).isEqualTo("email");
-    assertThat(u.path("user_metadata").path("full_name").asString()).isEqualTo("Jean Test");
-    assertThat(u.path("user_metadata").path("needs_completion").asBoolean(true)).isFalse();
-    assertThat(u.path("user_metadata").path("email_verified").asBoolean()).isTrue();
-    assertThat(u.path("is_anonymous").asBoolean(true)).isFalse();
-    assertThat(u.has("email_confirmed_at")).isTrue();
-    assertThat(u.path("identities").isArray()).isTrue();
+    assertThat(r.body().has("access_token")).as("nenhuma sessão no signup").isFalse();
+    assertThat(r.body().has("refresh_token")).isFalse();
+    assertThat(r.body().path("email").asString()).isEqualTo(email);
+    assertThat(r.body().path("aud").asString()).isEqualTo("authenticated");
+    assertThat(r.body().path("identities").isArray()).isTrue();
+    assertThat(r.body().path("user_metadata").size()).as("não ecoa metadata").isZero();
+
+    // antes de confirmar: senha CERTA => email_not_confirmed; senha ERRADA => genérico
+    Api.Resp antes = api().login(email, SENHA);
+    assertThat(antes.status()).isEqualTo(400);
+    assertThat(antes.code()).isEqualTo("email_not_confirmed");
+    assertThat(api().login(email, "senhaErrada123").code()).isEqualTo("invalid_credentials");
+
+    // o link do e-mail (uso único) confirma e abre a sessão
+    String[] t = ottDoTexto(ultimoEmail(backgroundMock, email));
+    assertThat(t[1]).isEqualTo("confirmation");
+    Api.Resp red = api().post("/auth/v1/redeem", Map.of("token", t[0], "kind", t[1]));
+    assertThat(red.status()).isEqualTo(200);
+    assertThat(red.body().path("token_type").asString()).isEqualTo("bearer");
+    assertThat(red.body().path("refresh_token").asString()).hasSize(43);
+    assertThat(red.body().path("user").path("email").asString()).isEqualTo(email);
+    assertThat(red.body().path("user").path("user_metadata").path("full_name").asString())
+        .isEqualTo("Jean Test");
+    assertThat(red.body().path("user").path("email_confirmed_at").isNull()).isFalse();
+    assertThat(api().post("/auth/v1/redeem", Map.of("token", t[0])).code())
+        .isEqualTo("otp_expired");
+    loginDelay.reset(); // a falha de senha errada acima atrasou o par (IP, conta) por 1 s
+    assertThat(api().login(email, SENHA).status()).isEqualTo(200);
+  }
+
+  /** T19 (decisão 30/11): e-mail novo e e-mail já cadastrado são INDISTINGUÍVEIS por fora. */
+  @Test
+  void signup_de_email_existente_e_neutro_mesmo_formato_e_outro_email_sem_token() throws Exception {
+    String existente = email();
+    cadastra(existente); // confirmada
+    String novo = email();
+    loginDelay.reset();
+    limiter.reset();
+    Api.Resp a = api().signup(novo, SENHA, Map.of("full_name", "Novo"));
+    registra(novo);
+    Api.Resp b =
+        api().signup(existente.toUpperCase(), "OutraSenha#99", Map.of("full_name", "Intruso"));
+    assertThat(a.status()).isEqualTo(200);
+    assertThat(b.status()).isEqualTo(200);
+    assertThat(b.body().propertyNames()).isEqualTo(a.body().propertyNames());
+    assertThat(b.body().path("user_metadata").size())
+        .isEqualTo(a.body().path("user_metadata").size());
+    // id de fachada: o do existente NÃO é o id real
+    String realId =
+        users
+            .findForLogin(fr.habitafrance.shared.model.Email.of(existente))
+            .orElseThrow()
+            .id()
+            .toString();
+    assertThat(b.body().path("id").asString()).isNotEqualTo(realId);
+
+    // quem já tem conta recebe um e-mail DIFERENTE, sem token; a senha NÃO mudou
+    var aviso = ultimoEmail(backgroundMock, existente);
+    assertThat(aviso.subject()).contains("déjà un compte");
+    assertThat(aviso.text()).doesNotContain("ott=");
+    assertThat(api().login(existente, SENHA).status()).isEqualTo(200);
+    assertThat(api().login(existente, "OutraSenha#99").code()).isEqualTo("invalid_credentials");
   }
 
   @Test
-  void signup_duplicado_422_user_already_exists_e_senha_fraca_422_weak_password() throws Exception {
-    String email = email();
-    assertThat(cadastra(email).status()).isEqualTo(200);
-    Api.Resp dup = api().signup(email.toUpperCase(), SENHA, Map.of());
-    assertThat(dup.status()).isEqualTo(422);
-    assertThat(dup.code()).isEqualTo("user_already_exists");
-    assertThat(dup.body().path("error_code").asString()).isEqualTo("user_already_exists");
-
+  void signup_senha_fraca_e_email_invalido_continuam_422() throws Exception {
     Api.Resp fraca = api().signup(email(), "curta", Map.of());
     assertThat(fraca.status()).isEqualTo(422);
     assertThat(fraca.code()).isEqualTo("weak_password");
@@ -74,6 +113,51 @@ class AuthFlowIT extends AuthHttpSupport {
         .isEqualTo("length");
     assertThat(api().signup("nao-e-email", SENHA, Map.of()).code())
         .isEqualTo("email_address_invalid");
+  }
+
+  @Test
+  void signup_repetido_do_mesmo_email_tem_429_igual_para_qualquer_endereco() throws Exception {
+    String existente = email();
+    cadastra(existente);
+    limiter.reset();
+    String fantasma = email();
+    api().signup(existente, SENHA, Map.of());
+    api().signup(fantasma, SENHA, Map.of());
+    registra(fantasma);
+    Api.Resp a = api().signup(existente, SENHA, Map.of());
+    Api.Resp b = api().signup(fantasma, SENHA, Map.of());
+    assertThat(a.status()).isEqualTo(429);
+    assertThat(b.status()).isEqualTo(429);
+    assertThat(a.code()).isEqualTo("over_email_send_rate_limit");
+    assertThat(b.code()).isEqualTo(a.code());
+  }
+
+  @Test
+  void signup_de_conta_ainda_nao_confirmada_reenvia_o_link_e_o_ultimo_cadastro_define_a_senha()
+      throws Exception {
+    String email = email();
+    api().signup(email, SENHA, Map.of());
+    registra(email);
+    limiter.reset();
+    api().signup(email, "NovaSenha#2026", Map.of());
+    String[] t = ottDoTexto(ultimoEmail(backgroundMock, email));
+    assertThat(api().post("/auth/v1/redeem", Map.of("token", t[0], "kind", t[1])).status())
+        .isEqualTo(200);
+    assertThat(api().login(email, "NovaSenha#2026").status()).isEqualTo(200);
+    assertThat(api().login(email, SENHA).code()).isEqualTo("invalid_credentials");
+  }
+
+  @Test
+  void recuperar_a_senha_de_conta_nao_confirmada_tambem_confirma_o_email() throws Exception {
+    String email = email();
+    api().signup(email, SENHA, Map.of());
+    registra(email);
+    api().post("/auth/v1/recover", Map.of("email", email));
+    String[] t = ottDoTexto(ultimoEmail(backgroundMock, email));
+    assertThat(t[1]).isEqualTo("recovery");
+    Api.Resp red = api().post("/auth/v1/redeem", Map.of("token", t[0], "kind", t[1]));
+    assertThat(red.status()).isEqualTo(200);
+    assertThat(api().login(email, SENHA).status()).isEqualTo(200);
   }
 
   @Test
@@ -145,17 +229,74 @@ class AuthFlowIT extends AuthHttpSupport {
     assertThat(api().refresh(s.body().path("refresh_token").asString()).status()).isEqualTo(400);
   }
 
+  /** Decisão 30/11: atraso progressivo por (IP + conta); a conta NUNCA fica travada para o dono. */
   @Test
-  void cinco_senhas_erradas_bloqueiam_e_o_sexto_com_a_senha_CERTA_continua_recusado()
-      throws Exception {
+  void atacante_e_desacelerado_mas_o_dono_de_outro_ip_continua_entrando() throws Exception {
     String email = email();
     cadastra(email);
-    for (int i = 0; i < 5; i++) {
-      assertThat(api().login(email, "errada-" + i + "-xxxx").status()).isEqualTo(400);
-    }
-    Api.Resp sexto = api().login(email, SENHA);
-    assertThat(sexto.status()).isEqualTo(400);
-    assertThat(sexto.code()).isEqualTo("invalid_credentials");
+    String atacante = "198.51.100.66";
+    Api.Resp primeira =
+        api()
+            .postFromIp(
+                "/auth/v1/token?grant_type=password",
+                Map.of("email", email, "password", "errada-0-xxxxxx"),
+                atacante);
+    assertThat(primeira.status()).isEqualTo(400);
+    assertThat(primeira.code()).isEqualTo("invalid_credentials");
+    // tentativa imediata do MESMO ip/conta (ainda dentro do 1 s): 429 com Retry-After, antes de
+    // gastar hash
+    Api.Resp seguinte =
+        api()
+            .postFromIp(
+                "/auth/v1/token?grant_type=password",
+                Map.of("email", email, "password", SENHA),
+                atacante);
+    assertThat(seguinte.status()).isEqualTo(429);
+    assertThat(seguinte.header("Retry-After")).isNotBlank();
+    // o atraso é do par (IP, conta): não toca no dono, que vem de outro IP
+    Api.Resp dono =
+        api()
+            .postFromIp(
+                "/auth/v1/token?grant_type=password",
+                Map.of("email", email, "password", SENHA),
+                "203.0.113.77");
+    assertThat(dono.status()).as("o dono legítimo continua entrando de outro IP").isEqualTo(200);
+  }
+
+  @Test
+  void a_espera_dobra_a_cada_falha_do_mesmo_par_e_o_conta_inexistente_e_igual() throws Exception {
+    String fantasma = email();
+    String ip = "198.51.100.88";
+    api()
+        .postFromIp(
+            "/auth/v1/token?grant_type=password",
+            Map.of("email", fantasma, "password", "errada-1-xxxxx"),
+            ip);
+    Api.Resp r1 =
+        api()
+            .postFromIp(
+                "/auth/v1/token?grant_type=password",
+                Map.of("email", fantasma, "password", "errada-2-xxxxx"),
+                ip);
+    assertThat(r1.status()).isEqualTo(429);
+    assertThat(r1.header("Retry-After")).isEqualTo("1");
+    Thread.sleep(1100);
+    assertThat(
+            api()
+                .postFromIp(
+                    "/auth/v1/token?grant_type=password",
+                    Map.of("email", fantasma, "password", "errada-3-xxxxx"),
+                    ip)
+                .status())
+        .isEqualTo(400);
+    Api.Resp r2 =
+        api()
+            .postFromIp(
+                "/auth/v1/token?grant_type=password",
+                Map.of("email", fantasma, "password", "errada-4-xxxxx"),
+                ip);
+    assertThat(r2.status()).isEqualTo(429);
+    assertThat(r2.header("Retry-After")).isEqualTo("2");
   }
 
   // ---------- refresh (T10)
@@ -239,6 +380,7 @@ class AuthFlowIT extends AuthHttpSupport {
     assertThat(api().get("/auth/v1/user", antiga.body().path("access_token").asString()).status())
         .isEqualTo(403);
     assertThat(api().login(email, SENHA).code()).isEqualTo("invalid_credentials");
+    loginDelay.reset(); // a falha acima atrasa o par (IP, conta) por 1 s
     assertThat(api().login(email, novaSenha).status()).isEqualTo(200);
   }
 
@@ -276,6 +418,7 @@ class AuthFlowIT extends AuthHttpSupport {
                     ta)
                 .code())
         .isEqualTo("invalid_credentials");
+    loginDelay.reset(); // a senha atual errada atrasa o par (IP, conta) por 1 s
     assertThat(
             api()
                 .post(
@@ -336,17 +479,21 @@ class AuthFlowIT extends AuthHttpSupport {
   // ---------- T9 escalada
   @Test
   void signup_com_type_code_hostil_nao_vira_super_admin() throws Exception {
+    String email = email();
     Api.Resp s =
         api()
             .signup(
-                email(),
+                email,
                 SENHA,
                 Map.of(
                     "full_name", "Hacker", "type_code", "super_admin", "needs_completion", true));
     assertThat(s.status()).isEqualTo(200);
-    criados.add(fr.habitafrance.auth.model.UserId.of(s.body().path("user").path("id").asString()));
-    assertThat(s.body().path("user").path("user_metadata").has("type_code")).isFalse();
-    assertThat(s.body().path("user").path("user_metadata").path("needs_completion").asBoolean(true))
+    registra(email);
+    String[] t = ottDoTexto(ultimoEmail(backgroundMock, email));
+    Api.Resp red = api().post("/auth/v1/redeem", Map.of("token", t[0], "kind", t[1]));
+    assertThat(red.body().path("user").path("user_metadata").has("type_code")).isFalse();
+    assertThat(
+            red.body().path("user").path("user_metadata").path("needs_completion").asBoolean(true))
         .isFalse();
   }
 

@@ -1,6 +1,5 @@
 package fr.habitafrance.auth.service;
 
-import fr.habitafrance.auth.config.AuthProperties;
 import fr.habitafrance.auth.model.AuthUser;
 import fr.habitafrance.auth.model.ClearPassword;
 import fr.habitafrance.auth.model.ClientContext;
@@ -17,8 +16,10 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 /**
- * Login por senha. SEM {@code @Transactional}: {@code login_failed} é uma transação própria já
- * comitada ANTES de a exceção sair (senão o bloqueio de 5 falhas nunca dispararia: § 16.1).
+ * Login por senha. Contra força bruta: atraso progressivo por (IP + conta) ({@link LoginDelay}),
+ * nunca o bloqueio da conta (um terceiro a travaria de propósito). Conta com e-mail NÃO confirmado
+ * só é dita assim depois de a senha estar CERTA (quem erra a senha recebe o erro genérico de
+ * sempre).
  */
 @Service
 public class DefaultPasswordLoginService implements PasswordLoginService {
@@ -26,7 +27,7 @@ public class DefaultPasswordLoginService implements PasswordLoginService {
   private final PasswordHasher hasher;
   private final SessionOpener opener;
   private final AuditTrail audit;
-  private final AuthProperties props;
+  private final LoginDelay delay;
   private final Clock clock;
 
   public DefaultPasswordLoginService(
@@ -34,30 +35,37 @@ public class DefaultPasswordLoginService implements PasswordLoginService {
       PasswordHasher hasher,
       SessionOpener opener,
       AuditTrail audit,
-      AuthProperties props,
+      LoginDelay delay,
       Clock clock) {
     this.users = users;
     this.hasher = hasher;
     this.opener = opener;
     this.audit = audit;
-    this.props = props;
+    this.delay = delay;
     this.clock = clock;
   }
 
   @Override
   public IssuedSession login(String rawEmail, ClearPassword password, ClientContext ctx) {
+    String account = rawEmail == null ? "" : rawEmail.strip();
+    delay.require(ctx.ip(), account); // 429 enquanto este (IP, conta) estiver esperando
     Optional<AuthUser> found = parse(rawEmail).flatMap(users::findForLogin);
     if (found.isEmpty()) {
-      throw recusa(password, Optional.empty(), "unknown", ctx);
+      throw recusa(password, Optional.empty(), "unknown", account, ctx);
     }
     AuthUser user = found.get();
     if (!user.canLogIn(clock.instant()) || user.passwordHash().isEmpty()) {
-      throw recusa(password, Optional.of(user), "blocked", ctx);
+      throw recusa(password, Optional.of(user), "blocked", account, ctx);
     }
     if (!hasher.matches(password, user.passwordHash().get())) {
-      users.recordLoginFailure(user.id(), props.loginMaxAttempts(), props.loginLockSeconds());
+      delay.failure(ctx.ip(), account);
       audit.record("login_fail", Optional.of(user.id()), ctx, Map.of("reason", "bad_password"));
       throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
+    }
+    delay.success(ctx.ip(), account);
+    if (user.emailConfirmedAt().isEmpty()) {
+      audit.record("login_unconfirmed", Optional.of(user.id()), ctx, Map.of());
+      throw new ApiException(ErrorCode.EMAIL_NOT_CONFIRMED);
     }
     users.recordLoginSuccess(user.id());
     AuthUser full =
@@ -71,8 +79,13 @@ public class DefaultPasswordLoginService implements PasswordLoginService {
 
   /** Gasta o tempo de uma verificação e devolve o MESMO erro (sem enumeração de contas). */
   private ApiException recusa(
-      ClearPassword password, Optional<AuthUser> user, String motivo, ClientContext ctx) {
+      ClearPassword password,
+      Optional<AuthUser> user,
+      String motivo,
+      String account,
+      ClientContext ctx) {
     hasher.burn(password);
+    delay.failure(ctx.ip(), account);
     audit.record("login_fail", user.map(AuthUser::id), ctx, Map.of("reason", motivo));
     return new ApiException(ErrorCode.INVALID_CREDENTIALS);
   }

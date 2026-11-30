@@ -6,6 +6,7 @@ import fr.habitafrance.auth.model.PasswordHash;
 import fr.habitafrance.auth.model.PhoneAlreadyUsedException;
 import fr.habitafrance.auth.model.SessionId;
 import fr.habitafrance.auth.model.UserId;
+import fr.habitafrance.auth.model.UserNotFoundException;
 import fr.habitafrance.shared.model.Email;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -34,13 +35,29 @@ public class JdbcUserRepository implements UserRepository {
   @Override
   public UserId create(
       Email email, PasswordHash hash, Map<String, String> meta, boolean needsCompletion) {
+    return insert(email, hash, meta, needsCompletion, true);
+  }
+
+  @Override
+  public UserId createUnconfirmed(Email email, PasswordHash hash, Map<String, String> meta) {
+    return insert(email, hash, meta, false, false);
+  }
+
+  private UserId insert(
+      Email email,
+      PasswordHash hash,
+      Map<String, String> meta,
+      boolean needsCompletion,
+      boolean confirmed) {
     try {
       UUID id =
-          jdbc.sql("select app_auth.create_user(:email, :hash, cast(:meta as jsonb), :needs, true)")
+          jdbc.sql(
+                  "select app_auth.create_user(:email, :hash, cast(:meta as jsonb), :needs, :confirmed)")
               .param("email", email.value())
               .param("hash", hash.value())
               .param("meta", JsonObject.of(meta))
               .param("needs", needsCompletion)
+              .param("confirmed", confirmed)
               .query(UUID.class)
               .single();
       return new UserId(id);
@@ -100,19 +117,6 @@ public class JdbcUserRepository implements UserRepository {
   }
 
   @Override
-  public Optional<Instant> recordLoginFailure(UserId id, int maxAttempts, int lockSeconds) {
-    OffsetDateTime locked =
-        jdbc.sql("select app_auth.login_failed(:id, :max, :lock)")
-            .param("id", id.value())
-            .param("max", maxAttempts)
-            .param("lock", lockSeconds)
-            .query(OffsetDateTime.class)
-            .optional()
-            .orElse(null);
-    return Optional.ofNullable(locked).map(OffsetDateTime::toInstant);
-  }
-
-  @Override
   public void recordLoginSuccess(UserId id) {
     jdbc.sql("select app_auth.login_ok(:id)").param("id", id.value()).query().listOfRows();
   }
@@ -120,13 +124,17 @@ public class JdbcUserRepository implements UserRepository {
   @Override
   public void setPassword(
       UserId id, PasswordHash hash, Optional<SessionId> keepSession, boolean clearNeeds) {
-    jdbc.sql("select app_auth.password_set(:id, :hash, cast(:keep as uuid), :clear)")
-        .param("id", id.value())
-        .param("hash", hash.value())
-        .param("keep", keepSession.map(SessionId::value).map(UUID::toString).orElse(null))
-        .param("clear", clearNeeds)
-        .query()
-        .listOfRows();
+    try {
+      jdbc.sql("select app_auth.password_set(:id, :hash, cast(:keep as uuid), :clear)")
+          .param("id", id.value())
+          .param("hash", hash.value())
+          .param("keep", keepSession.map(SessionId::value).map(UUID::toString).orElse(null))
+          .param("clear", clearNeeds)
+          .query()
+          .listOfRows();
+    } catch (DataAccessException e) {
+      throw notFoundOrRethrow(e);
+    }
   }
 
   @Override
@@ -140,11 +148,21 @@ public class JdbcUserRepository implements UserRepository {
 
   @Override
   public void ban(UserId id, Optional<Instant> until) {
-    jdbc.sql("select app_auth.user_ban(:id, cast(:until as timestamptz))")
-        .param("id", id.value())
-        .param("until", until.map(OffsetDateTimes::utc).map(OffsetDateTime::toString).orElse(null))
-        .query()
-        .listOfRows();
+    try {
+      jdbc.sql("select app_auth.user_ban(:id, cast(:until as timestamptz))")
+          .param("id", id.value())
+          .param(
+              "until", until.map(OffsetDateTimes::utc).map(OffsetDateTime::toString).orElse(null))
+          .query()
+          .listOfRows();
+    } catch (DataAccessException e) {
+      throw notFoundOrRethrow(e);
+    }
+  }
+
+  /** 22023 = {@code user_not_found} nas funções administrativas (a mensagem traz dado pessoal). */
+  private static RuntimeException notFoundOrRethrow(DataAccessException e) {
+    return "22023".equals(DbErrors.sqlState(e)) ? new UserNotFoundException() : e;
   }
 
   @Override

@@ -74,6 +74,9 @@ class ArchitectureTest {
               resideInAnyPackage(
                   "fr.habitafrance.auth..",
                   "fr.habitafrance.invitation..",
+                  "fr.habitafrance.compte..",
+                  "fr.habitafrance.edl..",
+                  "fr.habitafrance.audit..",
                   "fr.habitafrance.notification..",
                   "fr.habitafrance.fichier..",
                   "fr.habitafrance.temps_reel..",

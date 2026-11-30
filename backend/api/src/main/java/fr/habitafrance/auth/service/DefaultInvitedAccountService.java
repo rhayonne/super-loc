@@ -6,6 +6,7 @@ import fr.habitafrance.auth.model.ClientContext;
 import fr.habitafrance.auth.model.EmailAlreadyRegisteredException;
 import fr.habitafrance.auth.model.InvitedAccount;
 import fr.habitafrance.auth.model.OneTimeToken;
+import fr.habitafrance.auth.model.PhoneAlreadyUsedException;
 import fr.habitafrance.auth.model.TokenKind;
 import fr.habitafrance.auth.model.UserId;
 import fr.habitafrance.auth.repository.OneTimeTokenRepository;
@@ -50,11 +51,15 @@ public class DefaultInvitedAccountService implements InvitedAccountService {
   public InvitedAccount create(
       Email email,
       Optional<String> fullName,
+      Optional<String> phone,
+      Optional<String> dateOfBirth,
       String invitedByName,
       String invitedByRole,
       UserId createdBy) {
     Map<String, String> meta = new LinkedHashMap<>();
     fullName.ifPresent(n -> meta.put("full_name", n));
+    phone.ifPresent(p -> meta.put("phone", p));
+    dateOfBirth.ifPresent(d -> meta.put("date_of_birth", d));
     meta.put("type_code", "locataire");
     meta.put("invited_by_name", invitedByName);
     meta.put("invited_by_role", invitedByRole);
@@ -63,6 +68,8 @@ public class DefaultInvitedAccountService implements InvitedAccountService {
       id = users.create(email, hasher.hash(tokens.randomPassword()), meta, true);
     } catch (EmailAlreadyRegisteredException e) {
       throw new ApiException(ErrorCode.USER_ALREADY_EXISTS);
+    } catch (PhoneAlreadyUsedException e) {
+      throw new ApiException(ErrorCode.VALIDATION_FAILED, "Phone already used");
     }
     OneTimeToken token = issue(id, createdBy);
     audit.record(
@@ -81,6 +88,34 @@ public class DefaultInvitedAccountService implements InvitedAccountService {
                     new ApiException(
                         ErrorCode.VALIDATION_FAILED, "Account not pending activation"));
     OneTimeToken token = issue(id, createdBy);
+    return new InvitedAccount(
+        id,
+        user.email(),
+        Optional.ofNullable(user.displayMeta().get("full_name")),
+        token,
+        ttlSeconds);
+  }
+
+  @Override
+  public InvitedAccount issueReset(UserId id, UserId createdBy) {
+    AuthUser user =
+        users
+            .findById(id)
+            .filter(u -> !u.isDeleted())
+            .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Utilisateur introuvable."));
+    OneTimeToken token = tokens.newOneTimeToken();
+    ott.issue(
+        id,
+        TokenKind.RECOVERY,
+        token.digest(),
+        ttlSeconds,
+        Optional.of(createdBy),
+        Optional.empty());
+    audit.record(
+        "admin_reset_link",
+        Optional.of(id),
+        ClientContext.unknown(),
+        Map.of("by", createdBy.toString()));
     return new InvitedAccount(
         id,
         user.email(),

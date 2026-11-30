@@ -3,7 +3,6 @@ package fr.habitafrance.auth.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,6 +42,7 @@ class RedeemAndPasswordTest {
   @Mock SessionOpener opener;
   @Mock PasswordHasher hasher;
   @Mock AuditTrail audit;
+  @Mock LoginDelay delay;
 
   private final AuthenticatedPrincipal quem =
       new AuthenticatedPrincipal(UUID.randomUUID(), UUID.randomUUID());
@@ -103,7 +103,7 @@ class RedeemAndPasswordTest {
   // --- PasswordChange
   private DefaultPasswordChangeService change() {
     return new DefaultPasswordChangeService(
-        new SessionGuard(sessions), sessions, users, hasher, audit, Fx.PROPS, Fx.RELOGIO);
+        new SessionGuard(sessions), sessions, users, hasher, audit, delay, Fx.RELOGIO);
   }
 
   private void sessao(SessionOrigin origem, Duration idade) {
@@ -150,7 +150,7 @@ class RedeemAndPasswordTest {
     assertCode(
         () -> change().change(quem, Optional.of(atual), nova, Fx.CTX),
         ErrorCode.INVALID_CREDENTIALS);
-    verify(users).recordLoginFailure(uid, 5, 900);
+    verify(delay).failure("203.0.113.7", "jean@example.fr");
     verify(users, never())
         .setPassword(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
   }
@@ -169,6 +169,30 @@ class RedeemAndPasswordTest {
         () -> change().change(quem, Optional.of(atual), nova, Fx.CTX),
         ErrorCode.INVALID_CREDENTIALS);
     verify(hasher, never()).matches(any(), any());
+  }
+
+  @Test
+  void par_ip_conta_em_espera_nao_serve_de_oraculo_nem_chega_a_verificar_a_senha() {
+    sessao(SessionOrigin.PASSWORD, Duration.ofDays(1));
+    when(users.findById(uid)).thenReturn(Optional.of(Fx.user(uid)));
+    org.mockito.Mockito.doThrow(new ApiException(ErrorCode.OVER_REQUEST_RATE_LIMIT, 8L))
+        .when(delay)
+        .require("203.0.113.7", "jean@example.fr");
+    assertCode(
+        () -> change().change(quem, Optional.of(atual), nova, Fx.CTX),
+        ErrorCode.OVER_REQUEST_RATE_LIMIT);
+    verify(hasher, never()).matches(any(), any());
+  }
+
+  @Test
+  void senha_atual_certa_zera_o_atraso_do_par() {
+    sessao(SessionOrigin.PASSWORD, Duration.ofDays(1));
+    when(users.findById(uid)).thenReturn(Optional.of(Fx.user(uid)));
+    when(hasher.matches(atual, Fx.HASH)).thenReturn(true);
+    when(hasher.matches(nova, Fx.HASH)).thenReturn(false);
+    when(hasher.hash(nova)).thenReturn(Fx.HASH);
+    change().change(quem, Optional.of(atual), nova, Fx.CTX);
+    verify(delay).success("203.0.113.7", "jean@example.fr");
   }
 
   @Test
@@ -232,6 +256,5 @@ class RedeemAndPasswordTest {
     assertCode(
         () -> change().change(quem, Optional.of(atual), nova, Fx.CTX), ErrorCode.SESSION_NOT_FOUND);
     verify(hasher, never()).hash(any());
-    verify(users, never()).recordLoginFailure(any(), anyInt(), anyInt());
   }
 }

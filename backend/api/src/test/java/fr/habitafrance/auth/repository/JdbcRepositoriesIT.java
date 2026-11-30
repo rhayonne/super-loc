@@ -113,21 +113,6 @@ class JdbcRepositoriesIT {
   }
 
   @Test
-  void falhas_de_login_bloqueiam_a_conta_no_limite_e_o_bloqueio_persiste_apos_o_commit() {
-    String email = PostgresIT.emailUnico();
-    UserId id = novo(email);
-    for (int i = 0; i < 4; i++) {
-      assertThat(users.recordLoginFailure(id, 5, 900)).isEmpty();
-    }
-    assertThat(users.findForLogin(Email.of(email)).orElseThrow().lockedUntil()).isEmpty();
-    assertThat(users.recordLoginFailure(id, 5, 900)).isPresent();
-    assertThat(users.findForLogin(Email.of(email)).orElseThrow().lockedUntil())
-        .hasValueSatisfying(t -> assertThat(t).isAfter(Instant.now()));
-    users.recordLoginSuccess(id);
-    assertThat(users.findForLogin(Email.of(email)).orElseThrow().lockedUntil()).isEmpty();
-  }
-
-  @Test
   void sessao_rotacao_e_reuso_fora_da_janela_revoga_a_sessao_e_isso_PERSISTE() {
     UserId id = novo(PostgresIT.emailUnico());
     RefreshToken r1 = new RefreshToken("r1-" + System.nanoTime());

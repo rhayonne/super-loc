@@ -26,8 +26,8 @@ public final class Fx {
           900,
           30,
           10,
-          5,
-          900,
+          1,
+          300,
           86_400,
           new AuthProperties.Password(19456, 4, 1, 2, 2000));
 

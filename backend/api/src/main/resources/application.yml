@@ -59,11 +59,13 @@ api:
   trust-proxy: ${TRUST_PROXY:false}
   mail:
     from: ${SMTP_FROM:HabitaFrance <no-reply@habitafrance.local>}
+  notify:
+    new-owner-recipient: ${FORM_NEW_PROPRIETAIRE:}
   auth:
     jwt-secret: ${AUTH_JWT_SECRET:}
     jwt-expiry-seconds: ${AUTH_JWT_EXPIRY:900}
     refresh-ttl-days: ${AUTH_REFRESH_TTL_DAYS:30}
     refresh-reuse-seconds: ${AUTH_REFRESH_REUSE_SECONDS:10}
-    login-max-attempts: ${AUTH_LOGIN_MAX_ATTEMPTS:5}
-    login-lock-seconds: ${AUTH_LOGIN_LOCK_SECONDS:900}
+    login-delay-base-seconds: ${AUTH_LOGIN_DELAY_BASE_SECONDS:1}
+    login-delay-max-seconds: ${AUTH_LOGIN_DELAY_MAX_SECONDS:300}
     activation-link-ttl-seconds: ${ACTIVATION_LINK_TTL_SECONDS:86400}
