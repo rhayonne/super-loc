@@ -22,6 +22,13 @@ export AUTH_JWT_SECRET="${AUTH_JWT_SECRET:-}"
 export DB_ADMIN_PASSWORD="${POSTGRES_PASSWORD:-}"
 export SMTP_HOST="${API_TEST_SMTP_HOST:-mailpit}"
 export SMTP_PORT="${API_TEST_SMTP_PORT:-1025}"
+# E8a — arquivos: os ITs falam com o Garage pela rede do compose (garage:3900); o host público (127.0.0.1:54433) não existe lá dentro
+export STORAGE_SIGNING_KEY="${STORAGE_SIGNING_KEY:-}"
+export S3_ENDPOINT="${API_TEST_S3_ENDPOINT:-http://garage:3900}"
+export S3_PUBLIC_ENDPOINT="${API_TEST_S3_PUBLIC_ENDPOINT:-http://garage:3900}"
+export S3_REGION="${S3_REGION:-garage}"
+export S3_ACCESS_KEY="${S3_ACCESS_KEY:-}"
+export S3_SECRET_KEY="${S3_SECRET_KEY:-}"
 export MAILPIT_API_URL="${MAILPIT_API_URL:-http://mailpit:8025}"
 
 # volume do cache do Maven: criado uma vez e entregue ao usuário atual
@@ -37,5 +44,5 @@ exec docker run --rm "${NET_ARGS[@]}" \
   --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$ROOT/backend/api:/workspace" -v habitafrance_m2:/m2 -w /workspace \
   -e DB_URL -e DB_USER -e DB_PASSWORD -e AUTH_JWT_SECRET -e SMTP_HOST -e SMTP_PORT -e MAILPIT_API_URL \
-  -e DB_ADMIN_PASSWORD -e LEGACY_LOGIN_FILE -e PGRST_URL -e API_IT_REQUIRE_DB \
+  -e STORAGE_SIGNING_KEY -e S3_ENDPOINT -e S3_PUBLIC_ENDPOINT -e S3_REGION -e S3_ACCESS_KEY -e S3_SECRET_KEY -e DB_ADMIN_PASSWORD -e LEGACY_LOGIN_FILE -e PGRST_URL -e API_IT_REQUIRE_DB \
   --entrypoint mvn "$IMAGE" -B -Dmaven.repo.local=/m2/repository "$@"

@@ -77,3 +77,18 @@ api:
     purge:
       unconfirmed-after-days: ${AUTH_PURGE_UNCONFIRMED_DAYS:7}
       batch-size: ${AUTH_PURGE_BATCH_SIZE:500}
+  # E8a — arquivos (Garage/S3). Sem STORAGE_SIGNING_KEY + S3_ACCESS_KEY + S3_SECRET_KEY as rotas /storage/v1 respondem 503.
+  storage:
+    signing-key: ${STORAGE_SIGNING_KEY:}
+    endpoint: ${S3_ENDPOINT:http://garage:3900}
+    public-endpoint: ${S3_PUBLIC_ENDPOINT:http://127.0.0.1:54433}
+    region: ${S3_REGION:garage}
+    access-key: ${S3_ACCESS_KEY:}
+    secret-key: ${S3_SECRET_KEY:}
+    photos-bucket: ${S3_BUCKET_PHOTOS:photos}
+    documents-bucket: ${S3_BUCKET_DOCUMENTS:documents}
+    incoming-bucket: ${S3_BUCKET_INCOMING:incoming}
+    upload-url-seconds: ${STORAGE_UPLOAD_URL_SECONDS:300}
+    ticket-seconds: ${STORAGE_TICKET_SECONDS:900}
+    read-url-max-seconds: ${STORAGE_READ_URL_MAX_SECONDS:600}
+    per-minute: ${STORAGE_PER_MINUTE:120}

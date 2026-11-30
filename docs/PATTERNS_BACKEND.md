@@ -72,7 +72,7 @@ fr.habitafrance
     └── controller/    InviteLocataireController
 ```
 `shared/` ganhou: `repository/` (`CallerRights`, `JdbcCallerRights`, `UuidArrays`), `mail/` (`DevMailOverride`, `MailSubject`, `MailDocument`), `ratelimit/Throttle`, `web/FunctionsPath`.
-Futuras: `fichier/` (E8), `temps_reel/` (E9), `planification/` (E10). Domínio em **francês** como o banco, técnico em inglês, **comentários em português**.
+Futuras: `temps_reel/` (E9), `planification/` (E10). Domínio em **francês** como o banco, técnico em inglês, **comentários em português**.
 
 ## 2b. Como o backend fala com o banco (E4) — e por que NÃO existe `service_role`
 | Operação | Mecanismo | Garantia |
@@ -136,3 +136,21 @@ E4/E4b: `FORM_NEW_PROPRIETAIRE` (destino do aviso de novo proprietaire, vazio = 
 - **Privilégio mínimo para funções de `app_fn` que tocam `app_auth`:** `GRANT` por coluna ao `app_fn_owner` (e só o que a função lê/apaga) + teste `T23g` provando que nada além disso foi concedido. Não conceda INSERT/UPDATE nem acesso a `sessions`/`refresh_tokens`.
 - **`verify_integrity.sql`:** o 1:1 `Users_Client` × `app_auth.users` vale **entre contas confirmadas**; pendentes sem perfil são legítimas e só contadas.
 - **TDD desta etapa:** vermelho observado nas duas direções (a função antiga **travava a confirmação** com telefone duplicado; testes antigos que afirmavam o comportamento velho foram reescritos de propósito). Para uma purga/regra destrutiva, **mutação**: apague cada cláusula de segurança e confira que o teste cai — a conta « confirmou, ainda sem senha, sem perfil » só apareceu depois de a mutação do critério « e-mail não confirmado » passar despercebida.
+
+## 10. E8a — arquivos (`fichier/`, Garage/S3) — convenções acrescentadas (30/11/2026)
+```
+fichier/
+├── model/       ObjectPath (caminho validado), BucketName, FileType (+ assinatura binária), StorageArea (limites/tipos), StorageObject (área + dono + cache), UploadDestination (pasta lógica -> nome do SERVIDOR), UploadTicket…
+├── dto/         UploadUrlRequest/Response, CommitRequest/Response, SignRequest/Response, RemoveRequest, RemovedFile
+├── service/     FileAuthorizer + PolicyFileAuthorizer (uma AreaPolicy por área), TicketCodec/HmacTicketCodec, Upload/Download/RemovalService (Default*)
+├── repository/  FileStore (PORTA) + S3FileStore (AWS SDK v2), FileAccessRepository + Jdbc* (predicados SQL com os direitos do chamador)
+├── controller/  StorageController (/storage/v1/object/…)
+└── config/      StorageProperties, StorageConfig (beans, @Lazy(false) na chave de recibos), StorageAvailabilityFilter (503 sem configuração)
+```
+- **Quem pode o quê = `AreaPolicy`**, uma por prefixo (as 11 políticas de `storage.objects` viram 4 classes). **Nova área/prefixo = nova `StorageArea` + nova `AreaPolicy` + IT « quem NÃO deve »**; área sem política é negada. `StoragePolicyDriftIT` falha se uma política SQL de `storage.objects` mudar.
+- **Nomes de objeto são do servidor** (`<pasta>/<uid do JWT>/<hex>.<ext>`); o cliente só escolhe a pasta lógica. Todo caminho que chega passa por `ObjectPath`/`StorageObject.parse` (nada de `String` solta); id de EDL só numérico (≤ 18 dígitos) antes de qualquer predicado SQL.
+- **Upload = `upload-url` + PUT direto + `commit`** (staging privado `incoming`; o commit valida tamanho, tipo e assinatura binária e COPIA; nunca sobrescreve). **Nunca** ponha o staging em bucket público.
+- **O SDK da AWS só existe em `repository`/`config`** (ArchUnit); o serviço fala com a porta `FileStore` (testes de serviço usam `InMemoryFileStore`; o adaptador é provado contra o Garage real em `S3FileStoreIT`).
+- Assinaturas e cofre: **sem URL assinada**, só leitura em fluxo com `no-store`. Download é fluxo em blocos (`InputStreamResource`), nunca `readAllBytes` (heap de 96 MiB).
+- **Rodar**: `sg docker -c "scripts/pg/garage_up.sh"` (volume + bootstrap idempotente) · `sg docker -c "scripts/api/smoke_storage.sh"` (gateway → api → Garage) · `sg docker -c "scripts/api/measure_storage_ram.sh"`. O `verify.sh` completo exige o Garage de pé (rede `habitafrance-pg_default`).
+- Regra de cobertura nova: `fichier.service.*` e `fichier.model.*` com **100 %** de linhas (bloqueante).

@@ -21,6 +21,7 @@
     <java.version>25</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <bcprov.version>1.87</bcprov.version>
+    <awssdk.version>2.59.12</awssdk.version>
     <archunit.version>1.5.1</archunit.version>
     <jacoco.version>0.8.16</jacoco.version>
     <spotless.version>3.12.0</spotless.version>
@@ -28,6 +29,19 @@
     <!-- JaCoCo preenche argLine; o surefire/failsafe a repassam (não sobrescrever!) -->
     <argLine/>
   </properties>
+
+  <!-- AWS SDK v2 (cliente S3 do Garage). BOM próprio; versão FIXADA. Sem Netty/Apache: só o cliente HTTP do JDK (url-connection). -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>bom</artifactId>
+        <version>${awssdk.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <dependency>
@@ -64,6 +78,33 @@
       <groupId>org.bouncycastle</groupId>
       <artifactId>bcprov-jdk18on</artifactId>
       <version>${bcprov.version}</version>
+    </dependency>
+
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+      <exclusions>
+        <exclusion>
+          <groupId>software.amazon.awssdk</groupId>
+          <artifactId>apache-client</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>software.amazon.awssdk</groupId>
+          <artifactId>apache5-client</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>software.amazon.awssdk</groupId>
+          <artifactId>netty-nio-client</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>commons-logging</groupId>
+          <artifactId>commons-logging</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>url-connection-client</artifactId>
     </dependency>
 
     <dependency>
@@ -171,6 +212,8 @@
                     <include>fr.habitafrance.edl.service.*</include>
                     <include>fr.habitafrance.invitation.service.*</include>
                     <include>fr.habitafrance.notification.service.Default*</include>
+                    <include>fr.habitafrance.fichier.service.*</include>
+                    <include>fr.habitafrance.fichier.model.*</include>
                   </includes>
                   <limits>
                     <limit>

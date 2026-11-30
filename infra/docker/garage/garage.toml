@@ -1,0 +1,28 @@
+# Garage v2.6.0 — nó único (E8a). SEM SEGREDOS neste arquivo: `rpc_secret` e `admin_token` vêm do ambiente
+# (GARAGE_RPC_SECRET / GARAGE_ADMIN_TOKEN, definidos no .env e repassados pelo compose).
+# Referência: https://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "lmdb"
+
+# Um só nó: sem replicação. O backup passa a ser (pg_dump + volume habitafrance_garage_data).
+replication_factor = 1
+
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+s3_region = "garage"
+api_bind_addr = "[::]:3900"
+# vhost-style só funcionaria com DNS curinga; o app e o api usam path-style (S3_FORCE_PATH_STYLE=true)
+root_domain = ".s3.garage"
+
+# Modo « website »: serve OBJETOS DE UM BUCKET sem assinatura (o Garage não tem ACL/policy). Só o bucket `photos`
+# é habilitado (garage_bootstrap.sh); `documents` e `incoming` NUNCA. O gateway acessa com Host photos.web.garage.
+[s3_web]
+bind_addr = "[::]:3902"
+root_domain = ".web.garage"
+index = "index.html"
+
+[admin]
+api_bind_addr = "[::]:3903"

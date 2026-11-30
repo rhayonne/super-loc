@@ -34,6 +34,16 @@ public enum ErrorCode {
   BAD_REQUEST("bad_request", 400, "Bad request"),
   METHOD_NOT_ALLOWED("method_not_allowed", 405, "Method not allowed"),
   PAYLOAD_TOO_LARGE("request_too_large", 413, "Request body too large"),
+  // E8a — arquivos (/storage/v1). Mensagens FIXAS em francês (o app as exibe); nunca detalhe
+  // interno.
+  FILE_TOO_LARGE("file_too_large", 413, "Ce fichier est trop volumineux."),
+  FILE_TYPE_NOT_ALLOWED("file_type_not_allowed", 415, "Ce type de fichier n'est pas accepté."),
+  INVALID_UPLOAD("invalid_upload", 422, "Envoi de fichier invalide ou expiré."),
+  UPLOAD_NOT_FOUND("upload_not_found", 409, "Le fichier n'a pas été reçu : renvoyez-le."),
+  PRESIGN_NOT_ALLOWED(
+      "presign_not_allowed", 400, "Ce fichier ne se lit que par téléchargement direct."),
+  STORAGE_UNAVAILABLE(
+      "storage_unavailable", 503, "Le stockage de fichiers est momentanément indisponible."),
   UNEXPECTED_FAILURE("unexpected_failure", 500, "Internal server error");
 
   private final String code;

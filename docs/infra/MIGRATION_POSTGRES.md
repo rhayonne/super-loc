@@ -685,6 +685,8 @@ Ordem recomendada: ITs com o sandbox vazio **antes** de carregar os dados; depoi
 ### 17.4 Para a E8 (Storage) — o que o dump referencia (não carregado nesta etapa)
 `storage.objects` do dump: **28 objetos, 227 702 bytes declarados**; buckets `documents` (privado, 20 MiB, MIME imagem+PDF) e `photos` (público, 20 MiB, imagens). Prefixos de 1º nível: `documents/coffre` 3 · `documents/etat_de_lieux` 16 · `documents/signatures` 4 · `photos/chambres` 3 · `photos/immeubles` 2. Cruzamento com `public`: 3 `Documents_Locataire.storage_path` (todos em `coffre/`) e 4 `user_signatures`. Os **bytes não estão no dump** (ficam no volume do Storage do Supabase local): a E8 precisa copiá-los (e conferir 28/28 + tamanhos). `storage.buckets` do sandbox já traz os 2 buckets (shim/migrations); `storage.objects` do sandbox ficou **vazio de propósito**.
 
+> **E8a (30/11):** os 28 arquivos acima **não existem mais** (os bytes ficavam no disco do Docker Desktop já removido): nada a copiar. Em vez disso, `scripts/pg/report_dangling_storage_refs.sh` mede as referências quebradas (28 objetos distintos, 28 inexistentes) — ver BACKEND_SPRING.md § 12.7.
+
 ### 17.5 Riscos restantes
 1. **Sob `replica` a restauração ignora gatilhos de imutabilidade** (provado: `TRUNCATE "Contrat_Archives"` é recusado em `origin` e passa em `replica`). Aceitável **só no sandbox**: o script recusa contêineres fora de `habitafrance_pg_*`. Para o corte real (E11) a carga deve rodar na base nova vazia, nunca por cima de dados vivos.
 2. A restauração **substitui tudo** em `public`/`app_auth` (não só as tabelas de referência semeadas): é o preço da idempotência; o padrão é seguro porque o dump é a fonte de verdade.

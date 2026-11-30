@@ -93,6 +93,10 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/functions/v1/**")
                     .authenticated()
+                    // arquivos (E8a): tudo exige o nosso JWT; as fotos públicas não passam por aqui
+                    // (gateway -> Garage)
+                    .requestMatchers("/storage/v1/**")
+                    .authenticated()
                     // o resto cai no 404/405 do MVC (corpo de erro uniforme)
                     .anyRequest()
                     .permitAll())
@@ -112,7 +116,7 @@ public class SecurityConfig {
   CorsConfigurationSource corsConfigurationSource(AppProperties props) {
     CorsConfiguration c = new CorsConfiguration();
     c.setAllowedOrigins(props.allowedOrigins());
-    c.setAllowedMethods(List.of("GET", "POST", "PUT", "OPTIONS"));
+    c.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
     c.setAllowedHeaders(
         List.of(
             "authorization",

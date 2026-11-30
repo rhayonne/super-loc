@@ -1,5 +1,5 @@
 # MODE: IMPLEMENTATION
-HEARTBEAT: 2026-11-30T09:17:39+01:00
+HEARTBEAT: 2026-11-30T13:18:25+01:00
 Branche de travail : fix/e2e-colocation-2026-11 (aucun commit ; baseline des 272 fichiers déjà modifiés dans baseline_numstat.txt / baseline_files.txt)
 Plan et source de vérité : docs/tests/e2e-colocation-2026-11/plan.json (statut par item : todo/doing/done). Le gardien QA (qa-gardien) NE doit PAS agir tant que MODE = IMPLEMENTATION.
 
@@ -156,3 +156,14 @@ HEARTBEAT: 2026-11-20T20:01:54+01:00 — CONTINUE utilisateur : redémarrage Sup
 - E4d : Users_Client só na confirmação do e-mail (trigger em email_confirmed_at NULL→NOT NULL, idempotente, importados intactos) ; purge_unconfirmed_accounts (7 dias padrão, lote ≤ 1000) + UnconfirmedAccountPurgeTask (agendar na E10). Reverificação do condutor : 13 suítes SQL PASS (inclui t22, t23, t23b), mvn verify BUILD SUCCESS, dados recarregados TUDO OK. Agente : 331 unit + 110 IT, JaCoCo 97,9 %, gotrue-dart 24/24, 20 000 contas pendentes purgadas em 1,07 s.
 - INCIDENTE DE PROCESSO (resolvido) : o verificador de segredos acusou um « hash bcrypt » em pg_t23_purge_nao_confirmadas.sql mas o commit seguiu (a varredura não era uma TRAVA). Conferido : é um valor SINTÉTICO (sequência alfabética) e 0 dos 9 hashes reais coincidem → nada vazou. A partir de agora a varredura BARRA o commit (abortar se houver alerta, salvo fixtures sintéticas conhecidas).
 - FILA REORDENADA (E7 precisa de fotos e tempo real funcionando para testar o sistema completo) : E6 → E8 arquivos Garage → E9 realtime → E10 agendador (+ purga) → F1 go_router → JURÍDICO (A1–A3) → PRODUTO (4 itens) → E7 QA + RELATÓRIO COMPLETO → E11 (PARA e avisa).
+
+## 2026-11-30T09:21:26+01:00 — E6 CONCLUÍDA, REVERIFICADA E COMMITADA (f30cd7a) ; E8a LANÇADA
+- E6 : DbTarget.pg + gateway nginx (infra/docker/gateway, porta 54431) ; signup só e-mail ; redeem/password-set ; auth_error (login_verification_required, otp_expired, 429 Retry-After) ; notify-proprietaire só depois do password/set ; Realtime/Storage degradam no alvo pg. Reverificação do condutor : analyze limpo, 1742 testes OK (7 ignorados), sandbox TUDO OK. Agente : contrato 7/7 (gateway+api+PostgREST+Mailpit), build web pg OK (usar --no-wasm-dry-run nesta máquina: sem a flag o dry run de WASM passou de 10 min e ~12 GB), RAM gateway 18 MiB / api 178 MiB.
+- ⚠ PERDA DE DADOS DE TESTE (verificada) : os BYTES dos 28 arquivos do Storage antigo (fotos de immeuble/chambre, documentos de EDL, coffre, assinaturas) foram perdidos com a remoção do Docker Desktop (o dump só tem metadados ; o Supabase local atual tem 0 objetos). Eram dados de teste. As referências no banco apontam para arquivos inexistentes → script de relatório/limpeza (somente leitura por padrão) na E8a ; a limpeza só com CONFIRMA_LIMPAR_REFS=sim e decisão do usuário.
+- Decisões padrão aceitas : dual (senha nos alvos Supabase) até o E11 ; elevar API_RATELIMIT_* no .env de dev para a E7 (TRUST_PROXY=false → teto por conta não dispara em dev) ; nota do proprietaire no cadastro fica no aparelho (PendingSignupNote).
+- E8a (backend-spring) : Garage + pacote fichier + URLs pré-assinadas + autorização equivalente às políticas de storage.objects. Depois E8b (StorageService no app) → E9 → E10 → F1 → JURÍDICO → PRODUTO → E7 + relatório completo → E11.
+
+## 2026-11-30T13:18:25+01:00 — LIMITE (5 h) na E8a ; RETOMADA após o reset 12:50
+- E8a (backend-spring) parou por rate_limit (reset 12:50). Trabalho parcial salvo (fichier, infra/docker/garage, scripts/pg/garage_*.sh, compose, gateway) : revisado, 0 segredo, 0 conteúdo suspeito. Retomada via SendMessage ao MESMO agente às ~13:20.
+- A TRAVA DE SEGREDOS foi REFINADA : agora só chaves de segredo do .env (PASS/SECRET/KEY/TOKEN/JWT/SALT/PEPPER/CREDENTIAL/PRIVATE — 16 chaves) ; URLs, portas, regiões e nomes de bucket NÃO contam (falso positivo com S3_ENDPOINT).
+- O cron disparou várias vezes enquanto a sessão esteve ocupada/pausada (prompts empilhados) ; não há ação duplicada.

@@ -80,13 +80,20 @@ public final class World implements AutoCloseable {
 
   /** Nova sessão (JWT) para um ator já existente. */
   public String newToken(UUID id, String email) {
+    return newToken(id, email, "password");
+  }
+
+  /**
+   * Sessão de uma ORIGEM dada (ex.: {@code confirmation} = a sessão LIMITADA do link de e-mail).
+   */
+  public String newToken(UUID id, String email, String origin) {
     byte[] refresh = new byte[32];
     new SecureRandom().nextBytes(refresh);
     UUID sid =
         admin
-            .sql(
-                "select app_auth.session_create(:u, 'password', 3600, decode(:h, 'hex'), null, null)")
+            .sql("select app_auth.session_create(:u, :o, 3600, decode(:h, 'hex'), null, null)")
             .param("u", id)
+            .param("o", origin)
             .param("h", HexFormat.of().formatHex(refresh))
             .query(UUID.class)
             .single();

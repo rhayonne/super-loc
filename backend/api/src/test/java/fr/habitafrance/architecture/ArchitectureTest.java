@@ -124,6 +124,28 @@ class ArchitectureTest {
           .resideInAnyPackage("java.sql..", "javax.sql..", "org.springframework.jdbc..")
           .allowEmptyShould(true);
 
+  /** E8a: o SDK do S3 só existe na borda de infraestrutura (porta FileStore) e na configuração. */
+  @ArchTest
+  static final ArchRule sdk_s3_so_no_repository_ou_config =
+      noClasses()
+          .that()
+          .resideOutsideOfPackages("..repository..", "..config..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage("software.amazon..")
+          .allowEmptyShould(true);
+
+  /** E8a: a autorização de arquivos vive no serviço; o controller não conhece o armazenamento. */
+  @ArchTest
+  static final ArchRule controller_de_arquivos_nao_conhece_o_armazenamento =
+      noClasses()
+          .that()
+          .resideInAPackage("fr.habitafrance.fichier.controller..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage("software.amazon..", "fr.habitafrance.fichier.repository..")
+          .allowEmptyShould(true);
+
   @ArchTest
   static final ArchRule rest_controller_so_em_pacote_controller =
       classes()

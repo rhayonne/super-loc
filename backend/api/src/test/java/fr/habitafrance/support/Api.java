@@ -70,6 +70,10 @@ public final class Api {
     return send(MockMvcRequestBuilders.get(path), null, bearer, null);
   }
 
+  public Resp delete(String path, Object body, String bearer) throws Exception {
+    return send(MockMvcRequestBuilders.delete(path), JSON.writeValueAsString(body), bearer, null);
+  }
+
   public Resp put(String path, Object body, String bearer) throws Exception {
     return send(MockMvcRequestBuilders.put(path), JSON.writeValueAsString(body), bearer, null);
   }

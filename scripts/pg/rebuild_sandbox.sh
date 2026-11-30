@@ -15,3 +15,5 @@ docker exec -i habitafrance_pg_db psql -U postgres -d postgres -X -q -v ON_ERROR
 scripts/pg/apply_post.sh
 $DC up -d rest
 scripts/pg/check.sh
+# E8a: o `down --remove-orphans` acima remove o CONTÊINER do Garage (perfil `storage`), mas NÃO o volume (external).
+echo "Garage: se estava de pé, suba de novo com: scripts/pg/garage_up.sh (idempotente; os arquivos continuam no volume)"
