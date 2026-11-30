@@ -15,7 +15,8 @@
 | Gate do hash bcrypt do dump | `sg docker -c "scripts/api/legacy_login_gate.sh"` |
 | RAM | `sg docker -c "scripts/api/measure_ram.sh"` |
 | Smoke das rotas `/functions/v1` (E4) | `sg docker -c "scripts/api/smoke_functions.sh"` (api + mailpit + sandbox de pé) |
-| Testes SQL do papel `app_api` / `app_fn` (E4) | `sg docker -c "scripts/pg/run_pg_tests.sh"` (inclui `pg_t20_app_fn.sql`) |
+| Testes SQL do papel `app_api` / `app_fn` (E4) | `sg docker -c "scripts/pg/run_pg_tests.sh"` (inclui `pg_t20_app_fn.sql` e `pg_t21_signup_senha_depois.sql`, E4c) |
+| **Os ITs assumem o sandbox VAZIO**; com os dados reais (E5) carregados: `CONFIRMA_RECRIAR_SANDBOX=sim scripts/pg/rebuild_sandbox.sh` → testes → **no fim** `CONFIRMA_RESTORE=sim scripts/pg/restore_dump.sh` + `scripts/pg/verify_restore.sh` (« TUDO OK ») | (o `rebuild` também remove `api`/`mailpit`: suba de novo com `--profile mail up -d --build mailpit api`) |
 
 Os testes de integração (`*IT`) usam o **sandbox Postgres** (`habitafrance_pg_db`) como o papel `app_api` — o mesmo de produção, **sem DML em tabelas**. Cada teste cria usuários com e-mail único e os apaga (`app_auth.user_delete`).
 
@@ -117,3 +118,13 @@ argon2id (`m=19456 KiB, t=4, p=1`, ~31 ms medidos) + bcrypt legado só para veri
 ## 7. Configuração
 Tudo por ambiente (`.env` → compose → `application.yml`); **nenhum segredo versionado**. Chaves em `.env.example`. Obrigatórias: `APP_API_PASSWORD`, `AUTH_JWT_SECRET` (≥ 64 bytes; é a mesma do `PGRST_JWT_SECRET`). O serviço **recusa subir** com segredo fraco ou ausente.
 E4/E4b: `FORM_NEW_PROPRIETAIRE` (destino do aviso de novo proprietaire, vazio = super admin), `AUTH_LOGIN_DELAY_BASE_SECONDS` (1) e `AUTH_LOGIN_DELAY_MAX_SECONDS` (300) — **substituem** `AUTH_LOGIN_MAX_ATTEMPTS`/`AUTH_LOGIN_LOCK_SECONDS` (o bloqueio de 15 min deixou de existir); `api.auth.signup-min-millis` (120). Só nos testes: `DB_ADMIN_PASSWORD` (= `POSTGRES_PASSWORD`, passado por nome pelo `mvn.sh`).
+
+## 8. E4c — convenções acrescentadas (30/11/2026)
+- **Cadastro sem senha.** `SignupService.signup(email, meta, redirect, ctx)` não conhece senha (`SignupRequest` não tem o campo: o Jackson descarta qualquer `password`). A primeira senha é `PasswordSetService` (`POST /auth/v1/password/set`), que só aceita a sessão **limitada** (`SessionOrigin.CONFIRMATION`, `isSetupOnly()`). A regra « uma vez, só sem hash » mora no SQL (`app_auth.password_first_set`), nunca só em Java.
+- **Duas checagens de sessão, por desenho.** `SessionGuard.requireValid` = sessão NORMAL (a limitada é recusada; é a base de `CurrentUserService.current`, logo de **toda** rota `/functions/v1/*` via `CallerResolver`); `requireValidForSetup` aceita também a limitada e só serve a `GET /user` (`currentOrSetup`) e `/password/set`. **Nova rota autenticada = `current`/`requireValid`, nunca `currentOrSetup`.** O mesmo vale no banco: `session_valid` (hook do PostgREST + backend) × `session_valid_setup`.
+- **Teto por conta** (`AccountFailureCap`, `InMemoryAccountFailureCap`, `AccountUnlockService`): conta TODA falha de login pela string do e-mail (exista a conta ou não); desafio dispara uma vez; só o link `login_unlock`/`recovery` o desfaz (`DefaultRedeemService` chama `cap.clear`). O trabalho de enviar o link roda no `backgroundExecutor` (bean em `SharedConfig`), nunca na thread da requisição.
+- **Propriedades novas** em `ProtectionProperties` (`api.auth.protection.*`; não mexa em `AuthProperties`, construída por posição nos testes): `setupSessionTtlSeconds`, `failureCap`, `minDistinctIps`, `failureWindowSeconds`. Env: `AUTH_SETUP_SESSION_TTL_SECONDS`, `AUTH_ACCOUNT_FAILURE_CAP`, `AUTH_ACCOUNT_FAILURE_MIN_IPS`, `AUTH_ACCOUNT_FAILURE_WINDOW_SECONDS`.
+- **`notify-edl`**: `accepte`/`addition` exigem `caller ∈ edl.tenantIds()`; a recusa usa `EdlAccess.DENIED_MESSAGE` (a mesma de « a RLS não mostra o EDL »: nunca crie uma mensagem de recusa nova que distinga os casos).
+- **SQL das etapas**: `infra/docker/pg/post/` roda `10` → `20` → `30` em ordem, cada um idempotente; função que **muda de colunas de retorno** precisa de `DROP FUNCTION IF EXISTS` (senão o `10`, reexecutado antes do `30`, quebra). Funções novas em `app_auth` repetem o laço de privilégios do fim do arquivo (o `T15` pega o esquecimento).
+- **TDD desta etapa:** o IT adverso é o que acha o erro de configuração (o vazamento da sessão limitada em `/functions/v1/*` só apareceu no IT, não nos unitários): para toda regra de acesso nova escreva primeiro o IT « quem NÃO deve entrar » e só depois o caminho feliz.
+

@@ -1,5 +1,5 @@
 # MODE: IMPLEMENTATION
-HEARTBEAT: 2026-11-30T07:29:56+01:00
+HEARTBEAT: 2026-11-30T08:16:40+01:00
 Branche de travail : fix/e2e-colocation-2026-11 (aucun commit ; baseline des 272 fichiers déjà modifiés dans baseline_numstat.txt / baseline_files.txt)
 Plan et source de vérité : docs/tests/e2e-colocation-2026-11/plan.json (statut par item : todo/doing/done). Le gardien QA (qa-gardien) NE doit PAS agir tant que MODE = IMPLEMENTATION.
 
@@ -139,3 +139,9 @@ HEARTBEAT: 2026-11-20T20:01:54+01:00 — CONTINUE utilisateur : redémarrage Sup
 - Ciclo end-to-end do condutor (esvaziar sandbox → mvn verify → restore_dump → verify_restore) INICIOU às ~07:29 (a sessão ficou pausada ~3 h 30 antes). Quando terminar : commitar E5 e subir para dev.
 - DECISÕES DO USUÁRIO sobre a E4 (viram E4c, fila do backend-spring) : senha só depois da confirmação de e-mail (cadastro pede só o e-mail) ; notify-edl accepte/addition restritos a locatário/preneur ; teto por conta contra ataque distribuído ; backend SEM service_role (SET ROLE authenticated somente-leitura + app_fn.*) ACEITO.
 - PENDENTE decidir : 2 testes legados (coffre_documents_rls, candidature_dossier_rls) vermelhos sobre dados reais → ajustar os testes para criarem seus próprios dados (recomendado).
+
+## 2026-11-30T08:16:40+01:00 — E4c CONCLUÍDA, REVERIFICADA E COMMITADA (bcf67b6)
+- Cadastro SÓ com e-mail ; /redeem k=confirmation → sessão LIMITADA (30 min) ; POST /auth/v1/password/set cria a 1ª senha ; notify-edl accepte/addition só locatário/preneur ; teto por conta (20 falhas/24 h, >= 3 IPs → 403 login_verification_required, desbloqueio login_unlock/mot de passe oublié).
+- Reverificação do condutor : sandbox vazio → 10 suítes SQL PASS (inclui pg_t21) → mvn verify BUILD SUCCESS → dados recarregados → TUDO OK. Agente : 325 unit + 106 IT, JaCoCo 97,9 %, gotrue-dart 24/24, RAM api 146 MiB ocioso / 190 sob carga.
+- IMPACTO E6 (obrigatório) : signUp do gotrue-dart exige password → POST HTTP direto em /signup ; remover campos de senha das 2 páginas de criar conta ; tratar k=confirmation e k=login_unlock no handler do link ; setSession SÓ com a sessão final devolvida por /password/set ; mapear login_verification_required em auth_error.dart. Detalhes: BACKEND_SPRING.md § 10.
+- Decisões padrão (recomendadas pelo agente, aceitas por omissão) : MIN_IPS=3 ; login_unlock abre sessão por prova de caixa ; estado do desafio em memória (instância única). A DECIDIR pelo usuário : (4) manage-user-auth set_password (admin define a senha de outra pessoa) manter ou trocar por link de redefinição ; (5) criar Users_Client só após a confirmação + job de purga de contas nunca confirmadas (E10).
