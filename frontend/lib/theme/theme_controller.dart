@@ -56,8 +56,8 @@ class ThemeController extends ValueNotifier<AppPalette> {
 
   /// Palette de secours : utilisée avant le premier chargement et si la base
   /// est injoignable. L'apparence ne doit jamais empêcher l'app de démarrer.
-  static const AppPalette _fallbackPalette = AppPalettes.ardoise;
-  static const String _fallbackCode = 'ardoise';
+  static const AppPalette _fallbackPalette = AppPalettes.kolok;
+  static const String _fallbackCode = 'kolok';
 
   /// Clé du choix local. Ne pas renommer : ça remettrait tout le monde au
   /// thème principal au prochain déploiement.

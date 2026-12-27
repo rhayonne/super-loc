@@ -66,7 +66,7 @@ class ThemeRef {
   }
 
   AppPalette get _builtinOrFallback =>
-      AppPalettes.byCode(code) ?? AppPalettes.ardoise;
+      AppPalettes.byCode(code) ?? AppPalettes.kolok;
 
   factory ThemeRef.fromMap(Map<String, dynamic> map) => ThemeRef(
     id: (map['id'] as num).toInt(),

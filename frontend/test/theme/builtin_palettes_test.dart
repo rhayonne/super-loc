@@ -30,6 +30,7 @@ void expectAtLeast(double ratio, double min, String what, String theme) {
 
 void main() {
   const palettes = <String, AppPalette>{
+    'Kolok': AppPalettes.kolok,
     'Ardoise': AppPalettes.ardoise,
     'Ocre': AppPalettes.ocre,
     'Encre': AppPalettes.encre,
@@ -175,6 +176,7 @@ void main() {
     test('est bien détecté comme sombre', () {
       expect(p.isDark, isTrue);
       for (final clair in [
+        AppPalettes.kolok,
         AppPalettes.ardoise,
         AppPalettes.ocre,
         AppPalettes.encre,

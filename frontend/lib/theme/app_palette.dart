@@ -48,12 +48,17 @@ import 'package:material_ui/material_ui.dart';
 /// Identifiant d'un thème — c'est la valeur persistée en base
 /// (`Users_Client.theme_preference`), d'où le [code] stable et explicite.
 enum AppPaletteId {
+  /// Kolok — l'identité **TaKolok** issue du redesign « mural + conversation » :
+  /// papier crème, terre cuite et vert coloc. **Thème par défaut** : c'est ce
+  /// que voit un visiteur de takolok.fr.
+  kolok('kolok', 'Kolok', 'Papier crème, terre cuite et vert coloc. Le thème par défaut.'),
+
   /// Ocre — papier chaud + orange brûlé.
   ocre('ocre', 'Ocre', 'Papier chaud et orange brûlé.'),
 
-  /// Ardoise — bleu pétrole sur fond froid. **Thème par défaut** (voir
-  /// `ThemeController.defaultPalette`) : c'est ce que voit un visiteur.
-  ardoise('ardoise', 'Ardoise', 'Bleu pétrole et fond froid. Le thème par défaut.'),
+  /// Ardoise — bleu pétrole sur fond froid. L'ancien thème par défaut, gardé
+  /// pour les personnes qui l'ont choisi.
+  ardoise('ardoise', 'Ardoise', 'Bleu pétrole et fond froid.'),
 
   /// Encre — quasi monochrome : gris chauds, l'ocre comme seule couleur.
   /// Pensé pour les longues journées dans le tableau de bord.
@@ -78,7 +83,7 @@ enum AppPaletteId {
   /// volontairement non importé ici pour éviter une dépendance circulaire).
   static AppPaletteId fromCode(String? code) => AppPaletteId.values.firstWhere(
     (p) => p.code == code,
-    orElse: () => AppPaletteId.ardoise,
+    orElse: () => AppPaletteId.kolok,
   );
 }
 
@@ -208,7 +213,7 @@ class AppPalette {
   bool get isDark => surface.computeLuminance() < 0.5;
 }
 
-/// Les thèmes intégrés. Trois clairs (Ocre, Ardoise, Encre) et un **sombre**
+/// Les thèmes intégrés. Quatre clairs (Kolok, Ocre, Ardoise, Encre) et un **sombre**
 /// ([sombre]), dont chaque couple texte/fond a été revalidé pour la nuit — un
 /// thème sombre n'est pas un thème clair inversé (voir sa documentation).
 class AppPalettes {
@@ -216,6 +221,7 @@ class AppPalettes {
 
   /// Résout un identifiant en palette concrète.
   static AppPalette of(AppPaletteId id) => switch (id) {
+    AppPaletteId.kolok => kolok,
     AppPaletteId.ocre => ocre,
     AppPaletteId.ardoise => ardoise,
     AppPaletteId.encre => encre,
@@ -226,6 +232,7 @@ class AppPalettes {
   /// thème personnalisé (créé par le super admin) : celui-là est dérivé de ses
   /// 3 couleurs par `PaletteBuilder`, pas réglé à la main ici.
   static AppPalette? byCode(String code) => switch (code) {
+    'kolok' => kolok,
     'ocre' => ocre,
     'ardoise' => ardoise,
     'encre' => encre,
@@ -236,6 +243,93 @@ class AppPalettes {
   /// Le thème sombre **intégré**, cible du bouton clair/sombre.
   /// Le code est celui persisté en base ; il ne doit pas changer.
   static const String sombreCode = 'sombre';
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // KOLOK — l'identité TaKolok (redesign « mural + conversation »).
+  // Papier crème (#FFFDF8) + terre cuite (~13°) + vert coloc (~156°)
+  // + bleu ardoise-ciel (~206°) + lie-de-vin (~342°).
+  //
+  // D'où viennent ces couleurs : de la maquette « TaKolok, proposta de
+  // redesign », page « Final : mural + conversation ». Le monde visuel y est
+  // celui du **mot épinglé sur le frigo de la coloc** — papier crème, mots
+  // écrits à la main, étiquettes de couleur légèrement de travers.
+  //
+  // Le partage des rôles suit la maquette :
+  // - La **terre cuite** est l'action (« Publier mon annonce ») → `primary`.
+  // - Le **vert coloc** dit que c'est fait, signé, payé → `tertiary` ; c'est
+  //   aussi la couleur du logo et des titres, d'où son usage en texte.
+  // - Le **bleu** est l'information, jamais une action → `secondary`.
+  // - Les **pastilles** reprennent les étiquettes du frigo : pêche (#FFDCD1),
+  //   bleu (#DCEAFB), vert clair — mêmes teintes que les 4 cartes « on se
+  //   trouve / on papote / on signe / on est chez soi ».
+  //
+  // Le lie-de-vin d'erreur (342°) est repris d'Ocre pour la même raison :
+  // la primaire étant chaude (~13°), un rouge voisin rendrait « Supprimer »
+  // indistinguable d'un bouton principal.
+  //
+  // Tous les couples texte/fond sont vérifiés ≥ 4.5:1 (voir
+  // `test/theme/builtin_palettes_test.dart`).
+  // ═══════════════════════════════════════════════════════════════════════════
+  static const AppPalette kolok = AppPalette(
+    // Papier crème — le mot sur le frigo, pas un blanc d'écran.
+    surface: Color(0xFFFFFDF8),
+    surfaceDim: Color(0xFFEDE7DA),
+    surfaceBright: Color(0xFFFFFFFF),
+    // Les cartes sont blanches sur le crème : elles « lèvent » sans ombre.
+    surfaceContainerLowest: Color(0xFFFFFFFF),
+    surfaceContainerLow: Color(0xFFFBF6EC),
+    surfaceContainer: Color(0xFFF5F0E3),
+    surfaceContainerHigh: Color(0xFFEFE9DB),
+    surfaceContainerHighest: Color(0xFFE8E2D3),
+    onSurface: Color(0xFF1E2B24), // encre verte, comme le texte de la maquette
+    onSurfaceVariant: Color(0xFF4F5F56), // 6.7:1 sur `surface`
+    inverseSurface: Color(0xFF243029),
+    inverseOnSurface: Color(0xFFF1F6EC),
+    outline: Color(0xFF7C8A80),
+    outlineVariant: Color(0xFFDCD9CC),
+    surfaceTint: Color(0xFFB93A20),
+    surfaceVariant: Color(0xFFE8E2D3),
+
+    // Terre cuite — l'action. 5.7:1 sur blanc : tient aussi comme texte de lien.
+    primary: Color(0xFFB93A20),
+    onPrimary: Color(0xFFFFFFFF),
+    // Vif : réservé aux grands éléments (pastilles, icônes), pas au corps.
+    primaryContainer: Color(0xFFE05A33),
+    onPrimaryContainer: Color(0xFF4A1205),
+    inversePrimary: Color(0xFFFFB59C),
+    primaryFixed: Color(0xFFFFDCD1), // l'étiquette pêche « on signe »
+    primaryFixedDim: Color(0xFFFFB59C),
+    onPrimaryFixed: Color(0xFF3A0F03),
+    onPrimaryFixedVariant: Color(0xFF8F2D17), // 6.4:1 sur primaryFixed
+
+    // Bleu — l'information, l'état (contrepoids froid de la terre cuite).
+    secondary: Color(0xFF1E5B8C),
+    onSecondary: Color(0xFFFFFFFF),
+    secondaryContainer: Color(0xFF4E90C4),
+    onSecondaryContainer: Color(0xFF06293F),
+    secondaryFixed: Color(0xFFDCEAFB), // l'étiquette bleue « on est chez soi »
+    secondaryFixedDim: Color(0xFF8FB8E8),
+    onSecondaryFixed: Color(0xFF04192B),
+    onSecondaryFixedVariant: Color(0xFF17496F),
+
+    // Vert coloc — validé / signé / payé, et la couleur du logo.
+    tertiary: Color(0xFF1F4D3A),
+    onTertiary: Color(0xFFFFFFFF),
+    tertiaryContainer: Color(0xFF3E8560),
+    onTertiaryContainer: Color(0xFF0A2E1F),
+    tertiaryFixed: Color(0xFFD5E8CF), // fond du bouton « Enregistrer »
+    tertiaryFixedDim: Color(0xFF93C79F),
+    onTertiaryFixed: Color(0xFF06220F),
+    onTertiaryFixedVariant: Color(0xFF1F4D3A),
+
+    // Lie-de-vin — nettement séparé de la terre cuite (voir en-tête).
+    error: Color(0xFFB00034),
+    onError: Color(0xFFFFFFFF),
+    errorContainer: Color(0xFFFFD9E0),
+    onErrorContainer: Color(0xFF820025),
+
+    shadowTint: Color(0xFF2A3A2E), // ombre verte, jamais noire
+  );
 
   // ═══════════════════════════════════════════════════════════════════════════
   // OCRE — identité par défaut

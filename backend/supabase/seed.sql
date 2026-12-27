@@ -115,10 +115,11 @@ select 4, 37, '2026-06-10T00:22:55.860234+00'::timestamptz;
 -- ── Themes_Reference ────────────────────────────────────────────────────────
 insert into public."Themes_Reference" overriding system value
 select * from json_populate_recordset(null::public."Themes_Reference", $j$[
- {"id":1,"code":"ardoise","label":"Ardoise","description":"Bleu pétrole et fond froid. Le thème par défaut.","color_surface":null,"color_on_surface":null,"color_primary":null,"is_builtin":true,"is_active":true,"is_default":true,"ordre":1,"created_at":"2026-07-17T10:27:26.18588+00:00"},
+ {"id":1,"code":"ardoise","label":"Ardoise","description":"Bleu pétrole et fond froid.","color_surface":null,"color_on_surface":null,"color_primary":null,"is_builtin":true,"is_active":true,"is_default":false,"ordre":1,"created_at":"2026-07-17T10:27:26.18588+00:00"},
  {"id":2,"code":"ocre","label":"Ocre","description":"Papier chaud et orange brûlé.","color_surface":null,"color_on_surface":null,"color_primary":null,"is_builtin":true,"is_active":true,"is_default":false,"ordre":2,"created_at":"2026-07-17T10:27:26.18588+00:00"},
  {"id":3,"code":"encre","label":"Encre","description":"Gris chauds, une seule couleur d'accent. Sobre.","color_surface":null,"color_on_surface":null,"color_primary":null,"is_builtin":true,"is_active":true,"is_default":false,"ordre":3,"created_at":"2026-07-17T10:27:26.18588+00:00"},
- {"id":4,"code":"sombre","label":"Sombre","description":"Ardoise de nuit. Pour les pièces peu éclairées.","color_surface":null,"color_on_surface":null,"color_primary":null,"is_builtin":true,"is_active":true,"is_default":false,"ordre":4,"created_at":"2026-08-16T02:08:26.023618+00:00"}
+ {"id":4,"code":"sombre","label":"Sombre","description":"Ardoise de nuit. Pour les pièces peu éclairées.","color_surface":null,"color_on_surface":null,"color_primary":null,"is_builtin":true,"is_active":true,"is_default":false,"ordre":4,"created_at":"2026-08-16T02:08:26.023618+00:00"},
+ {"id":5,"code":"kolok","label":"Kolok","description":"Papier crème, terre cuite et vert coloc. Le thème par défaut.","color_surface":null,"color_on_surface":null,"color_primary":null,"is_builtin":true,"is_active":true,"is_default":true,"ordre":0,"created_at":"2026-12-27T00:01:00+00:00"}
 ]$j$);
 
 -- ── Meubles_Reference (31 — sans « Chauffage », devenu charge locative) ──────
