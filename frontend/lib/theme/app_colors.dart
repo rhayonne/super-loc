@@ -102,6 +102,13 @@ class AppColors {
   static Color get onBackground => _p.onSurface;
 
   /// Teinte des ombres (jamais du noir pur : ça « salit » un fond coloré).
+  /// Surligneur — fond clair et saturé qui attire l'œil sans porter de sens
+  /// (titre surligné, grand bouton d'une page publique). Voir
+  /// `AppPalette.accent` : à délimiter par un contour, son contraste avec
+  /// la page étant volontairement faible.
+  static Color get accent => _p.accent;
+  static Color get onAccent => _p.onAccent;
+
   static Color get shadowTint => _p.shadowTint;
 
   // ═══════════════════════════════════════════════════════════════════════════

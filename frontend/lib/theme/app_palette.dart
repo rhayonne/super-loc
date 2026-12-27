@@ -147,6 +147,20 @@ class AppPalette {
   final Color errorContainer;
   final Color onErrorContainer;
 
+  // ── Surligneur — le trait de feutre, le fond d'un bouton « va-y » ──────────
+  /// Fond **très clair et saturé** qui attire l'œil sans porter de sens :
+  /// le surlignage d'un mot dans un titre, le grand bouton d'appel d'une page
+  /// publique. Ce n'est pas une couleur sémantique — elle ne dit ni « validé »
+  /// ni « attention », seulement « regarde ici ».
+  ///
+  /// Son contraste avec la page est **volontairement faible** (c'est un
+  /// surligneur, pas une bordure) : un composant posé dessus doit donc porter
+  /// son propre contour pour rester délimité (WCAG 1.4.11).
+  final Color accent;
+
+  /// Le texte posé sur [accent] — vérifié ≥ 4.5:1 dans chaque thème.
+  final Color onAccent;
+
   /// Teinte des ombres — chaude ou froide selon le thème, jamais du noir pur.
   final Color shadowTint;
 
@@ -196,6 +210,8 @@ class AppPalette {
     required this.onError,
     required this.errorContainer,
     required this.onErrorContainer,
+    required this.accent,
+    required this.onAccent,
     required this.shadowTint,
   });
 
@@ -328,6 +344,11 @@ class AppPalettes {
     errorContainer: Color(0xFFFFD9E0),
     onErrorContainer: Color(0xFF820025),
 
+    // Jaune frigo — le surlignage de « zéro paperasse » et le bouton
+    // « Voir les chambres » de la maquette.
+    accent: Color(0xFFFFD35C),
+    onAccent: Color(0xFF1E2B24),
+
     shadowTint: Color(0xFF2A3A2E), // ombre verte, jamais noire
   );
 
@@ -394,6 +415,9 @@ class AppPalettes {
     errorContainer: Color(0xFFFFD9E0),
     onErrorContainer: Color(0xFF820025),
 
+    accent: Color(0xFFFFC94D),
+    onAccent: Color(0xFF3A1F00),
+
     shadowTint: Color(0xFF3A2A20), // ombre chaude
   );
 
@@ -451,6 +475,9 @@ class AppPalettes {
     onError: Color(0xFFFFFFFF),
     errorContainer: Color(0xFFFFDAD6),
     onErrorContainer: Color(0xFF93000A),
+
+    accent: Color(0xFFFEC330),
+    onAccent: Color(0xFF3D2E00),
 
     shadowTint: Color(0xFF1E293B),
   );
@@ -514,6 +541,11 @@ class AppPalettes {
     onError: Color(0xFFFFFFFF),
     errorContainer: Color(0xFFF4DCE0),
     onErrorContainer: Color(0xFF6B1A29),
+
+    // Encre ne crie jamais : son surligneur est un papier un peu plus
+    // doré, pas une tache de couleur.
+    accent: Color(0xFFE6DFD3),
+    onAccent: Color(0xFF1A1815),
 
     shadowTint: Color(0xFF2A2721),
   );
@@ -621,6 +653,9 @@ class AppPalettes {
     onError: Color(0xFF5F1310),
     errorContainer: Color(0xFF8C1A17),
     onErrorContainer: Color(0xFFFFDAD6),
+
+    accent: Color(0xFFF0C662),
+    onAccent: Color(0xFF3D2E00),
 
     // L'ombre ne « pose » plus rien en thème sombre (c'est l'élévation vers le
     // clair qui joue ce rôle) : on la garde très discrète.

@@ -242,6 +242,13 @@ class PaletteBuilder {
         errorContainer: errorPill.fixed,
         onErrorContainer: errorPill.onFixed,
 
+        // Surligneur d'un thème personnalisé : la pastille de l'action, dont
+        // le couple fond/texte est déjà corrigé pour être lisible. On ne
+        // fabrique pas un jaune : il jurerait avec la moitié des palettes que
+        // le super admin peut composer.
+        accent: primaryPill.fixed,
+        onAccent: primaryPill.onFixed,
+
         shadowTint: _deepen(surface, 0.72),
       ),
     );

@@ -78,6 +78,9 @@ void main() {
           'texte sur conteneur erreur': (p.onErrorContainer, p.errorContainer),
           // Snackbar : boîte inversée.
           'texte de snackbar': (p.inverseOnSurface, p.inverseSurface),
+          // Surligneur : fond d'un titre surligné et du grand bouton de la
+          // page d'accueil publique — du vrai texte y est posé.
+          'texte sur surligneur': (p.onAccent, p.accent),
         };
         pairs.forEach((quoi, c) => expectAtLeast(
               contrast(c.$1, c.$2),

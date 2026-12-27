@@ -15,7 +15,9 @@ import 'package:habitafrance/data/permissions/permissions_service.dart';
 import 'package:habitafrance/presentation/auth_gate.dart';
 import 'package:habitafrance/data/contact_intent.dart';
 import 'package:habitafrance/presentation/chambres/chambre_detail_page.dart';
+import 'package:habitafrance/data/models/filter_state.dart';
 import 'package:habitafrance/presentation/home_page.dart';
+import 'package:habitafrance/presentation/landing/landing_page.dart';
 import 'package:habitafrance/presentation/login_dialog.dart';
 import 'package:habitafrance/presentation/widgets/app_button.dart';
 import 'package:habitafrance/presentation/reset_password_page.dart';
@@ -708,7 +710,16 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       ),
       initialRoute: '/',
       routes: {
-        '/': (context) => const HomePage(),
+        // Racine de takolok.fr. Un **visiteur** arrive sur la page d'accueil
+        // publique (« le mural ») ; une personne déjà connectée n'a rien à y
+        // faire et va droit à la liste des chambres — c'est son écran de
+        // travail, et c'est là que la retombent les
+        // `pushNamedAndRemoveUntil('/')` d'après connexion/déconnexion.
+        '/': (context) => const _Accueil(),
+        '/chambres': (context) => HomePage(
+          initialFilter: ModalRoute.of(context)?.settings.arguments
+              as ChambreFilter?,
+        ),
         '/profile': (context) => const AuthGate(),
         '/proprietaire': (context) => const ProprietaireProfilPage(),
         '/inscription-locataire': (context) => const CrierCompteLocatairePage(),
@@ -747,6 +758,52 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         }
         return null;
       },
+    );
+  }
+}
+
+
+/// Ce que sert la racine « / » : la page d'accueil publique pour un visiteur,
+/// la liste des chambres pour quelqu'un de connecté.
+///
+/// Le choix est refait à chaque changement de session (connexion depuis la
+/// landing, déconnexion depuis le menu) : sans ça, une personne qui se connecte
+/// dans le pop-up resterait sur la page de présentation.
+class _Accueil extends StatefulWidget {
+  const _Accueil();
+
+  @override
+  State<_Accueil> createState() => _AccueilState();
+}
+
+class _AccueilState extends State<_Accueil> {
+  StreamSubscription<dynamic>? _authSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _authSub = AuthService.onAuthStateChange.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (AuthService.isLoggedIn) return const HomePage();
+    return LandingPage(
+      onSearch: (filter) =>
+          Navigator.of(context).pushNamed('/chambres', arguments: filter),
+      // Un propriétaire déjà connecté publie depuis son espace ; un visiteur
+      // commence par créer son compte.
+      onPublish: () => Navigator.of(context).pushNamed(
+        AuthService.isLoggedIn ? '/proprietaire' : '/inscription-proprietaire',
+      ),
     );
   }
 }

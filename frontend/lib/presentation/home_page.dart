@@ -23,9 +23,17 @@ import 'package:habitafrance/theme/app_theme.dart';
 import 'package:habitafrance/theme/app_typography.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, this.title = 'Home'});
+  const HomePage({super.key, this.title = 'Home', this.initialFilter});
 
   final String? title;
+
+  /// Filtre déjà composé ailleurs — typiquement les deux réponses données dans
+  /// la conversation de la page d'accueil publique (ville + budget, voir
+  /// `LandingPage`). `null` = on ouvre sur tout le catalogue.
+  ///
+  /// C'est une valeur de DÉPART : l'écran en reste maître ensuite (le visiteur
+  /// peut tout rouvrir depuis le panneau de filtres).
+  final ChambreFilter? initialFilter;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -38,7 +46,7 @@ class _HomePageState extends State<HomePage> {
   List<ChambreModel> _listCache = [];
   bool _isExpanded = false;
   String _searchQuery = '';
-  ChambreFilter _chambreFilter = ChambreFilter.empty;
+  late ChambreFilter _chambreFilter = widget.initialFilter ?? ChambreFilter.empty;
   int? _detailChambreId;
   int? _detailImmeubleId;
 

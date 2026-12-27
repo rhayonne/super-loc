@@ -45,52 +45,57 @@ import 'app_colors.dart';
 class AppTypography {
   AppTypography._();
 
-  /// Display — Nunito en poids lourds. Réservée aux titres : voir la doc de
-  /// classe.
-  static TextStyle get _display =>
-      GoogleFonts.nunito(color: AppColors.onSurface);
+  /// Nunito, à la graisse demandée.
+  ///
+  /// La graisse est passée **à l'appel** de `google_fonts`, pas ajoutée après
+  /// coup avec `copyWith` : c'est elle qui décide quel fichier est chargé
+  /// (`Nunito-Black.ttf` pour w900…). Un `copyWith(fontWeight:)` sur un style
+  /// demandé sans graisse charge le fichier *Regular* et laisse le moteur
+  /// graisser l'image du glyphe — et en production, où
+  /// `GoogleFonts.config.allowRuntimeFetching` est à `false`
+  /// (`--dart-define=FONTS_BUNDLED=true`), la variante manquante ne se charge
+  /// pas du tout. Même règle pour toute nouvelle graisse : l'ajouter ici ET
+  /// dans `assets/google_fonts/`.
+  static TextStyle _nunito(FontWeight weight) =>
+      GoogleFonts.nunito(color: AppColors.onSurface, fontWeight: weight);
 
-  /// Corps / UI — Nunito.
-  static TextStyle get _base =>
-      GoogleFonts.nunito(color: AppColors.onSurface);
-
-  /// Accent manuscrit — Caveat. Décoratif, à employer avec parcimonie.
-  static TextStyle get _hand =>
-      GoogleFonts.caveat(color: AppColors.primary);
+  /// Accent manuscrit — Caveat 700. Décoratif, à employer avec parcimonie.
+  static TextStyle get _hand => GoogleFonts.caveat(
+    color: AppColors.primary,
+    fontWeight: FontWeight.w700,
+  );
 
   /// Données — IBM Plex Mono (chiffres alignés).
-  static TextStyle get _mono =>
-      GoogleFonts.ibmPlexMono(color: AppColors.onSurface);
+  /// Même règle que [_nunito] : la graisse est passée à l'appel, sinon c'est
+  /// `IBMPlexMono-Regular.ttf` qui est chargé quelle que soit la demande.
+  static TextStyle _mono(FontWeight weight) =>
+      GoogleFonts.ibmPlexMono(color: AppColors.onSurface, fontWeight: weight);
 
   // ── Display (Nunito 900) ───────────────────────────────────────────────────
   // La maquette pose les titres en 900 avec un interlettrage légèrement
   // négatif et des lignes serrées (1.04) : les terminaisons rondes de Nunito
   // laissent assez d'air pour que ça ne se referme pas.
-  static TextStyle get displayLg => _display.copyWith(
+  static TextStyle get displayLg => _nunito(FontWeight.w900).copyWith(
     fontSize: 48,
-    fontWeight: FontWeight.w900,
     height: 1.05,
     letterSpacing: -0.96, // -0.02em
   );
 
-  static TextStyle get displayMd => _display.copyWith(
+  static TextStyle get displayMd => _nunito(FontWeight.w900).copyWith(
     fontSize: 36,
-    fontWeight: FontWeight.w900,
     height: 1.1,
     letterSpacing: -0.54, // -0.015em
   );
 
   // ── Headline (Nunito 800) ──────────────────────────────────────────────────
-  static TextStyle get headlineLg => _display.copyWith(
+  static TextStyle get headlineLg => _nunito(FontWeight.w800).copyWith(
     fontSize: 28,
-    fontWeight: FontWeight.w800,
     height: 1.2,
     letterSpacing: -0.28, // -0.01em
   );
 
-  static TextStyle get headlineMd => _display.copyWith(
+  static TextStyle get headlineMd => _nunito(FontWeight.w800).copyWith(
     fontSize: 22,
-    fontWeight: FontWeight.w800,
     height: 1.25,
   );
 
@@ -98,29 +103,27 @@ class AppTypography {
   // Un titre de carte vit au milieu du texte : il s'accorde au corps par la
   // famille, et s'en détache par le poids.
   static TextStyle get titleLg =>
-      _base.copyWith(fontSize: 19, fontWeight: FontWeight.w700, height: 1.35);
+      _nunito(FontWeight.w700).copyWith(fontSize: 19, height: 1.35);
 
   static TextStyle get titleLs =>
-      _base.copyWith(fontSize: 16, fontWeight: FontWeight.w700, height: 1.3);
+      _nunito(FontWeight.w700).copyWith(fontSize: 16, height: 1.3);
 
   // ── Body (Nunito) ──────────────────────────────────────────────────────────
   static TextStyle get bodyLg =>
-      _base.copyWith(fontSize: 17, fontWeight: FontWeight.w400, height: 1.55);
+      _nunito(FontWeight.w400).copyWith(fontSize: 17, height: 1.55);
 
   static TextStyle get bodyMd =>
-      _base.copyWith(fontSize: 15, fontWeight: FontWeight.w400, height: 1.5);
+      _nunito(FontWeight.w400).copyWith(fontSize: 15, height: 1.5);
 
   // ── Label (Nunito 600) ─────────────────────────────────────────────────────
-  static TextStyle get labelMd => _base.copyWith(
+  static TextStyle get labelMd => _nunito(FontWeight.w600).copyWith(
     fontSize: 14,
-    fontWeight: FontWeight.w600,
     height: 1.35,
     letterSpacing: 0.07,
   );
 
-  static TextStyle get labelSm => _base.copyWith(
+  static TextStyle get labelSm => _nunito(FontWeight.w600).copyWith(
     fontSize: 12,
-    fontWeight: FontWeight.w600,
     height: 1.35,
     letterSpacing: 0.18,
   );
@@ -129,25 +132,23 @@ class AppTypography {
   /// La phrase écrite à la main en haut d'une page (« salut, futur coloc ! »).
   /// Décoratif : ne portez jamais là une information qu'on doit lire vite.
   static TextStyle get handLg =>
-      _hand.copyWith(fontSize: 30, fontWeight: FontWeight.w700, height: 1.2);
+      _hand.copyWith(fontSize: 30, height: 1.2);
 
   /// Même main, plus petite : le numéro d'une étape, une annotation de carte.
   static TextStyle get handMd =>
-      _hand.copyWith(fontSize: 22, fontWeight: FontWeight.w700, height: 1.25);
+      _hand.copyWith(fontSize: 22, height: 1.25);
 
   // ── Données (IBM Plex Mono) ────────────────────────────────────────────────
   /// Un montant, un index, un tantième — dans une fiche ou une cellule.
-  static TextStyle get dataMd => _mono.copyWith(
+  static TextStyle get dataMd => _mono(FontWeight.w500).copyWith(
     fontSize: 14,
-    fontWeight: FontWeight.w500,
     height: 1.35,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
   /// Même rôle, en plus discret (légende, sous-ligne).
-  static TextStyle get dataSm => _mono.copyWith(
+  static TextStyle get dataSm => _mono(FontWeight.w400).copyWith(
     fontSize: 12,
-    fontWeight: FontWeight.w400,
     height: 1.35,
     fontFeatures: const [FontFeature.tabularFigures()],
   );

@@ -85,6 +85,7 @@ dependencies:
   latlong2: ^0.9.1
   geolocator: ^14.0.3
   file_selector: ^1.1.0
+  flutter_svg: ^2.6.0
 
 
 dev_dependencies:
@@ -115,6 +116,8 @@ flutter:
   assets:
     - .env.dev
     - .env.prod
+    # Illustrations de la page d'accueil publique (maquette « mural »).
+    - assets/illustrations/
     # Polices embarquées (google_fonts les trouve ici avant tout réseau).
     - assets/google_fonts/
     # Noto Sans des PDF (RGPD : aucune police téléchargée à la génération).
