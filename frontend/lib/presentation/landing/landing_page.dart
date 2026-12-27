@@ -219,22 +219,32 @@ class _Hero extends StatelessWidget {
   );
 
   Widget _build(BuildContext context, bool etroit) {
+    // En colonne unique, le bloc entier est centré : sur un téléphone, une
+    // colonne alignée à gauche laisse une marge droite vide qui fait pencher
+    // la page. À deux colonnes au contraire, le texte doit s'aligner sur le
+    // bord gauche, face à l'illustration.
+    final centre = etroit;
     final texte = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: centre
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
       children: [
-        Text('salut, futur coloc !', style: AppTypography.handLg),
+        Text(
+          'salut, futur coloc !',
+          style: AppTypography.handLg,
+          textAlign: centre ? TextAlign.center : TextAlign.start,
+        ),
         const SizedBox(height: AppSpacing.md),
-        _Titre(etroit: etroit),
+        _Titre(etroit: etroit, centre: centre),
         const SizedBox(height: AppSpacing.lg),
-        // La conversation reste une colonne étroite : les pastilles sont
-        // alignées à droite, et sur toute la largeur du hero elles
-        // partiraient à l'autre bout de l'écran, loin de la question à
-        // laquelle elles répondent.
+        // La conversation reste une colonne étroite : au-delà, les pastilles
+        // partiraient loin de la question à laquelle elles répondent.
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: _Conversation(
             ville: ville,
             budget: budget,
+            centre: centre,
             onVille: onVille,
             onBudget: onBudget,
             onSearch: onSearch,
@@ -247,6 +257,7 @@ class _Hero extends StatelessWidget {
           style: AppTypography.bodyMd.copyWith(
             color: AppColors.onSurfaceVariant,
           ),
+          textAlign: centre ? TextAlign.center : TextAlign.start,
         ),
       ],
     );
@@ -290,18 +301,26 @@ class _Hero extends StatelessWidget {
 /// « Une chambre, des gens sympas, **zéro paperasse.** » — la dernière ligne
 /// est surlignée au feutre, comme sur le mot du frigo.
 class _Titre extends StatelessWidget {
-  const _Titre({required this.etroit});
+  const _Titre({required this.etroit, required this.centre});
 
   final bool etroit;
+  final bool centre;
 
   @override
   Widget build(BuildContext context) {
     final style = (etroit ? AppTypography.displayMd : AppTypography.displayLg)
         .copyWith(color: AppColors.tertiary);
+    final alignement = centre ? TextAlign.center : TextAlign.start;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: centre
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
       children: [
-        Text('Une chambre,\ndes gens sympas,', style: style),
+        Text(
+          'Une chambre,\ndes gens sympas,',
+          style: style,
+          textAlign: alignement,
+        ),
         // Le surlignage ne couvre que la moitié basse des lettres : c'est un
         // trait de feutre passé sur le mot, pas une étiquette.
         DecoratedBox(
@@ -318,7 +337,11 @@ class _Titre extends StatelessWidget {
               ],
             ),
           ),
-          child: Text('zéro paperasse.', style: style),
+          child: Text(
+            'zéro paperasse.',
+            style: style,
+            textAlign: alignement,
+          ),
         ),
       ],
     );
@@ -329,6 +352,7 @@ class _Conversation extends StatelessWidget {
   const _Conversation({
     required this.ville,
     required this.budget,
+    required this.centre,
     required this.onVille,
     required this.onBudget,
     required this.onSearch,
@@ -336,27 +360,32 @@ class _Conversation extends StatelessWidget {
 
   final String ville;
   final int budget;
+  final bool centre;
   final ValueChanged<String> onVille;
   final ValueChanged<int> onBudget;
   final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: centre
+        ? CrossAxisAlignment.center
+        : CrossAxisAlignment.start,
     children: [
-      const _Bulle('Tu cherches dans quelle ville ?'),
+      _Bulle('Tu cherches dans quelle ville ?', centre: centre),
       const SizedBox(height: AppSpacing.sm),
       _Pastilles(
         valeurs: {for (final v in LandingPage.villes) v: v},
         choisi: ville,
+        centre: centre,
         onChoisi: onVille,
       ),
       const SizedBox(height: AppSpacing.md),
-      const _Bulle('Et ton budget par mois ?'),
+      _Bulle('Et ton budget par mois ?', centre: centre),
       const SizedBox(height: AppSpacing.sm),
       _Pastilles(
         valeurs: {for (final b in LandingPage.budgets) b: '$b €'},
         choisi: budget,
+        centre: centre,
         onChoisi: onBudget,
       ),
       const SizedBox(height: AppSpacing.lg),
@@ -371,13 +400,14 @@ class _Conversation extends StatelessWidget {
 
 /// Ce que « dit » le site : une bulle de conversation, coin bas-gauche carré.
 class _Bulle extends StatelessWidget {
-  const _Bulle(this.texte);
+  const _Bulle(this.texte, {required this.centre});
 
   final String texte;
+  final bool centre;
 
   @override
   Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerLeft,
+    alignment: centre ? Alignment.center : Alignment.centerLeft,
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 420),
       child: Container(
@@ -414,19 +444,22 @@ class _Pastilles<T> extends StatelessWidget {
   const _Pastilles({
     required this.valeurs,
     required this.choisi,
+    required this.centre,
     required this.onChoisi,
   });
 
   final Map<T, String> valeurs;
   final T choisi;
+  final bool centre;
   final ValueChanged<T> onChoisi;
 
   @override
   Widget build(BuildContext context) => Padding(
-    // Un léger retrait : les réponses appartiennent à la question du dessus.
-    padding: const EdgeInsets.only(left: AppSpacing.md),
+    // Un léger retrait, qui décale la réponse par rapport à la question du
+    // dessus. Centré, il n'a pas lieu d'être : il ferait pencher la ligne.
+    padding: EdgeInsets.only(left: centre ? 0 : AppSpacing.md),
     child: Wrap(
-      alignment: WrapAlignment.start,
+      alignment: centre ? WrapAlignment.center : WrapAlignment.start,
       spacing: AppSpacing.sm,
       runSpacing: AppSpacing.sm,
       children: [
@@ -646,23 +679,27 @@ class _Papier extends StatelessWidget {
 
 // ── Appel aux propriétaires ──────────────────────────────────────────────────
 
+/// Le dernier mot de la page, pour l'autre moitié du public : celui qui a une
+/// chambre à louer.
+///
+/// Bloc **centré à toutes les largeurs** : il ne fait pas face à une
+/// illustration comme le hero, il clôt la page. Posé à gauche avec le bouton
+/// à l'autre bout, l'œil devait traverser toute la ligne entre la promesse et
+/// l'action ; empilé au centre, les trois éléments se lisent d'un seul tenant.
 class _AppelProprietaire extends StatelessWidget {
   const _AppelProprietaire({required this.onPublish});
 
   final VoidCallback onPublish;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, c) => _build(context, c.maxWidth < _seuilColonnes),
-  );
-
-  Widget _build(BuildContext context, bool etroit) {
-    final texte = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => _Bande(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
           'Tu as une chambre libre ?',
           style: AppTypography.headlineLg.copyWith(color: AppColors.tertiary),
+          textAlign: TextAlign.center,
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
@@ -670,38 +707,25 @@ class _AppelProprietaire extends StatelessWidget {
           style: AppTypography.bodyLg.copyWith(
             color: AppColors.onSurfaceVariant,
           ),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        FilledButton(
+          onPressed: onPublish,
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xl,
+              vertical: AppSpacing.md,
+            ),
+            minimumSize: const Size(0, AppBreakpoints.minTouchTarget),
+            shape: const StadiumBorder(),
+            textStyle: AppTypography.titleLg,
+          ),
+          child: const Text('Publier mon annonce'),
         ),
       ],
-    );
-    final bouton = FilledButton(
-      onPressed: onPublish,
-      style: FilledButton.styleFrom(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xl,
-          vertical: AppSpacing.md,
-        ),
-        minimumSize: const Size(0, AppBreakpoints.minTouchTarget),
-        shape: const StadiumBorder(),
-        textStyle: AppTypography.titleLg,
-      ),
-      child: const Text('Publier mon annonce'),
-    );
-
-    return _Bande(
-      child: etroit
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [texte, const SizedBox(height: AppSpacing.lg), bouton],
-            )
-          : Row(
-              children: [
-                Expanded(child: texte),
-                const SizedBox(width: AppSpacing.lg),
-                bouton,
-              ],
-            ),
-    );
-  }
+    ),
+  );
 }
 
 class _PiedDePage extends StatelessWidget {
@@ -719,6 +743,7 @@ class _PiedDePage extends StatelessWidget {
       'TaKolok · un service de Nov Aon · hébergé en France · '
       'contact@takolok.fr',
       style: AppTypography.labelMd.copyWith(color: AppColors.onSurfaceVariant),
+      textAlign: TextAlign.center,
     ),
   );
 }
